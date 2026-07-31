@@ -1,311 +1,273 @@
-# PEA — Plunder's Escalation Alert
+# PEA-Plunder's Escalation Alert v0.5.0
 
-PEA is a **free and open-source companion application for EVE Online**, created to help players monitor escalation trade chats, calculate travel routes, estimate fuel costs, and organize useful information in one lightweight desktop app.
+Aplicativo para Windows que acompanha os chatlogs do EVE Online e toca um alerta quando uma nova mensagem contém um sistema monitorado e as palavras exigidas pela regra.
 
-The project began as a simple escalation alert tool and has gradually grown into a collection of practical utilities for everyday gameplay.
-
-> PEA is an independent community project. It is not affiliated with, maintained by, or endorsed by CCP Games.
-
----
-
-## Main Features
-
-### Escalation Chat Monitor
-
-PEA monitors selected EVE Online chat logs in real time and alerts the player when a relevant escalation offer appears.
-
-You can configure:
-
-- Which chat channel should be monitored.
-- The escalation types you are interested in.
-- The regions or solar systems you want to detect.
-- The maximum price you are willing to pay.
-- Different sound alerts and notification preferences.
-
-This allows you to keep playing normally without constantly watching the escalation trade chat.
-
-PEA only reads the chat log files automatically created by EVE Online. It does not modify or interact directly with the game client.
-
----
-
-### Region and Solar System Detection
-
-PEA can identify the solar system mentioned in a message and determine which region it belongs to.
-
-This makes it possible to monitor entire regions instead of manually adding every system individually.
-
-For example, you can configure PEA to alert you whenever a matching escalation is offered anywhere inside regions such as:
-
-- Catch
-- Tenerifis
-- Immensea
-- Impass
-- Feythabolis
-- Esoteria
-
-The available regions depend on the current application data and configuration.
-
----
-
-### Route Calculator
-
-The Route Calculator helps you evaluate the trip between your current location and the escalation system.
-
-It can display useful travel information such as:
-
-- Starting system.
-- Destination system.
-- Number of jumps.
-- Route distance.
-- Estimated travel time.
-- Return-trip information.
-
-This makes it easier to decide whether an escalation is worth purchasing before contacting the seller.
-
----
-
-### Fuel Calculator
-
-PEA can estimate the fuel cost of the planned route.
-
-The calculator helps players understand how much fuel may be required for the trip and how that cost affects the real value of the escalation.
-
-Depending on the selected ship and configuration, the calculation may consider:
-
-- Route distance.
-- Fuel consumption.
-- Outbound and return travel.
-- Estimated total fuel requirement.
-- Approximate fuel cost.
-
-A small safety reserve is always recommended before beginning a trip.
-
----
-
-### Escalation Evaluation
-
-By combining the detected message, system location, route information, sale price, and estimated fuel cost, PEA helps the player quickly evaluate whether an escalation offer is worthwhile.
-
-The application is intended to reduce repetitive manual checks and provide the most important information in one place.
-
----
-
-### Saved Settings
-
-PEA automatically saves its main settings, including:
-
-- Selected chat log folder.
-- Monitored chat channel.
-- Escalation filters.
-- Region preferences.
-- Price limits.
-- Route and fuel settings.
-- Sound and notification preferences.
-
-After the initial configuration, the application can normally be opened and used without repeating the setup.
-
----
-
-### Lightweight Operation
-
-PEA is designed to remain open alongside EVE Online with minimal impact on system performance.
-
-Version 0.5.0 introduced major internal optimizations, improved responsiveness, lower CPU usage, and a more stable foundation for future updates.
-
----
-
-## Download
-
-A portable Windows executable is available in the GitHub Releases section:
-
-[Download PEA v0.5.0](https://github.com/Uncode7/Plunder-s-Escalation-Alert---PEA/releases/tag/PEA_V0.5.0)
-
-The portable version does not require installation.
-
-1. Open the release page.
-2. Download the portable application package.
-3. Extract the files into a folder of your choice, if necessary.
-4. Run `PEA.exe`.
-
-Python is not required when using the portable executable.
-
-Windows may display a security warning because PEA is an independent open-source application without a commercial code-signing certificate. The complete source code is available in this repository for inspection.
-
----
-
-## First-Time Setup
-
-When opening PEA for the first time:
-
-1. Allow the application to detect your EVE Online chat log folder.
-2. Select the chat channel used for escalation offers.
-3. Choose the escalation types you want to monitor.
-4. Configure the desired regions or systems.
-5. Set your price limits and alert preferences.
-6. Configure the Route Calculator and Fuel Calculator when needed.
-7. Start monitoring and leave PEA open while playing.
-
-EVE Online usually stores chat logs inside:
+Exemplo reconhecido:
 
 ```text
-Documents\EVE\logs\Chatlogs
+selling guristas 10-10 JQP 150m
 ```
 
-If the folder is not detected automatically, it can be selected manually inside PEA.
+## Novidades da versão 0.5.0
 
----
+- Corrige o consumo da Black Ops para 700 isótopos por LY antes do JFC: uma Panther com JFC IV usa 420 unidades/LY.
+- Mantém o conduit em 1.000 isótopos fixos por ativação, independentemente da distância e da quantidade de passageiros.
+- Registra o combustível realmente gasto ao detectar saltos da Black Ops pela rota planejada e inclui seu custo no investimento e no lucro.
+- Atualiza localizações ESI em segundo plano sem bloquear os cálculos de rota.
+- Move os personagens ESI para um painel superior retrátil e mostra o estado conectado/desconectado de cada conta.
+- Congela o tempo restante quando uma escalation é concluída.
+- Amplia a janela e os cabeçalhos do Histórico para manter textos e ações visíveis.
+- Remove MOTD e WTB dos filtros de alerta, mantém o início silencioso e adiciona exemplos multilinha aos sistemas extras.
+- Revisa e completa os textos em português, inglês, espanhol, francês, alemão, italiano, russo e chinês.
 
-## Using the Escalation Monitor
+## Novidades da versão 0.4.5
 
-1. Open PEA.
-2. Select the escalation trade chat you want to monitor.
-3. Configure the escalation types you are interested in.
-4. Select the desired regions or systems.
-5. Set a maximum purchase price if needed.
-6. Enable monitoring.
-7. Keep the application open while EVE Online is running.
+- Recupera o primeiro sistema quando a quebra removida produz textos como `eachWB-AYY`.
+- Aceita tempos individuais escritos como `19h`, `19hr` ou `19hrs`.
+- Novo filtro de personagens compradores: respostas feitas pelos seus alts enviam somente os sistemas citados para Em progresso.
+- Nome do vendedor seguido apenas de `x` continua selecionando todas as escalations da oferta.
+- Quando o mesmo vendedor anuncia novamente no canal, os botões das ofertas ativas anteriores passam para Desatualizado.
 
-When a new matching message appears, PEA will notify you according to your configured alert settings.
+## Novidades da versão 0.4.4
 
-Only new messages added while monitoring is active are processed.
+- Ofertas em vários parágrafos preservam corretamente separadores `<br>`, `<br/>`, codificados em HTML ou quebras reais.
+- Textos colados como `22hrwb-ayy` são separados antes da identificação dos sistemas.
+- Cada tempo individual também é associado corretamente quando o sistema foi escrito de forma abreviada.
 
----
+## Novidades da versão 0.4.3
 
-## Using the Route Calculator
+- Cálculo corrigido: o conduit custa 1.000 isótopos fixos por salto, sem variar com LY ou quantidade de naves.
+- Preço do isótopo editável, com valores iniciais de Jita separados por tipo de combustível.
+- Tempos individuais reconhecidos quando cada duração aparece logo após o sistema em ofertas com várias 10/10.
+- Campo manual de tempo para escalations cujo prazo não foi informado pelo vendedor.
+- Localizações dos personagens e dados oficiais de mapas/rotas atualizados automaticamente.
+- Sistema de origem manual exibido somente quando o modo manual está selecionado.
+- Nave Black Ops, JDC, JFC, conduit e preço do combustível reunidos no mesmo painel.
+- Rota recomendada entre todas as escalations disponíveis/em progresso, priorizando menos saltos.
+- Destinos 10/10 destacados na rota e envio de todos os waypoints de cyno ao personagem selecionado.
+- Cabeçalho e monitoramento compactados, regra ativa retrátil e doação movida para o rodapé.
+- Cabeçalhos de tempo e valores em Minhas Escalations ampliados e quebrados em duas linhas.
 
-1. Open the Route Calculator.
-2. Enter or select your starting system.
-3. Enter the escalation destination system.
-4. Start the calculation.
-5. Review the displayed route, distance, jump count, and estimated travel information.
+## Novidades da versão 0.4.2
 
-Always check the current in-game route, sovereignty conditions, possible gate camps, and security risks before traveling.
+- Localização dos personagens atualizada automaticamente ao abrir a Navegação e antes de calcular.
+- Seletor de escalation com tempo restante, pulos e distância em anos-luz.
+- Configuração separada para nave Black Ops, Jump Fuel Conservation e passageiros do conduit.
+- Estimativa de isótopos e ISK usando preços públicos do ESI.
+- Combustível salvo junto à escalation e exibido no Histórico e em Minhas Escalations.
+- Mais barras de rolagem, alturas mínimas e tooltips com as mensagens completas.
+- Estado **Indisponível** manual e automático para respostas como `WSK x` ou `Nome do vendedor x`.
+- Uma escalation indisponível continua podendo ser adquirida em caso de acordo posterior.
 
-PEA assists with planning but does not replace player judgment or the in-game map.
+## Novidades da versão 0.4.1
 
----
+- Login EVE SSO simplificado: basta usar **Conectar personagem EVE**.
+- O PEA abre automaticamente a página oficial de login no navegador.
+- O usuário não precisa informar Client ID, callback ou Client Secret.
+- Callback local mais robusto contra timeout, IPv4, IPv6 e acessos locais irrelevantes.
+- Aba **Navegação** com rolagem vertical e campos reorganizados para não ficarem esmagados.
 
-## Using the Fuel Calculator
+## Novidades da versão 0.4.0
 
-1. Open the Fuel Calculator.
-2. Select the relevant ship or travel configuration.
-3. Enter the required route information.
-4. Choose whether the calculation should include the return trip.
-5. Review the estimated fuel requirement and cost.
-6. Carry an additional safety reserve before leaving.
+- Nova seção **Navegação** dentro de **Minhas Escalations**.
+- Distância por portais para o personagem cyno selecionado.
+- Distância direta em anos-luz partindo de um Black Ops autenticado ou de um sistema manual.
+- Planejador automático de saltos de Black Ops com JDC configurável de I a V.
+- Rota completa com sistemas intermediários e distância de cada trecho.
+- Suporte a vários personagens ESI, com seleção independente do personagem que receberá **Set Destination**.
+- Tokens de renovação protegidos localmente pela segurança do Windows.
+- A versão estável 0.3.12 permanece preservada em `stable/0.3.12`.
 
-Fuel calculations are intended as planning estimates. Skills, ship bonuses, fittings, game updates, and other modifiers may affect the actual result.
+### Login do EVE SSO
 
----
+1. Expanda **Personagens ESI** no topo do aplicativo.
+2. Use **Conectar personagem**.
+3. O PEA abrirá automaticamente a página oficial do EVE SSO no navegador.
+4. Escolha o personagem e autorize as duas permissões solicitadas.
+5. Repita para cada personagem que será utilizado.
 
-## Running from Source
+O login e a escolha do personagem acontecem pela página oficial do EVE SSO.
 
-Developers and users who prefer to inspect or modify the application can run PEA directly from its source code.
+## Novidades da versão 0.3.12
 
-Example setup:
+- Largura mínima aumentada em 10%, de 1000 para 1100 pixels, mantendo a coluna **Ações** totalmente visível no lado direito.
 
-```bash
-git clone https://github.com/Uncode7/Plunder-s-Escalation-Alert---PEA.git
-cd Plunder-s-Escalation-Alert---PEA
+## Novidades da versão 0.3.11
 
-python -m venv .venv
-.venv\Scripts\activate
+- Abas com largura mínima fixa, sem nomes esmagados ou cortados.
+- Nenhuma coluna é mais escondida automaticamente quando a janela muda de tamanho.
+- Tabelas mantêm tamanhos previsíveis e oferecem rolagem horizontal quando necessário.
+- Botões **Adquirir** voltaram para a extremidade direita do Histórico.
+- Janela padrão levemente reduzida para 1120×820, preservando um limite mínimo seguro.
 
-pip install -r requirements.txt
-python main.py
+## Novidades da versão 0.3.10
+
+- A facção escolhida no seletor agora é o filtro ativo do alerta.
+- Uma facção conhecida diferente da selecionada é bloqueada mesmo quando ofertas sem facção são aceitas.
+- Mensagens `Channel MOTD` publicadas por `EVE System` são ignoradas sem bloquear ofertas semelhantes de jogadores.
+- Histórico e Minhas Escalations se adaptam a janelas estreitas mantendo as ações visíveis.
+- Novas ações **Concluir todas** e **Remover todas** em Minhas Escalations.
+- Versão atual exibida discretamente no rodapé.
+
+## Novidades da versão 0.3.9
+
+- O tempo restante agora desconta o período desde o horário da mensagem do vendedor.
+- O sistema aparece diretamente no botão **Adquirir** e nos estados posteriores.
+- O aviso foi simplificado para informar que o item foi movido localmente e que o PEA não envia mensagens ao vendedor.
+- Novos filtros por facção NPC para Angel, Blood Raiders, Guristas, Sansha e Serpentis.
+- Cada facção possui apelidos predefinidos e personalizáveis, como ACNS e BRNS.
+- Ofertas sem uma facção reconhecida podem ser aceitas ou bloqueadas por uma opção separada.
+
+
+## Novidades da versão 0.3.8
+
+- Texto inicial corrigido para **Adquirir**.
+- Aquisição sem janelas de confirmação e sem troca automática de aba.
+- Aviso local exibido em um pequeno balão temporário no canto.
+- Ao remover uma escalation, o botão correspondente volta a **Adquirir** e é reativado.
+
+## Novidades da versão 0.3.7
+
+- Botão do Histórico passa por **Adquirida**, **Em progresso** e **Concluída**.
+- Botão bloqueado após a aquisição para impedir registros duplicados.
+- Preço identificado no anúncio é usado automaticamente.
+- Timer individual iniciado no momento da aquisição, com horário aproximado de expiração.
+- Cartões separados para investimento, drop e lucro.
+- Lucro de pelo menos três vezes o investimento recebe destaque dourado animado.
+
+## Novidades da versão 0.3.6
+
+- A ação do Histórico agora se chama **Mover para Minhas Escalations**.
+- Aviso explícito de que o PEA não compra no EVE nem envia mensagens ao vendedor.
+- Campos de preço e drop trocados por entradas de texto estáveis.
+- Valores aceitam vírgula ou ponto decimal e só são salvos ao terminar a edição.
+
+## Novidades da versão 0.3.5
+
+- Opções avançadas agora abrem em uma janela separada, sem alterar a lista de regiões.
+- Nova aba **Minhas Escalations** com registros persistentes.
+- Cada sistema aceito no Histórico possui uma ação de compra independente.
+- Preço padrão de 150 milhões de ISK, editável pelo usuário.
+- Controle de preço pago, drop, status e lucro/prejuízo.
+- Resumo total de investimento, drop e lucro.
+
+## Novidades da versão 0.3.4
+
+- Painel persistente com estado do monitoramento e resumo da regra ativa.
+- Destaque claro para iniciar o monitoramento quando ele estiver parado.
+- Dados públicos do mapa movidos para a aba Regiões.
+- Regiões especiais e chats privados ocultos por padrão.
+- Reconhecimento de vários sistemas na mesma oferta, com resumo verde/vermelho no Histórico.
+- Extração do preço e do tempo restante informados na oferta.
+- Variante `1010` adicionada às palavras obrigatórias padrão.
+
+## Novidades da versão 0.3.3
+
+- Pergunta automática no primeiro uso quando os dados públicos do mapa ainda não existem.
+- Aviso traduzido com estimativa de download de 100–150 MB.
+- Caso o download seja recusado, o painel avançado é aberto e o botão de atualização pulsa discretamente.
+- Monitoramento limitado às mensagens criadas durante a sessão atual, inclusive após relog ou troca de arquivo do chat.
+- Nova faixa de doação fixa em todas as abas, com link para Plunder Skol.
+- Interface com tons verdes e dourados inspirados no novo ícone.
+
+## Correções da versão 0.3.2
+
+- As abas Monitoramento e Filtros agora têm rolagem vertical própria.
+- A lista de canais mantém uma área visível fixa e não invade mais Regras ativas ou os botões inferiores.
+- A área Palavras obrigatórias tem altura delimitada e não cobre a opção de nome exato.
+- Melhor compatibilidade com escala de interface do Windows em 125%, 150% ou superior.
+
+## Novidades da versão 0.3.1
+
+- Monitoramento simultâneo de vários canais.
+- Som independente para cada canal.
+- Três sons internos: alerta clássico, dinheiro e sirene.
+- Arquivo `.wav` ou `.mp3` personalizado para cada canal.
+- Interface completa em inglês, espanhol, chinês simplificado, alemão, russo, francês, italiano e português brasileiro.
+- Idioma inicial escolhido automaticamente pelo idioma do Windows.
+- Migração automática da configuração da versão 0.1.0.
+- Campo de palavras obrigatórias ampliado para várias linhas.
+- Histórico agora informa em qual canal o anúncio apareceu.
+
+## Recursos principais
+
+- Detecção automática de `Documents\EVE\logs\Chatlogs` e caminhos comuns do OneDrive.
+- Lista dos canais abertos usando o nome real salvo no cabeçalho do chatlog.
+- Leitura somente das mensagens novas, sem alertar anúncios antigos ao iniciar.
+- Troca automática para o novo arquivo do mesmo canal depois de relogar no EVE.
+- Seleção de várias regiões.
+- Sistemas extras e sistemas ignorados.
+- Palavras obrigatórias com modo “qualquer uma” ou “todas”.
+- Um alerta por mensagem em cada canal.
+- Histórico dos alertas encontrados.
+- Minimização para a bandeja do Windows.
+- Opção para abrir junto com o Windows.
+- Configurações salvas em `%LOCALAPPDATA%\PlunderEscalationAlert`.
+- Banco do universo salvo localmente após a primeira atualização.
+
+## Primeira execução
+
+1. Execute `install_requirements.bat`.
+2. Execute `run.bat`.
+3. Na primeira abertura, aceite o download dos dados públicos do mapa. Se recusar, eles continuam disponíveis nas opções avançadas.
+4. Abra a aba **Regiões** e marque as regiões desejadas.
+5. Na aba **Monitoramento**, marque um ou mais canais.
+6. Escolha um som para cada canal.
+7. Clique em **Iniciar monitoramento**.
+
+O aplicativo registra a posição atual de todos os chats selecionados quando o monitoramento começa. Apenas mensagens escritas depois disso podem gerar alerta.
+
+## Atualização da versão 0.1.0
+
+A configuração antiga é mantida em `%LOCALAPPDATA%\PlunderEscalationAlert`. Ao abrir uma versão atual, o antigo canal único e o som personalizado são convertidos automaticamente para o novo perfil de canais.
+
+## Gerar o executável
+
+Depois de instalar as dependências, execute:
+
+```text
+build_exe.bat
 ```
 
-The exact startup command may change depending on the current project structure.
+O resultado será criado em:
 
-The `.venv` directory is not included in the repository and should be created locally.
+```text
+dist\PEA-Plunder's Escalation Alert.exe
+```
 
----
+## Estrutura
 
-## Privacy and Safety
+```text
+PEA_Project/
+├── app/
+│   ├── alerts.py
+│   ├── app_paths.py
+│   ├── autostart.py
+│   ├── chatlogs.py
+│   ├── config.py
+│   ├── main_window.py
+│   ├── matcher.py
+│   ├── translations.py
+│   ├── universe.py
+│   └── workers.py
+├── data/
+│   └── universe_data.json
+├── resources/
+│   ├── default_alert.wav
+│   ├── money_alert.wav
+│   ├── siren_alert.wav
+│   ├── pea.ico
+│   └── pea.png
+├── tests/
+├── main.py
+├── run.bat
+├── install_requirements.bat
+└── build_exe.bat
+```
 
-PEA works locally on the user's computer.
+## Observações
 
-The application is designed to:
-
-- Read locally generated EVE Online chat logs.
-- Store settings locally.
-- Perform route and fuel calculations locally.
-- Avoid modifying or injecting code into the EVE Online client.
-- Avoid automating gameplay or player input.
-- Avoid requiring an EVE Online password.
-
-Never enter your EVE Online account password into PEA or any unofficial third-party application.
-
----
-
-## Free and Open Source
-
-PEA is completely free to download, use, inspect, and modify under the terms of the repository license.
-
-There are no subscriptions, advertisements, premium features, or paid unlocks.
-
-The source code is publicly available so the community can:
-
-- Inspect how the application works.
-- Report bugs.
-- Suggest improvements.
-- Create translations.
-- Contribute code.
-- Build customized versions.
-
-Please read the repository's `LICENSE` file for the complete licensing terms.
-
----
-
-## Contributing
-
-Community participation is welcome.
-
-You can contribute by:
-
-- Reporting bugs through GitHub Issues.
-- Suggesting useful features.
-- Improving translations.
-- Improving the documentation.
-- Testing new releases.
-- Submitting code through Pull Requests.
-
-When reporting a problem, please include:
-
-- Your PEA version.
-- Your Windows version.
-- What you were doing when the problem occurred.
-- The steps needed to reproduce it.
-- Any available error message or log.
-
----
-
-## Project Goals
-
-PEA aims to remain:
-
-- Free and open source.
-- Portable and easy to use.
-- Lightweight enough to run alongside EVE Online.
-- Useful for both new and experienced players.
-- Transparent about how it works.
-- Focused on practical player needs.
-- Shaped by community feedback.
-
-The project will continue to grow through small and useful tools without attempting to automate or replace gameplay.
-
----
-
-## Disclaimer
-
-EVE Online and all related names, logos, ships, characters, and assets are the property of CCP Games.
-
-PEA is an unofficial fan-made project and is not affiliated with or endorsed by CCP Games.
-
-Use of the application is the responsibility of the user. Always follow the EVE Online EULA and Terms of Service.
-
----
-
-## Author
-
-Created by **Plunder Skol** for the EVE Online community.
+- O programa não lê a tela nem interage com o cliente do EVE. Ele acompanha apenas os arquivos de chatlog criados pelo jogo.
+- O atualizador utiliza o SDE JSON Lines oficial disponibilizado pela CCP.
+- Por padrão, a correspondência do nome do sistema é exata, evitando detectar nomes dentro de palavras maiores.
+- Opcionalmente, é possível permitir prefixos únicos com 3 ou mais caracteres, por exemplo `JQP` para `JQP-7K`.

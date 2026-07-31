@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.test-tmp/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Empacotamento e builds
+build/
+dist/
+stable/
+*.egg-info/
+
+# Argos Translate: modelos/pacotes locais
+argos_models/
+argos-translate/
+models/
+*.argosmodel
+
+# Cache, bancos e dados gerados em tempo de execução
+cache/
+.cache/
+*.cache
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs e temporários
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+~$*
+
+# Configurações locais e segredos
+.env
+.env.*
+!.env.example
+settings.local.*
+config.local.*
+
+# Editores e sistema operacional
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
