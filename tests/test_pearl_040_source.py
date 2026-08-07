@@ -9,7 +9,7 @@ def source(relative: str) -> str:
 
 
 def test_version_and_official_identity_are_current() -> None:
-    assert '__version__ = "0.6.0"' in source("app/__init__.py")
+    assert '__version__ = "0.6.2"' in source("app/__init__.py")
     assert "PEARL" in source("README.md")
 
 
@@ -133,7 +133,8 @@ def test_detached_map_has_no_user_controls_and_keeps_transparent_scene() -> None
 
 def test_preview_foreground_hook_includes_pearl_events_and_confirms_twice() -> None:
     preview = source("app/preview_tool.py")
-    assert "flags = self.WINEVENT_OUTOFCONTEXT\n" in preview
+    assert "self.WINEVENT_OUTOFCONTEXT" in preview
+    assert "structural_flags = self.WINEVENT_OUTOFCONTEXT | self.WINEVENT_SKIPOWNPROCESS" in preview
     assert "_confirm_foreground_change" in preview
     assert "QTimer.singleShot(45" in preview
     assert "WindowsApi.is_iconic(root)" in preview

@@ -61,7 +61,9 @@ def test_intel_filters_audio_and_stall_notifications_are_bounded() -> None:
     assert "_intel_channel_matches_pattern" in main
     assert "name.startswith(term + separator)" in main
     assert "self.intel_custom_sound_button.setEnabled(True)" in main
-    assert '".mp3"' in alerts
+    assert 'SUPPORTED_AUDIO_EXTENSIONS = {".wav"}' in alerts
+    assert "winsound.PlaySound" in alerts
+    assert "QtMultimedia" not in source("PEARL.spec")
     assert "elapsed_ms >= 3000.0" in main
 
 

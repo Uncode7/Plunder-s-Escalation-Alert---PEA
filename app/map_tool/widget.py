@@ -54,6 +54,8 @@ from .markers import (
     market_marker_state,
 )
 from ..navigation import JUMP_PROFILES, jump_profile_range_ly
+from ..crash_diagnostics import runtime_marker
+
 
 LOGGER = logging.getLogger(__name__)
 ROLE_NAME = 0
@@ -1844,6 +1846,10 @@ class MapToolWidget(QWidget):
 
     def render_map(self, fit: bool = False) -> None:
         started = time.perf_counter()
+        current_region = str(self.region_combo.currentData() or "__universe__")
+        runtime_marker(
+            "map_render_start", region=current_region, fit=fit, detached=self._detached_mode
+        )
         try:
             self.scene.clear()
             self._node_items.clear()
@@ -1881,6 +1887,12 @@ class MapToolWidget(QWidget):
                     "Interactive map render took %.1f ms",
                     self._last_render_duration_ms,
                 )
+            runtime_marker(
+                "map_render_done",
+                region=current_region,
+                elapsed_ms=round(self._last_render_duration_ms, 1),
+                detached=self._detached_mode,
+            )
             self._update_calibration_metrics()
 
     def _font(self, size: float, bold: bool = False) -> QFont:

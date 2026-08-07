@@ -2226,20 +2226,32 @@ class WindowsEventBridge(QObject):
                 self.windowsChanged.emit()
 
         self._callback = callback
-        # Include PEARL-owned foreground/minimize events so previews hide immediately
-        # when the main window is minimized or another application takes focus.
-        flags = self.WINEVENT_OUTOFCONTEXT
+        # Foreground/minimize notifications include PEARL itself so preview state
+        # changes immediately when the user changes applications. Structural
+        # window events skip our own process: reacting to PEARL creating/hiding its
+        # own helper windows can recursively trigger refresh/show/hide cycles inside
+        # the native WinEvent callback and has caused hard Qt/Windows exits.
         for event in (
             self.EVENT_SYSTEM_FOREGROUND,
             self.EVENT_SYSTEM_MINIMIZESTART,
             self.EVENT_SYSTEM_MINIMIZEEND,
+        ):
+            hook = user32.SetWinEventHook(
+                event, event, None, callback, 0, 0, self.WINEVENT_OUTOFCONTEXT
+            )
+            if hook:
+                self._hooks.append(int(hook))
+        structural_flags = self.WINEVENT_OUTOFCONTEXT | self.WINEVENT_SKIPOWNPROCESS
+        for event in (
             self.EVENT_OBJECT_CREATE,
             self.EVENT_OBJECT_DESTROY,
             self.EVENT_OBJECT_SHOW,
             self.EVENT_OBJECT_HIDE,
             self.EVENT_OBJECT_NAMECHANGE,
         ):
-            hook = user32.SetWinEventHook(event, event, None, callback, 0, 0, flags)
+            hook = user32.SetWinEventHook(
+                event, event, None, callback, 0, 0, structural_flags
+            )
             if hook:
                 self._hooks.append(int(hook))
 
@@ -2282,8 +2294,15 @@ class PreviewManager(QWidget):
         self.client_refresh_debounce.setInterval(250)
         self.client_refresh_debounce.timeout.connect(self.refresh_clients)
         self.window_events = WindowsEventBridge(self)
-        self.window_events.windowsChanged.connect(self.schedule_client_refresh)
-        self.window_events.foregroundChanged.connect(self._confirm_foreground_change)
+        # Force native WinEvent callbacks to hand work back to the Qt event loop.
+        # Never run window enumeration, DWM thumbnail work or SetWindowPos while
+        # still inside the Windows callback itself.
+        self.window_events.windowsChanged.connect(
+            self.schedule_client_refresh, Qt.ConnectionType.QueuedConnection
+        )
+        self.window_events.foregroundChanged.connect(
+            self._confirm_foreground_change, Qt.ConnectionType.QueuedConnection
+        )
         # Slow safety fallback only. DWM preview frames themselves remain live.
         self.scan_timer = QTimer(self)
         self.scan_timer.setInterval(30_000)
@@ -2304,7 +2323,9 @@ class PreviewManager(QWidget):
         self.location_timer.timeout.connect(self.refresh_locations)
         self.location_timer.start()
         self.keyboard_hook = GlobalKeyboardHook(self.should_handle_hotkey, self)
-        self.keyboard_hook.hotkeyPressed.connect(self.handle_hotkey)
+        self.keyboard_hook.hotkeyPressed.connect(
+            self.handle_hotkey, Qt.ConnectionType.QueuedConnection
+        )
         self.refresh_clients()
 
     def tr(self, key: str, **values: object) -> str:

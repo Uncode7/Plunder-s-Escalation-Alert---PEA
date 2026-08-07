@@ -57,7 +57,8 @@ from .alerts import SOUND_PRESETS, SoundManager
 from .escalation_alarms import due_escalation_alarm
 from .fleet_alerts import detect_regional_fleet_spike
 from . import __version__
-from .app_paths import log_path, resource_path, universe_data_path
+from .app_paths import crash_log_path, log_path, resource_path, universe_data_path
+from .crash_diagnostics import runtime_marker
 from .autostart import set_start_with_windows
 from .chatlogs import (
     ChatMessage,
@@ -461,6 +462,7 @@ class MainWindow(QMainWindow):
         self._map_attention_state = False
         self._start_attention_state = False
         self._profit_pulse_state = False
+        self._preview_host_topmost_state: bool | None = None
         self.map_attention_timer = QTimer(self)
         self.map_attention_timer.setInterval(650)
         self.map_attention_timer.timeout.connect(self.toggle_map_attention)
@@ -822,6 +824,16 @@ class MainWindow(QMainWindow):
         except OSError:
             return []
 
+    @staticmethod
+    def _crash_log_tail(maximum_lines: int = 500) -> list[str]:
+        try:
+            path = crash_log_path()
+            if not path.exists():
+                return []
+            return path.read_text(encoding="utf-8", errors="replace").splitlines()[-maximum_lines:]
+        except OSError:
+            return []
+
     def collect_ui_measurements(self) -> dict[str, object]:
         screen = self.screen()
         palette = self.palette()
@@ -907,13 +919,22 @@ class MainWindow(QMainWindow):
                 "status_message": self.statusBar().currentMessage(),
                 "log_path": str(log_path()),
                 "log_tail": self._application_log_tail(),
+                "crash_log_path": str(crash_log_path()),
+                "crash_log_tail": self._crash_log_tail(),
             },
             "widgets": [self._widget_measurement(widget) for widget in widgets],
         }
         return payload
 
     def export_ui_measurements(self) -> None:
+        started = time.perf_counter()
+        runtime_marker("ui_measurements_collect_start", tab=self.tabs.currentIndex())
         payload = self.collect_ui_measurements()
+        runtime_marker(
+            "ui_measurements_collect_done",
+            elapsed_ms=round((time.perf_counter() - started) * 1000.0, 1),
+            widgets=len(payload.get("widgets", [])),
+        )
         self._last_ui_measurements = payload
         # Store the compact, reusable layout values in the normal settings as
         # well as the complete diagnostic export selected by the user.
@@ -1559,17 +1580,6 @@ class MainWindow(QMainWindow):
         self.monitor_start_checkbox.toggled.connect(self.save_settings)
         self.preview_top_checkbox.toggled.connect(self.on_preview_top_setting_changed)
         self.disable_windows_notifications_checkbox.toggled.connect(self.save_settings)
-
-    def _tab_header(self, callback) -> QHBoxLayout:
-        layout = QHBoxLayout()
-        layout.addStretch()
-        button = QPushButton()
-        button.setObjectName("secondaryButton")
-        button.setMaximumWidth(120)
-        button.clicked.connect(callback)
-        layout.addWidget(button)
-        button.setProperty("help_button", True)
-        return layout
 
     @staticmethod
     def _compact_table_header(text: str, maximum_line: int = 13) -> str:
@@ -5068,6 +5078,7 @@ class MainWindow(QMainWindow):
         self.map_opacity_label.setText(self.tr("map_opacity"))
         self.map_always_top_checkbox.setText(self.tr("map_window_top"))
         self.map_handles_checkbox.setText(self.tr("map_show_handles"))
+        self.map_follow_zoom_checkbox.setText(self.tr("map_follow_force_zoom"))
         self.map_reset_detached_button.setText(self.tr("map_detached_reset"))
         self.map_return_attached_button.setText(self.tr("map_attach"))
         self.map_display_settings_close_button.setText(self.tr("close"))
@@ -7435,7 +7446,11 @@ class MainWindow(QMainWindow):
                 return character
         return None
 
-    def refresh_esi_character_widgets(self) -> None:
+    def refresh_esi_character_widgets(
+        self,
+        *,
+        preserve_navigation_display: bool = False,
+    ) -> None:
         if hasattr(self, "teamwork_tool"):
             self.teamwork_tool.refresh_esi_characters()
         if not hasattr(self, "navigation_origin_combo"):
@@ -7539,12 +7554,26 @@ class MainWindow(QMainWindow):
         self.mail_sync_send_button.setEnabled(bool(characters))
         self.mail_sync_load_button.setEnabled(bool(characters))
         self._loading_navigation_ui = False
-        self.on_navigation_origin_changed()
+        if preserve_navigation_display:
+            # Periodic ESI location refreshes rebuild the character combos, but
+            # they must not tear down and immediately rebuild the A -> B result.
+            # Keep navigation-loading suppression enabled while repopulating the
+            # fuel controls: _update_route_ship_fields() normally calls
+            # on_fuel_settings_changed(), which would otherwise redisplay the
+            # route and force a map render every poll even when nothing changed.
+            self._loading_navigation_ui = True
+            try:
+                self._load_fuel_settings_for_origin()
+            finally:
+                self._loading_navigation_ui = False
+            self._update_navigation_send_button_state()
+        else:
+            self.on_navigation_origin_changed()
         self.refresh_buyer_character_options()
         self.refresh_intel_character_options()
         self.refresh_killfeed_reference_characters()
-        if hasattr(self, "map_tool"):
-            QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
+        if hasattr(self, "map_tool") and not preserve_navigation_display:
+            QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=False))
 
     def _navigation_target_text(self, entry: dict[str, object]) -> str:
         system = str(entry.get("system", ""))
@@ -7828,14 +7857,23 @@ class MainWindow(QMainWindow):
         return (datetime.now() - updated).total_seconds() > maximum_age_seconds
 
     def on_main_tab_changed(self, index: int) -> None:
+        runtime_marker(
+            "main_tab_changed",
+            index=index,
+            title=self.tabs.tabText(index) if 0 <= index < self.tabs.count() else "?",
+            map_detached=not bool(getattr(self, "_map_attached", True)),
+        )
         self._update_preview_host_topmost()
         if index == self.intel_monitoring_tab_index:
             QTimer.singleShot(0, self.auto_refresh_esi_locations)
             QTimer.singleShot(0, self.refresh_intel_character_options)
         elif index == self.map_tool_tab_index:
             QTimer.singleShot(0, self.auto_refresh_esi_locations)
-            QTimer.singleShot(180, lambda: self.map_tool.sync_dynamic_state(force=True))
-            QTimer.singleShot(220, self.refresh_map_route_context)
+            # Opening the tab should not force a full scene rebuild if the map
+            # signature is already current. This avoids stacking a map render on
+            # top of the location-refresh render during rapid tab switching.
+            QTimer.singleShot(120, lambda: self.map_tool.sync_dynamic_state(force=False))
+            QTimer.singleShot(180, self.refresh_map_route_context)
         elif index == self.preview_tool_tab_index:
             QTimer.singleShot(0, self.auto_refresh_esi_locations)
         elif index == self.teamwork_tab_index:
@@ -7851,11 +7889,46 @@ class MainWindow(QMainWindow):
             and self.tabs.currentIndex() == self.preview_tool_tab_index
             and self.isVisible()
         )
+        # SetWindowPos is native Windows work. Reapplying HWND_NOTOPMOST/TOPMOST
+        # on every tab click is unnecessary and can feed back into WinEvent/DWM
+        # callbacks. Only touch the native z-order when the desired state changes.
+        if self._preview_host_topmost_state is enabled:
+            return
+        runtime_marker("main_topmost_change", enabled=enabled)
         WindowsApi.set_topmost(int(self.winId()), enabled)
+        self._preview_host_topmost_state = enabled
+
+    def _is_map_surface_visible(self) -> bool:
+        """Return True when the live map is actually visible to the user.
+
+        The map can live either inside the main Map tab or in the independent
+        detached-map window.  Background refresh throttling must treat the
+        detached window as visible even while another PEARL tab is selected.
+        """
+        if not hasattr(self, "map_tool"):
+            return False
+        try:
+            if (
+                self.tabs.currentIndex() == self.map_tool_tab_index
+                and self.isVisible()
+            ):
+                return True
+        except RuntimeError:
+            return False
+        if bool(getattr(self, "_map_attached", True)):
+            return False
+        window = getattr(self, "_detached_map_window", None)
+        if window is None:
+            return False
+        try:
+            return bool(window.isVisible())
+        except RuntimeError:
+            return False
 
     def auto_refresh_esi_locations(self) -> None:
         preview_active = self.tabs.currentIndex() == self.preview_tool_tab_index
         map_active = self.tabs.currentIndex() == self.map_tool_tab_index
+        map_surface_visible = self._is_map_surface_visible()
         intel_active = self.tabs.currentIndex() == self.intel_monitoring_tab_index
         navigation_active = map_active
         preview_displays_active = bool(
@@ -7865,7 +7938,7 @@ class MainWindow(QMainWindow):
         if (
             not self._esi_characters()
             or self.location_thread is not None
-            or not (preview_active or map_active or intel_active or navigation_active or preview_displays_active)
+            or not (preview_active or map_surface_visible or intel_active or navigation_active or preview_displays_active)
         ):
             return
         self.refresh_esi_locations(automatic=True)
@@ -11346,17 +11419,23 @@ class MainWindow(QMainWindow):
         return entry_id if self._commit_fuel_events([event], update_status=False) else ""
 
     def _apply_buffered_location_ui(self) -> None:
-        """Apply background location results in one coalesced UI update."""
+        """Apply background location results without rebuilding hidden heavy views."""
         if hasattr(self, "preview_tool"):
             try:
                 self.preview_tool.refresh_locations()
             except RuntimeError:
                 # A preview may be closing while the buffered update is applied.
                 pass
-        if hasattr(self, "map_tool"):
-            self.map_tool.sync_dynamic_state(force=True)
+
+        map_visible = self._is_map_surface_visible()
+        if map_visible:
+            # Let the map signature decide whether a redraw is actually needed.
+            # Character location timestamps change every poll, but the signature
+            # contains only the system, so an unchanged position is effectively free.
+            self.map_tool.sync_dynamic_state(force=False)
             self.refresh_map_route_context()
-        self.refresh_esi_character_widgets()
+
+        self.refresh_esi_character_widgets(preserve_navigation_display=True)
 
     def on_locations_refreshed(self, result: object) -> None:
         payload = result if isinstance(result, dict) else {}
@@ -12892,24 +12971,27 @@ class MainWindow(QMainWindow):
         )
 
     def show_cached_navigation(self, *_args: object) -> None:
-        """Refresh only the independent A -> B display.
+        """Refresh only the independent A -> B display without layout flicker.
 
         The hidden legacy escalation selector is intentionally ignored here so
         selecting, completing or removing an escalation can never overwrite a
         quick route or clear the optimized multi-escalation plan.
         """
-        self._show_temporary_fuel_result(None)
         result = (
             dict(self.temporary_route_result)
             if isinstance(self.temporary_route_result, dict)
             else None
         )
         if result is None:
+            self._show_temporary_fuel_result(None)
             self.navigation_result_label.setText(self.tr("navigation_not_calculated"))
             self.navigation_route_text.clear()
             self.navigation_cyno_route_text.clear()
             self._update_navigation_send_button_state()
             return
+        # display_navigation_result() updates the existing fuel text in place.
+        # Do not hide the label first, otherwise the layout collapses for one
+        # event-loop turn and visibly "jumps" on each background ESI refresh.
         self.display_navigation_result(result)
 
     def _current_ab_route_result(self) -> dict[str, object]:
@@ -14886,6 +14968,7 @@ class MainWindow(QMainWindow):
     def quit_application(self) -> None:
         self.quitting = True
         WindowsApi.set_topmost(int(self.winId()), False)
+        self._preview_host_topmost_state = False
         self.save_settings()
         self.shutdown_detached_map()
         if hasattr(self, "timers_widget"):
@@ -14903,6 +14986,7 @@ class MainWindow(QMainWindow):
         if self.minimize_tray_checkbox.isChecked() and not self.quitting:
             event.ignore()
             WindowsApi.set_topmost(int(self.winId()), False)
+            self._preview_host_topmost_state = False
             self.hide()
             self.tray.showMessage(
                 self.tr("tray_active_title"),
@@ -14913,6 +14997,7 @@ class MainWindow(QMainWindow):
             return
         self.quitting = True
         WindowsApi.set_topmost(int(self.winId()), False)
+        self._preview_host_topmost_state = False
         self.shutdown_detached_map()
         if hasattr(self, "timers_widget"):
             self.timers_widget.shutdown_overlay()

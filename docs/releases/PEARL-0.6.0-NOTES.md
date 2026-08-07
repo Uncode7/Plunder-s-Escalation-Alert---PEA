@@ -16,7 +16,7 @@ The updater deliberately accepts only stable Release tags matching exactly:
 vMAJOR.MINOR.PATCH
 ```
 
-Examples: `v0.6.0`, `v0.6.1`, `v0.7.0`, `v1.0.0`.
+Examples: `v0.6.0`, `v0.6.2`, `v0.7.0`, `v1.0.0`.
 
 Historical mixed tags such as `PEARL_0.5.3` and `PEA_v0.5.3` are ignored. Drafts and pre-releases are also ignored. This lets the project start a clean release convention at 0.6.0 without deleting old GitHub history.
 
@@ -44,7 +44,7 @@ The PyInstaller target is now always:
 PEARL.exe
 ```
 
-The application version remains internal (`0.6.0`, `0.6.1`, etc.). Releases should not rename the executable with the version number.
+The application version remains internal (`0.6.0`, `0.6.2`, etc.). Releases should not rename the executable with the version number.
 
 ## Newest local executable handoff
 

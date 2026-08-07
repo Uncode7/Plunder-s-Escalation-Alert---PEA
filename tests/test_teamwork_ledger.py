@@ -134,3 +134,60 @@ def test_csv_records_batch_payout_once_in_settlement_rows(tmp_path: Path):
     assert sum(int(row["actual_payout_isk"]) for row in settlement_rows) == 2_000_000_003
     assert all(row["actual_payout_isk"] == "" for row in run_rows)
     assert len(settlement_rows) == len(settlement["payouts"])
+
+
+def test_monthly_archive_survives_working_history_clear(tmp_path: Path):
+    store = TeamworkLedgerStore(
+        tmp_path / "ledger.json",
+        tmp_path / "backups",
+        tmp_path / "monthly",
+    )
+    result = calculate_teamwork(_members(), _run_escalations())
+    run = store.archive_run(
+        name="Monthly Run",
+        members=_members(),
+        escalations=_run_escalations(),
+        result=result,
+        minimum_loot_millions=220,
+    )
+    monthly_files = store.monthly_files()
+    assert len(monthly_files) == 1
+    monthly_before = __import__("json").loads(monthly_files[0].read_text(encoding="utf-8"))
+    assert any(item.get("id") == run["id"] for item in monthly_before["runs"])
+
+    backup = store.clear_history()
+    assert backup is not None and backup.exists()
+    assert store.runs() == []
+    assert store.settlements() == []
+
+    monthly_after = __import__("json").loads(monthly_files[0].read_text(encoding="utf-8"))
+    assert any(item.get("id") == run["id"] for item in monthly_after["runs"])
+
+
+def test_import_history_merges_without_duplicate_ids(tmp_path: Path):
+    source_store = TeamworkLedgerStore(
+        tmp_path / "source-ledger.json",
+        tmp_path / "source-backups",
+        tmp_path / "source-monthly",
+    )
+    result = calculate_teamwork(_members(), _run_escalations())
+    source_store.archive_run(
+        name="Imported Run",
+        members=_members(),
+        escalations=_run_escalations(),
+        result=result,
+        minimum_loot_millions=220,
+    )
+    exported = source_store.export_json(tmp_path / "exported.json")
+
+    destination = TeamworkLedgerStore(
+        tmp_path / "destination-ledger.json",
+        tmp_path / "destination-backups",
+        tmp_path / "destination-monthly",
+    )
+    first = destination.import_json(exported)
+    second = destination.import_json(exported)
+    assert first["runs"] == 1
+    assert second["runs"] == 0
+    assert len(destination.runs()) == 1
+    assert destination.monthly_files()

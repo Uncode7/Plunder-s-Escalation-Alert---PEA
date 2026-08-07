@@ -58,6 +58,11 @@ def log_path() -> Path:
     return user_data_dir() / "pearl.log"
 
 
+def crash_log_path() -> Path:
+    """Native/Qt crash diagnostics that survive abrupt process termination."""
+    return user_data_dir() / "pearl-crash.log"
+
+
 def update_state_path() -> Path:
     """Newest local executable remembered by PEARL 0.6.0+ builds."""
     return user_data_dir() / "update_state.json"
@@ -69,6 +74,13 @@ def teamwork_ledger_path() -> Path:
 
 def teamwork_backup_dir() -> Path:
     path = user_data_dir() / "teamwork_backups"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def teamwork_monthly_dir() -> Path:
+    """Automatic month-by-month Teamwork FC archives."""
+    path = user_data_dir() / "teamwork_monthly"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

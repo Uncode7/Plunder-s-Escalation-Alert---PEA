@@ -170,7 +170,7 @@ def calculate_teamwork(
     remaining = [_money(value) for value in remaining_investments_millions]
     remaining_total = sum(remaining)
     minimum_loot = _money(minimum_loot_millions)
-    planned_participation_counts: dict[str, int] = defaultdict(int)
+    planned_minimum_loot_share: dict[str, float] = defaultdict(float)
     planned_count = 0
     for escalation in normalized_escalations:
         if str(escalation.get("status", "active") or "active") == "completed":
@@ -183,8 +183,11 @@ def calculate_teamwork(
         if not participants:
             continue
         planned_count += 1
+        # The minimum drop belongs to the escalation, not to every participant.
+        # Split the configured floor by the exact people attached to this run.
+        share = minimum_loot / len(participants)
         for member_id in participants:
-            planned_participation_counts[member_id] += 1
+            planned_minimum_loot_share[member_id] += share
     remaining_count = len(remaining) + planned_count
     projected_investment_share = (
         remaining_total / len(active_ids) if active_ids else 0.0
@@ -225,7 +228,7 @@ def calculate_teamwork(
         values = rows[member_id]
         active = member_id in active_ids
         future_investment = projected_investment_share if active else 0.0
-        future_loot = minimum_loot * planned_participation_counts.get(member_id, 0)
+        future_loot = planned_minimum_loot_share.get(member_id, 0.0)
         if active and active_ids:
             future_loot += minimum_loot * len(remaining) / len(active_ids)
         result_rows.append({

@@ -4,8 +4,8 @@ From PEARL 0.6.0 onward, use one stable release format only.
 
 ## Stable release
 
-- Git tag: `v0.6.0`, `v0.6.1`, `v0.7.0`, ...
-- Release title: `PEARL 0.6.0`, `PEARL 0.6.1`, ...
+- Git tag: `v0.6.0`, `v0.6.2`, `v0.7.0`, ...
+- Release title: `PEARL 0.6.0`, `PEARL 0.6.2`, ...
 - Executable asset: **`PEARL.exe`**
 - Target branch: `main`
 - Do not mark the stable release as a pre-release.
@@ -16,7 +16,7 @@ PEARL recognizes only stable tags matching exactly `vMAJOR.MINOR.PATCH`. Old tag
 ## Test / beta release
 
 Use a pre-release on GitHub. It is intentionally ignored by the normal PEARL updater.
-A beta tag may use a descriptive suffix such as `v0.6.1-beta.1` because the stable updater only
+A beta tag may use a descriptive suffix such as `v0.6.3-beta.1` because the stable updater only
 accepts the exact stable `vX.Y.Z` format.
 
 ## Recommended publish steps

@@ -76,3 +76,26 @@ def test_opposite_payments_are_netted_to_one_transfer():
     assert rows["a"]["receive_reimbursement"] == 20
     assert rows["b"]["pay_now"] == 20
     assert rows["b"]["receive_reimbursement"] == 0
+
+
+def test_pending_minimum_loot_is_split_per_person_not_duplicated_per_member():
+    members = [
+        {"id": "a", "name": "A", "active": True},
+        {"id": "b", "name": "B", "active": True},
+        {"id": "c", "name": "C", "active": True},
+        {"id": "d", "name": "D", "active": True},
+        {"id": "e", "name": "E", "active": True},
+    ]
+    escalations = [
+        {
+            "id": str(index), "status": "active", "payer_member_id": "a",
+            "participants": ["a", "b", "c", "d", "e"],
+            "investment_millions": 150, "loot_millions": 0,
+        }
+        for index in range(6)
+    ]
+    result = calculate_teamwork(members, escalations, minimum_loot_millions=220)
+    rows = {row["member_id"]: row for row in result["members"]}
+    assert result["projected_minimum_total_loot"] == 1320
+    assert rows["a"]["projected_minimum_loot_share"] == 264
+    assert rows["e"]["projected_minimum_loot_share"] == 264

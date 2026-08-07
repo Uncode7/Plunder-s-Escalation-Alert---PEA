@@ -1,3 +1,26 @@
+## PEARL 0.6.2
+
+- Remove o backend `PySide6.QtMultimedia`/FFmpeg dos alertas após o crash logger capturar um `Fatal Python error: Aborted` exatamente na inicialização multimídia.
+- Reimplementa a reprodução de alertas WAV com a API nativa `winsound.PlaySound` no Windows; sons personalizados passam a aceitar somente `.wav`.
+- Preserva o controle de volume criando cópias PCM WAV ajustadas em cache quando necessário, sem dependências multimídia de terceiros.
+- Remove a coleta forçada de `PySide6.QtMultimedia` do `PEARL.spec`, reduzindo componentes desnecessários no executável.
+- Corrige a opção sem texto nas configurações do mapa destacado: o checkbox de zoom na região do cliente ativo agora recebe sua tradução corretamente.
+- Remove `resources/pea.ico` duplicado e `resources/pea.png` sem referências; `resources/pearl.ico` permanece como ícone canônico.
+- Audita as oito tabelas de idioma, corrige a chave ausente `ansiblex_refresh_running` e elimina inconsistências de placeholders de formatação.
+
+- Estabiliza callbacks nativos do Preview/Windows: eventos WinEvent agora entregam o trabalho pela fila do Qt e eventos estruturais ignoram janelas do próprio PEARL para evitar ciclos reentrantes de DWM/SetWindowPos.
+- Evita reaplicar TOPMOST/NOTOPMOST no HWND principal a cada troca de aba; a chamada nativa só ocorre quando o estado realmente muda.
+- Adiciona `pearl-crash.log` persistente com `faulthandler`, exceções Python/threads, mensagens Qt e breadcrumbs de troca de aba/render; o conteúdo passa a ser incluído em novos JSONs de medidas.
+- Corrige o pulinho visual recorrente no planejador A>B: o refresh ESI periódico não esconde mais o resumo de combustível antes de reapresentar a mesma rota.
+- Reduz redraws pesados do mapa quando ele está oculto, evitando reconstruções completas durante o uso de Timers/Teamwork e durante trocas rápidas de aba.
+- Mantém o mapa destacado como superfície ativa: se a janela destacada estiver visível, localização ESI e redraws continuam normalmente mesmo com outra aba principal selecionada.
+- A abertura da aba Mapa passa a usar atualização por assinatura (`force=False`) para não empilhar renders desnecessários.
+- Aumenta a largura da coluna de nomes no resumo de acertos da Teamwork e remove a coluna redundante de loot mínimo pendente.
+- Corrige a projeção mínima da Teamwork para dividir o loot mínimo de cada escalation pendente entre os participantes daquela escalation.
+- Adiciona importação segura do histórico Teamwork a partir de JSON escolhido pelo usuário, com merge por IDs para evitar duplicações.
+- Adiciona limpeza do histórico de trabalho com confirmação e backup automático antes do reset.
+- Adiciona arquivos mensais independentes em `teamwork_monthly`, preservados mesmo ao limpar o histórico atual.
+
 ## PEARL 0.6.0
 
 - Added a background GitHub Release update checker for the official public repository.
@@ -410,3 +433,280 @@
 - Added map context actions integrated with Navigation and ESI destinations.
 - Added compact SMT 1.49 layout/system data with MIT attribution and an offline universe fallback.
 - Added one-time import of PEA settings into PEARL without modifying the original PEA folder.
+
+## 0.6.3
+
+- Corrige o modo global de topo para reconhecer o processo de qualquer cliente EVE e todas as janelas do PEA, inclusive quando a janela principal está na bandeja.
+- A troca por clique passa a ocorrer no pressionamento do mouse e a atualização de foco foi reduzida para remover o atraso perceptível.
+- O Preview Crop passa a capturar quadros novos com `PrintWindow`/`BitBlt`, evitando a imagem congelada da primeira abertura.
+- Rotas temporárias A → B permanecem visíveis após o cálculo em vez de serem substituídas pela escalation selecionada.
+- Adiciona o custo da rota temporária ao lado do próprio trajeto, com botão dedicado para somá-lo aos gastos totais.
+- Saltos confirmados automaticamente pela ESI voltam a entrar diretamente nos gastos, consumindo estimativas pendentes ou reservas já registradas sem duplicar combustível.
+
+## 0.6.2
+
+- Corrigida a troca por clique nas miniaturas com `WM_MOUSEACTIVATE/MA_NOACTIVATE` e ativação no fim do clique.
+- Watchdog refeito em verificação round-robin de baixo impacto.
+- Preview Crop atualizado ao vivo e novos modos de escala para telas ultrawide.
+- Overlay de nome e sistema reforçado acima da superfície DWM.
+- Snap magnético independente da grade.
+- Always on Top global inclui qualquer janela do PEA durante a configuração.
+- Separados os botões de aplicar tamanho e opacidade globais.
+- Rotas temporárias A → B separadas da lista de escalations e da recomendação automática.
+- Favoritos passam a preencher o destino temporário.
+- Envio de destino usa waypoints da rota de Black Ops quando disponíveis.
+- Configuração de preço padrão compactada.
+- Novos textos da Preview Tool e navegação integrados ao sistema de idiomas.
+
+## 0.6.1
+
+- Prevents mouse-wheel scrolling from changing Preview Tool combo boxes, sliders and numeric controls.
+- Adds a live final crop preview, draggable crop selection, resize handles, keyboard nudging and exact percentage controls. The result preview includes stretch/aspect behavior, border and name overlay.
+- Adds named crop favorites for one character or personalized multi-character crop sets, including applying a full set back to matching profiles.
+- Makes saved layouts optionally preserve a different crop for every preview.
+- Fills the whole mini display by default and overlays the character name/current system over the live image using a dedicated child overlay.
+- Adds optional per-preview borders, no border by default, and a global active-client border.
+- Makes topmost mode, default size and opacity global while retaining optional per-preview overrides.
+- Adds multi-row editing with Ctrl/Shift selection.
+- Adds optional previews for any visible Windows application.
+- Refreshes ESI locations every 15 seconds while Preview Tool is open.
+- Adds a DWM/topmost watchdog that restores native visibility and periodically rebuilds the DWM thumbnail if necessary.
+- Makes Tab and Shift+Tab capturable directly in the hotkey editor instead of being consumed as focus navigation.
+- Adds an option to keep the PEA window topmost only while configuring previews.
+
+## 0.6.0
+
+- Adds the **Preview Tool - Multibox** tab with live Windows DWM previews, custom Preview Crop, zoom, opacity, position/size locks, grid snapping and four always-on-top modes.
+- Adds direct/shared character hotkeys, configurable next/previous/last-client cycling, default Tab and Shift+Tab cycling, and saved offline character profiles.
+- Adds favorite preview layouts that preserve positions, dimensions, crops and display behavior per character.
+- Preserves repeated systems and quantity notation in a single market message, including `2 10-10`, `2x SYSTEM`, `SYSTEM x2` and individual timers for repeated copies.
+- Keeps purchased or market-unavailable copies separate when the same seller lists another escalation in the same system, while replacing only unsold relisted copies.
+- Adds navigation favorite systems with quick origin and destination actions.
+- Separates estimated, pending and confirmed fuel expenses, deduplicates route/jump events and adds confirmed costs to total investment only once.
+- Reworks manual escalation entry into separate type, value, remaining-time and multiple-location fields with persistent defaults.
+
+## 0.5.3
+
+- Added automatic retries for safe EVE Mail read requests when ESI times out or returns a temporary HTTP error.
+- Increased the EVE Mail read timeout from 30 to 45 seconds.
+- Added backoff that respects ESI Retry-After and error-limit reset headers.
+- Reduced normal import traffic by checking the newest 50 mail headers first and loading older pages only when necessary.
+- Kept EVE Mail sending non-retriable to prevent duplicate sync messages.
+- Added a clearer translated error explaining that the sync mail remains stored after a temporary ESI failure.
+
+## 0.5.2
+
+- Adds EVE Mail cloud synchronization for escalations and portable settings between computers.
+- Supports independent sending and receiving characters, including self-mail when both selectors use the same character.
+- Compresses transfer payloads, splits large data across multiple mails and validates every part with a SHA-256 checksum.
+- Loads the newest complete sync from the selected sender and merges it through the existing timer-aware transfer logic.
+- Adds only the ESI read-mail and send-mail scopes; the application does not request permission to delete or organize mail.
+- Keeps legacy ESI characters usable for navigation while clearly requesting a one-time reconnection before mail sync.
+- Improves duplicate listener-name casing discovered from local chatlogs.
+
+## 0.5.1
+
+- Fixes selected-region persistence, including hidden special regions and startup before the universe map is fully available.
+- Adds manual escalation entry in My Escalations using the existing multi-system, per-system-duration and `<br>`-safe offer parser.
+- Records manually entered escalations in History with a dedicated Added manually state and without applying monitored-region filters.
+- Loads buyer-character names from connected ESI characters and `Listener` fields found in local EVE chatlogs through a compact checklist.
+- Adds portable escalation and settings export/import with elapsed transfer time deducted from every active timer.
+- Restores the existing tray window instead of opening a second application instance.
+- Rewrites and translates the History help text for all eight supported interface languages.
+- Validates the application temporary root, expected prefix and marker file before recursively deleting temporary directories.
+- Improves universe-updater thread cleanup and falls back to the existing map when an automatic refresh fails.
+
+## 0.5.0
+
+- Corrects Black Ops consumption to 700 isotopes per LY before JFC, giving a Panther with JFC IV 420 units per LY.
+- Keeps conduit fuel at a flat 1,000 isotopes per activation, independent of distance and passenger count.
+- Records fuel actually spent when the selected Black Ops follows a planned route and includes its ISK cost in investment and profit.
+- Runs ESI location refreshes independently from route calculations to keep navigation controls responsive.
+- Moves ESI character management into a collapsible top panel with per-character connected/disconnected status.
+- Freezes remaining time when an escalation is completed.
+- Expands the minimum window width and History headers so text and actions remain visible.
+- Removes MOTD and WTB from alert keywords, keeps startup silent and expands the multiline extra-system examples.
+- Revises and completes all eight available interface translations with shorter explanatory text.
+
+## 0.4.5
+
+- Recovers the first system when a removed paragraph break produces text such as `eachWB-AYY`.
+- Explicitly supports individual durations written as `19h`, `19hr` or `19hrs`.
+- Adds a buyer-character filter that automatically moves purchases made by the user's alts to In progress.
+- Limits multi-offer purchase replies to the named systems; seller name plus `x` alone still selects the full offer.
+- Marks older active offers from the same seller and channel as Outdated when a newer offer arrives.
+
+## 0.4.4
+
+- Preserves multi-line offer paragraphs represented by `<br>`, `<br/>`, HTML-escaped breaks or real line breaks.
+- Separates a duration fused to the next system, such as `22hrwb-ayy`, before matching systems.
+- Associates each individual duration with uniquely resolved abbreviated system names.
+
+## 0.4.3
+
+- Corrected Black Ops fuel consumption and changed conduit fuel to a flat 1,000 isotopes per jump.
+- Added editable per-isotope prices with current Jita defaults.
+- Detects a separate remaining time immediately after every system in multi-escalation offers.
+- Added manual remaining-time entry when an offer does not provide a duration.
+- Automates ESI character-location refreshes and periodic official SDE map updates.
+- Consolidated ship, JDC, JFC, conduit and fuel-price controls and hides the manual origin unless selected.
+- Added a shortest multi-escalation Black Ops route with highlighted 10/10 stops.
+- Added bulk ESI waypoint delivery for every cyno stop in the recommended route.
+- Refreshes History fuel estimates from the selected Black Ops character's current location.
+- Compacted the monitor header, made the active rule collapsible and moved donations to the footer.
+- Increased and wrapped My Escalations time and ISK column headers.
+
+## 0.4.2
+
+- Refreshes authorized character locations automatically while Navigation is open and before route calculation.
+- Shows remaining escalation time, gate distance and light-year distance directly in the target selector.
+- Added a separate Black Ops fuel section with ship, Jump Fuel Conservation and conduit passenger settings.
+- Calculates jump-drive fuel, fixed fleet conduit fuel and estimated ISK using public ESI market prices.
+- Stores fuel estimates with acquired escalations and displays them in History and My Escalations.
+- Added vertical scrolling and minimum pixel heights to History, My Escalations and Navigation.
+- Added full-message and offer tooltips, taller multi-offer rows and a more compact Actions column.
+- Added manual Unavailable actions and automatic detection of replies such as `WSK x` or `Seller Name x`.
+- Keeps unavailable offers acquirable for later agreements.
+
+## 0.4.2
+
+- Embedded the public PEA Client ID so users no longer configure developer credentials.
+- Replaced the technical ESI setup fields with one Connect EVE character action.
+- Kept the EVE password exclusively on the official EVE SSO page using PKCE.
+- Made the localhost callback accept IPv4 and IPv6 where available.
+- Prevented unrelated browser or security-tool requests from consuming the pending SSO callback.
+- Added clearer browser-opening and login-progress states.
+- Added vertical scrolling to Navigation and reorganized its fields to prevent crushed controls.
+
+## 0.4.0
+
+- Preserved the complete 0.3.12 executable and source snapshot under `stable/0.3.12`.
+- Added a Navigation section inside My Escalations without crowding the management table.
+- Added multi-character EVE SSO authentication using the desktop-safe Authorization Code with PKCE flow.
+- Protected refresh tokens locally with Windows DPAPI instead of storing them as plain text.
+- Added character location refresh through `esi-location.read_location.v1`.
+- Added character-selectable in-game Set Destination through `esi-ui.write_waypoint.v1`.
+- Expanded the official SDE database with system IDs, 3D coordinates, security status and stargate connections.
+- Added gate-distance calculation for the selected cyno character.
+- Added direct light-year distance from a selected Black Ops character or manual origin.
+- Added a Black Ops route planner with configurable Jump Drive Calibration levels 1 through 5.
+- Added per-leg light-year distances and route caching for every acquired escalation.
+
+## 0.3.12
+
+- Increased the minimum window width by 10%, from 1000 to 1100 pixels, so the right-side Actions column remains fully visible.
+
+## 0.3.11
+
+- Replaced automatic column hiding with stable fixed table layouts and horizontal scrolling when required.
+- Kept every tab label at a fixed minimum width without text elision.
+- Restored History acquisition actions to the far-right column.
+- Restored My Escalations actions to the far-right column for consistency.
+- Reduced the default window from 1200x900 to 1120x820 while preserving a safe 1000x680 minimum.
+- Tightened outer margins slightly without compressing individual controls.
+
+## 0.3.10
+
+- Changed the faction dropdown from an editor-only selector into the active alert faction.
+- Prevented a recognized non-selected faction from being treated as an unknown faction.
+- Ignored EVE System channel MOTD welcome messages while preserving identical player offers.
+- Added responsive History and My Escalations tables that keep action controls visible in narrow windows.
+- Reduced the minimum window size and added scrolling tab controls for compact layouts.
+- Added Complete all and Remove all actions to My Escalations.
+- Added a discreet version label to the application footer.
+
+## 0.3.9
+
+- Based escalation countdowns on the seller's chat-message timestamp, accounting for the EVE UTC clock and local time.
+- Migrated previously acquired escalation timers to the corrected offer-time basis.
+- Added the system name directly to every History acquisition button and status label.
+- Simplified the acquisition toast and clarified that PEA does not message the seller.
+- Added configurable NPC-faction filters with built-in Angel, Blood Raiders, Guristas, Sansha and Serpentis aliases.
+- Added custom aliases and an option to accept or reject offers whose faction is not recognized.
+
+## 0.3.8
+
+- Corrected the initial History action label from Acquired to Acquire.
+- Removed modal dialogs from the acquisition action.
+- Kept the user on the History tab after acquiring an escalation.
+- Added a small non-blocking corner notification explaining that the action is local to PEA.
+- Automatically used the detected price or the configured default without prompting.
+- Restored and re-enabled the matching History button after removing an escalation.
+
+## 0.3.7
+
+- Added History action states: Acquired, In progress, Completed and Failed.
+- Disabled the History action after acquisition to prevent duplicate records.
+- Synchronized History button state with My Escalations status.
+- Used detected offer prices automatically instead of asking every time.
+- Added an independent countdown and approximate expiration time for each acquired escalation.
+- Started countdowns at acquisition time, never at the chat-message timestamp.
+- Split investment, loot and profit into separate color-coded cards.
+- Added an animated gold profit card when profit reaches at least three times the investment.
+
+## 0.3.6
+
+- Renamed History actions from Buy to Move to My Escalations.
+- Added an explicit notice that moving an offer does not buy anything in EVE or message the seller.
+- Replaced unstable numeric spin boxes with plain monetary text fields.
+- Added support for both comma and period decimal separators.
+- Deferred saving paid/loot values until editing is finished, preventing fields from jumping while typing.
+
+## 0.3.5
+
+- Moved Advanced universe data options into a separate window so the Regions list no longer resizes or breaks.
+- Added the My Escalations tab with persistent purchase records.
+- Added one Buy action per accepted system in History, including multi-system offers.
+- Added a configurable default purchase price of 150 million ISK.
+- Added editable paid and loot values, purchase status and automatic per-entry profit.
+- Added total invested, loot and profit summaries.
+
+## 0.3.4
+
+- Expanded the visible product name to `PEA-Plunder's Escalation Alert`.
+- Added a persistent monitoring and active-rule panel above every tab.
+- Added a strong start-monitoring call to action while monitoring is stopped.
+- Moved public universe-data controls to the Regions tab.
+- Hid special, wormhole and unavailable map regions by default.
+- Hid private chats by default and added controls to reveal or clear their saved profiles.
+- Renamed per-channel sound-test buttons to Play/Tocar and removed the redundant global sound-test button.
+- Added `1010` to the standard required-keyword variants without changing custom keyword lists.
+- Prevented the keyword-rule selector from changing with the mouse wheel.
+- Added multi-system offer matching and a color-coded History summary with price and remaining time.
+
+## 0.3.3
+
+- Added a translated first-run prompt when public universe map data is missing.
+- Added a 100-150 MB download estimate and a pulsing update button after declining.
+- Prevented messages from before the active monitoring session from triggering alerts, including after relogs and log-file replacement.
+- Added a persistent translated donation bar linking to Plunder Skol.
+- Added subtle green and gold interface accents.
+
+## 0.3.2
+
+- Added vertical scrolling to Monitoring and Filters tabs.
+- Prevented the channel table from overlapping Active rules and bottom controls.
+- Prevented the required-words editor from covering the exact-system option.
+- Improved layout behavior under Windows display scaling.
+
+## 0.3.1
+
+- Increased the monitored-channel list height to keep several channels visible.
+- Fixed a QThread lifecycle race that could close the app when selecting or deselecting channels during monitoring.
+- Added `10/10`, `10-10`, `10.10` and `10 10` as the default keyword variants, with migration for older default configurations.
+- Repositioned and resized the universe update button inside the advanced data panel.
+
+## 0.3.0
+
+- Added simultaneous monitoring of multiple EVE chat channels.
+- Added independent sound profiles per channel.
+- Added classic, money and siren built-in sounds.
+- Added per-channel custom WAV files.
+- Added complete interface localization for EN, ES, ZH-CN, DE, RU, FR, IT and PT-BR.
+- Added automatic migration from the v0.1 single-channel configuration.
+- Increased the required-keywords editor height.
+- Added the source channel to alert history.
+
+## 0.1.0
+
+- Initial functional project base.

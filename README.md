@@ -1,8 +1,8 @@
-# PEARL 0.6.0
+# PEARL 0.6.2
 
 **PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
 
-PEA remains preserved as the historical predecessor. PEARL stores its own settings in:
+PEARL stores its own settings in:
 
 ```text
 %LOCALAPPDATA%\PlunderPEARL
@@ -36,6 +36,21 @@ PEA remains preserved as the historical predecessor. PEARL stores its own settin
    - per-client crops, layouts, hotkeys, snap and always-on-top modes;
    - continuous live previews even when a cropped area is visually static.
 
+
+## PEARL 0.6.2 highlights
+
+- Replaces the QtMultimedia/FFmpeg alert backend with Windows-native WAV playback after crash diagnostics captured a fatal abort during Qt multimedia startup. Custom alert files are now WAV-only.
+- Keeps per-alert volume control by creating small cached PCM WAV copies when a volume below 100% is selected.
+- Removes the forced QtMultimedia bundle from the PyInstaller build, reducing packaged dependencies and avoiding the multimedia backend that caused the native crash.
+- Keeps the persistent `pearl-crash.log` diagnostics and includes its recent tail in exported UI-measurement JSON files.
+- Fixes the unlabeled detached-map option: **Zoom to the active client's region** now always receives its localized text.
+- Removes the duplicate legacy `pea.ico` and unused `pea.png`; the canonical icon remains `resources/pearl.ico`.
+- Audits all translation tables for missing static keys and formatting placeholders. The recent route/map/audio strings are aligned across all eight configured languages; newer strings that do not yet have a dedicated translation still use the existing English fallback.
+- Stabilizes the **A → B route planner** during the 10-second ESI location refresh. The fuel summary is updated in place instead of being hidden/recreated, eliminating the recurring layout jump.
+- Reduces heavy map work while another PEARL tab is active. A **detached and visible map remains fully live** even while Timers, Teamwork FC or another tab is selected.
+- Native Preview/Windows callbacks are queued through Qt instead of doing DWM/window work directly inside WinEvent callbacks, and TOPMOST is only changed when its state actually changes.
+- Teamwork FC gives the member-name column more room, removes the redundant pending-loot column and fixes pending minimum-loot projection to divide each escalation's minimum drop among its actual participants.
+- Adds safe **Import history** and **Clear history** actions plus independent monthly Teamwork JSON archives under `%LOCALAPPDATA%\PlunderPEARL\teamwork_monthly`.
 
 ## PEARL 0.6.0 highlights
 

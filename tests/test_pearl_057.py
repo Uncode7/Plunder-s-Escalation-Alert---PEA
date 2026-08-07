@@ -38,7 +38,7 @@ def test_teamwork_ui_supports_people_aliases_participants_and_settlement():
         "edit_participants",
         "teamwork_pay_now",
         "teamwork_receive_reimbursement",
-        "teamwork_minimum_loot_share",
+        "teamwork_minimum_result",
         "sync_from_my_escalations",
         "import_fleet_members",
     ):

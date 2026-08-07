@@ -4486,3 +4486,141 @@ EN.update(_PEARL_060_TRANSLATIONS["en"])
 for _language, _display_name in LANGUAGE_OPTIONS:
     for _key, _value in _PEARL_060_TRANSLATIONS["en"].items():
         TRANSLATIONS[_language].setdefault(_key, _value)
+
+_PEARL_061_TRANSLATIONS = {
+    "en": {
+        "teamwork_import_history": "Import history",
+        "teamwork_clear_history": "Clear history",
+        "teamwork_clear_history_body": "Clear the current Teamwork history? A full backup is created first and the automatic monthly archives are kept.",
+        "teamwork_history_imported": "History imported: {runs} new run(s), {settlements} new settlement(s).",
+        "teamwork_history_cleared": "Current history cleared. Backup: {backup}",
+        "teamwork_history_no_backup": "no previous file",
+    },
+    "pt-BR": {
+        "teamwork_import_history": "Importar histórico",
+        "teamwork_clear_history": "Limpar histórico",
+        "teamwork_clear_history_body": "Limpar o histórico atual da Teamwork? Um backup completo é criado antes e os arquivos mensais automáticos são preservados.",
+        "teamwork_history_imported": "Histórico importado: {runs} nova(s) run(s), {settlements} novo(s) acerto(s).",
+        "teamwork_history_cleared": "Histórico atual limpo. Backup: {backup}",
+        "teamwork_history_no_backup": "nenhum arquivo anterior",
+    },
+}
+for _language, _values in _PEARL_061_TRANSLATIONS.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_061_TRANSLATIONS["en"])
+for _language, _display_name in LANGUAGE_OPTIONS:
+    for _key, _value in _PEARL_061_TRANSLATIONS["en"].items():
+        TRANSLATIONS[_language].setdefault(_key, _value)
+
+_PEARL_062_TRANSLATIONS = {
+    "en": {
+        "ansiblex_refresh_running": "Refreshing Ansiblex data…",
+        "audio_filter": "WAV audio (*.wav)",
+        "help_monitor_body": "1. PEARL automatically tries to find the EVE Chatlogs folder.\n2. Mark one or more chat channels to monitor.\n3. Choose a sound for each channel, classic, money, siren, or your own .wav.\n4. Click Start monitoring.\n5. Only messages written after monitoring starts can trigger alerts.\n\nPublic map data is requested on first use. If you skip it, the Regions tab remains empty until you download it under Advanced data options.",
+        "history_state_ready": "Acquire {system}",
+        "history_state_in_progress": "{system} — In progress",
+        "history_state_completed": "{system} — Completed",
+        "history_state_failed": "{system} — Failed",
+        "local_record_toast": "Item moved to My Escalations — PEARL does not send messages to the seller!",
+        "navigation_hybrid_enabled_warning": "Hybrid route used {gates} stargate(s) and {ansiblex} Ansiblex connection(s). Change this in Travel mode / the planner gear.",
+        "map_pharolux_tooltip": "Accessible Pharolux: {name}\nHybrid alternative: {jump_from} → {system} ({light_years} LY)\nThen {system} → {waypoint} · {gates} gate(s) · {ansiblex} Ansiblex\nThe cyno uses the bridge only when the destination is an accessible Pharolux; otherwise it travels ahead by gates/Ansiblex.",
+        "map_follow_force_zoom": "Zoom to the active client's region",
+    },
+    "pt-BR": {
+        "ansiblex_refresh_running": "Atualizando dados Ansiblex…",
+        "audio_filter": "Áudio WAV (*.wav)",
+        "help_monitor_body": "1. O PEARL tenta encontrar automaticamente a pasta Chatlogs do EVE.\n2. Marque um ou mais canais de chat para monitorar.\n3. Escolha um som para cada canal, clássico, dinheiro, sirene ou seu próprio .wav.\n4. Clique em Iniciar monitoramento.\n5. Apenas mensagens escritas depois do início do monitoramento podem gerar alerta.\n\nOs dados públicos do mapa são solicitados no primeiro uso. Se você ignorar, a aba Regiões ficará vazia até o download nas Opções avançadas de dados.",
+        "history_state_ready": "Adquirir {system}",
+        "history_state_in_progress": "{system} — Em progresso",
+        "history_state_completed": "{system} — Concluída",
+        "history_state_failed": "{system} — Falhou",
+        "local_record_toast": "Item movido para Minhas Escalations — O PEARL não envia mensagens ao vendedor!",
+        "navigation_hybrid_enabled_warning": "A rota híbrida usou {gates} stargate(s) e {ansiblex} conexão(ões) Ansiblex. Altere isso em Modo de viagem / engrenagem do planejador.",
+        "map_pharolux_tooltip": "Pharolux acessível: {name}\nAlternativa híbrida: {jump_from} → {system} ({light_years} LY)\nDepois {system} → {waypoint} · {gates} gate(s) · {ansiblex} Ansiblex\nO cyno só usa a bridge quando o destino é um Pharolux acessível; sem ele, viaja antes por gates/Ansiblex.",
+        "map_follow_force_zoom": "Aplicar zoom na região do cliente ativo",
+    },
+    "es": {
+        "ansiblex_refresh_running": "Actualizando datos de Ansiblex…",
+        "audio_filter": "Audio WAV (*.wav)",
+        "help_monitor_body": "1. PEARL intenta encontrar automáticamente la carpeta Chatlogs de EVE.\n2. Marca uno o varios canales de chat para monitorear.\n3. Elige un sonido para cada canal, clásico, dinero, sirena o tu propio .wav.\n4. Haz clic en Iniciar monitoreo.\n5. Solo los mensajes escritos después del inicio pueden generar alertas.\n\nLos datos públicos del mapa se solicitan en el primer uso. Si los omites, la pestaña Regiones permanecerá vacía hasta descargarlos en Opciones avanzadas de datos.",
+        "history_state_ready": "Adquirir {system}",
+        "history_state_in_progress": "{system} — En curso",
+        "history_state_completed": "{system} — Completada",
+        "history_state_failed": "{system} — Fallida",
+        "local_record_toast": "Elemento movido a Mis Escalations — PEARL no envía mensajes al vendedor.",
+        "navigation_hybrid_enabled_warning": "La ruta híbrida usó {gates} stargate(s) y {ansiblex} conexión(es) Ansiblex. Cámbialo en Modo de viaje / el engranaje del planificador.",
+        "map_pharolux_tooltip": "Pharolux accesible: {name}\nAlternativa híbrida: {jump_from} → {system} ({light_years} LY)\nDespués {system} → {waypoint} · {gates} gate(s) · {ansiblex} Ansiblex\nEl cyno usa el puente solo cuando el destino es un Pharolux accesible; de lo contrario, avanza por gates/Ansiblex.",
+        "map_follow_force_zoom": "Aplicar zoom a la región del cliente activo",
+    },
+    "fr": {
+        "ansiblex_refresh_running": "Actualisation des données Ansiblex…",
+        "audio_filter": "Audio WAV (*.wav)",
+        "help_monitor_body": "1. PEARL essaie de trouver automatiquement le dossier Chatlogs d'EVE.\n2. Cochez un ou plusieurs canaux à surveiller.\n3. Choisissez un son pour chaque canal, classique, argent, sirène ou votre propre fichier .wav.\n4. Cliquez sur Démarrer la surveillance.\n5. Seuls les messages écrits après le démarrage peuvent déclencher une alerte.\n\nLes données publiques de la carte sont proposées au premier lancement. Si vous les ignorez, l'onglet Régions restera vide jusqu'au téléchargement dans les options avancées.",
+        "history_state_ready": "Acquérir {system}",
+        "history_state_in_progress": "{system} — En cours",
+        "history_state_completed": "{system} — Terminée",
+        "history_state_failed": "{system} — Échec",
+        "local_record_toast": "Élément déplacé vers Mes Escalations — PEARL n'envoie aucun message au vendeur !",
+        "navigation_hybrid_enabled_warning": "La route hybride a utilisé {gates} stargate(s) et {ansiblex} connexion(s) Ansiblex. Modifiez ce réglage dans le mode Voyage / l'engrenage du planificateur.",
+        "map_pharolux_tooltip": "Pharolux accessible : {name}\nAlternative hybride : {jump_from} → {system} ({light_years} LY)\nPuis {system} → {waypoint} · {gates} gate(s) · {ansiblex} Ansiblex\nLe cyno n'utilise le bridge que si la destination est un Pharolux accessible ; sinon il avance par gates/Ansiblex.",
+        "map_follow_force_zoom": "Zoomer sur la région du client actif",
+    },
+    "de": {
+        "ansiblex_refresh_running": "Ansiblex-Daten werden aktualisiert…",
+        "audio_filter": "WAV-Audio (*.wav)",
+        "help_monitor_body": "1. PEARL versucht automatisch den EVE-Chatlogs-Ordner zu finden.\n2. Markiere einen oder mehrere Chatkanäle zur Überwachung.\n3. Wähle für jeden Kanal einen Ton, klassisch, Geld, Sirene oder eine eigene .wav-Datei.\n4. Klicke auf Überwachung starten.\n5. Nur Nachrichten, die nach dem Start geschrieben wurden, können einen Alarm auslösen.\n\nDie öffentlichen Kartendaten werden beim ersten Start angeboten. Wenn du überspringst, bleibt der Reiter Regionen leer, bis du sie unter Erweiterte Datenoptionen herunterlädst.",
+        "history_state_ready": "{system} erwerben",
+        "history_state_in_progress": "{system} — In Bearbeitung",
+        "history_state_completed": "{system} — Abgeschlossen",
+        "history_state_failed": "{system} — Fehlgeschlagen",
+        "local_record_toast": "Eintrag zu Meine Escalations verschoben — PEARL sendet dem Verkäufer keine Nachricht!",
+        "navigation_hybrid_enabled_warning": "Die Hybridroute nutzte {gates} Stargate(s) und {ansiblex} Ansiblex-Verbindung(en). Ändere dies im Reisemodus / über das Zahnrad des Planers.",
+        "map_pharolux_tooltip": "Erreichbarer Pharolux: {name}\nHybridalternative: {jump_from} → {system} ({light_years} LY)\nDann {system} → {waypoint} · {gates} Gate(s) · {ansiblex} Ansiblex\nDer Cyno nutzt die Bridge nur, wenn das Ziel ein erreichbarer Pharolux ist; andernfalls reist er über Gates/Ansiblex voraus.",
+        "map_follow_force_zoom": "Auf die Region des aktiven Clients zoomen",
+    },
+    "it": {
+        "ansiblex_refresh_running": "Aggiornamento dati Ansiblex…",
+        "audio_filter": "Audio WAV (*.wav)",
+        "help_monitor_body": "1. PEARL prova a trovare automaticamente la cartella Chatlogs di EVE.\n2. Seleziona uno o più canali chat da monitorare.\n3. Scegli un suono per ogni canale, classico, denaro, sirena o un tuo file .wav.\n4. Fai clic su Avvia monitoraggio.\n5. Solo i messaggi scritti dopo l'avvio possono generare avvisi.\n\nI dati pubblici della mappa vengono richiesti al primo utilizzo. Se li salti, la scheda Regioni resterà vuota fino al download nelle Opzioni avanzate dati.",
+        "history_state_ready": "Acquisisci {system}",
+        "history_state_in_progress": "{system} — In corso",
+        "history_state_completed": "{system} — Completata",
+        "history_state_failed": "{system} — Fallita",
+        "local_record_toast": "Elemento spostato in Le mie Escalations — PEARL non invia messaggi al venditore!",
+        "navigation_hybrid_enabled_warning": "La rotta ibrida ha usato {gates} stargate e {ansiblex} connessioni Ansiblex. Modifica questa opzione in Modalità viaggio / nell'ingranaggio del pianificatore.",
+        "map_pharolux_tooltip": "Pharolux accessibile: {name}\nAlternativa ibrida: {jump_from} → {system} ({light_years} LY)\nPoi {system} → {waypoint} · {gates} gate · {ansiblex} Ansiblex\nIl cyno usa il bridge solo quando la destinazione è un Pharolux accessibile; altrimenti avanza tramite gate/Ansiblex.",
+        "map_follow_force_zoom": "Applica zoom alla regione del client attivo",
+    },
+    "ru": {
+        "ansiblex_refresh_running": "Обновление данных Ansiblex…",
+        "audio_filter": "Аудио WAV (*.wav)",
+        "help_monitor_body": "1. PEARL автоматически пытается найти папку Chatlogs EVE.\n2. Отметьте один или несколько чат-каналов для мониторинга.\n3. Выберите звук для каждого канала: классический, денежный, сирена или собственный файл .wav.\n4. Нажмите Начать мониторинг.\n5. Только сообщения, написанные после запуска, могут вызвать оповещение.\n\nПубличные данные карты предлагаются при первом запуске. Если пропустить загрузку, вкладка Регионы останется пустой до загрузки в расширенных параметрах.",
+        "history_state_ready": "Получить {system}",
+        "history_state_in_progress": "{system} — В процессе",
+        "history_state_completed": "{system} — Завершена",
+        "history_state_failed": "{system} — Неудача",
+        "local_record_toast": "Запись перемещена в Мои Escalations — PEARL не отправляет сообщения продавцу!",
+        "navigation_hybrid_enabled_warning": "Гибридный маршрут использовал {gates} stargate и {ansiblex} соединений Ansiblex. Измените это в режиме путешествия / через шестерёнку планировщика.",
+        "map_pharolux_tooltip": "Доступный Pharolux: {name}\nГибридный вариант: {jump_from} → {system} ({light_years} LY)\nЗатем {system} → {waypoint} · {gates} gate · {ansiblex} Ansiblex\nCyno использует bridge только когда пункт назначения — доступный Pharolux; иначе он заранее проходит путь через gates/Ansiblex.",
+        "map_follow_force_zoom": "Масштабировать регион активного клиента",
+    },
+    "zh-CN": {
+        "ansiblex_refresh_running": "正在更新 Ansiblex 数据…",
+        "audio_filter": "WAV 音频 (*.wav)",
+        "help_monitor_body": "1. PEARL 会自动尝试找到 EVE 的 Chatlogs 文件夹。\n2. 勾选一个或多个要监控的聊天频道。\n3. 为每个频道选择提示音，可使用经典、金钱、警报或你自己的 .wav 文件。\n4. 点击开始监控。\n5. 只有在开始监控之后写入的新消息才会触发提醒。\n\n首次使用时会询问是否下载公共地图数据。如果跳过，区域标签页将保持为空，直到在高级数据选项中完成下载。",
+        "history_state_ready": "获取 {system}",
+        "history_state_in_progress": "{system} — 进行中",
+        "history_state_completed": "{system} — 已完成",
+        "history_state_failed": "{system} — 失败",
+        "local_record_toast": "项目已移至“我的 Escalations” — PEARL 不会向卖家发送消息！",
+        "navigation_hybrid_enabled_warning": "混合路线使用了 {gates} 个星门和 {ansiblex} 条 Ansiblex 连接。可在旅行模式 / 规划器齿轮中更改此设置。",
+        "map_pharolux_tooltip": "可用 Pharolux：{name}\n混合方案：{jump_from} → {system}（{light_years} LY）\n然后 {system} → {waypoint} · {gates} 个星门 · {ansiblex} 个 Ansiblex\n只有目标是可用 Pharolux 时，cyno 才会使用 bridge；否则会提前通过星门/Ansiblex 前往。",
+        "map_follow_force_zoom": "缩放到当前客户端所在区域",
+    },
+}
+for _language, _values in _PEARL_062_TRANSLATIONS.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_062_TRANSLATIONS["en"])
+for _language, _display_name in LANGUAGE_OPTIONS:
+    for _key, _value in _PEARL_062_TRANSLATIONS["en"].items():
+        TRANSLATIONS[_language].setdefault(_key, _value)

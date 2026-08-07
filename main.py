@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from app import __version__
 from app.app_paths import log_path
+from app.crash_diagnostics import install_crash_diagnostics, runtime_marker
 from app.update_manager import redirect_to_newer_local_build
 from app.main_window import MainWindow
 
@@ -53,6 +54,8 @@ def main() -> int:
         return 0
 
     configure_logging()
+    install_crash_diagnostics()
+    runtime_marker("application_boot", version=__version__)
     app = QApplication(sys.argv)
     app.setApplicationName("PEARL - Plunder's Escalation Alerts, Routes and Locals")
     app.setApplicationVersion(__version__)
@@ -75,7 +78,9 @@ def main() -> int:
         notify_existing_instance()
         return 0
 
+    runtime_marker("main_window_create_start")
     window = MainWindow(start_minimized=args.minimized)
+    runtime_marker("main_window_create_done")
 
     def activate_primary_instance() -> None:
         if single_instance_server is not None:
@@ -91,7 +96,10 @@ def main() -> int:
         single_instance_server.newConnection.connect(activate_primary_instance)
     if not args.minimized:
         window.show()
-    return app.exec()
+    runtime_marker("qt_event_loop_start")
+    result = app.exec()
+    runtime_marker("qt_event_loop_exit", code=result)
+    return result
 
 
 if __name__ == "__main__":

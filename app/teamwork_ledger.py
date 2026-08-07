@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable
 
-from .app_paths import teamwork_backup_dir, teamwork_ledger_path
+from .app_paths import teamwork_backup_dir, teamwork_ledger_path, teamwork_monthly_dir
 from .teamwork import normalize_escalations, normalize_members
 
 LEDGER_SCHEMA = "pearl-teamwork-ledger-v1"
@@ -54,11 +54,18 @@ class TeamworkLedgerStore:
         self,
         path: Path | None = None,
         backup_dir: Path | None = None,
+        monthly_dir: Path | None = None,
     ) -> None:
         self.path = Path(path) if path is not None else teamwork_ledger_path()
         self.backup_dir = Path(backup_dir) if backup_dir is not None else teamwork_backup_dir()
+        self.monthly_dir = (
+            Path(monthly_dir)
+            if monthly_dir is not None
+            else (self.path.parent / "teamwork_monthly" if path is not None else teamwork_monthly_dir())
+        )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.backup_dir.mkdir(parents=True, exist_ok=True)
+        self.monthly_dir.mkdir(parents=True, exist_ok=True)
 
     def load(self) -> dict[str, object]:
         if not self.path.exists():
@@ -121,11 +128,56 @@ class TeamworkLedgerStore:
             except OSError:
                 pass
 
-    def _atomic_write(self, data: dict[str, object]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+    @staticmethod
+    def _normalize_ledger(raw: object) -> dict[str, object]:
+        if not isinstance(raw, dict):
+            raise ValueError("Invalid Teamwork ledger")
+        runs = raw.get("runs", [])
+        settlements = raw.get("settlements", [])
+        if not isinstance(runs, list) or not isinstance(settlements, list):
+            raise ValueError("Invalid Teamwork ledger contents")
+        return {
+            "schema": LEDGER_SCHEMA,
+            "version": LEDGER_VERSION,
+            "runs": [dict(item) for item in runs if isinstance(item, dict)],
+            "settlements": [dict(item) for item in settlements if isinstance(item, dict)],
+        }
+
+    @staticmethod
+    def _month_key(value: object) -> str:
+        text = str(value or "").strip()
+        if len(text) >= 7 and text[4:5] == "-" and text[:4].isdigit() and text[5:7].isdigit():
+            month = int(text[5:7])
+            if 1 <= month <= 12:
+                return text[:7]
+        return datetime.now().strftime("%Y-%m")
+
+    @staticmethod
+    def _merge_records(existing: object, incoming: object) -> list[dict[str, object]]:
+        merged: list[dict[str, object]] = []
+        index_by_id: dict[str, int] = {}
+        for source in (existing, incoming):
+            if not isinstance(source, list):
+                continue
+            for raw in source:
+                if not isinstance(raw, dict):
+                    continue
+                item = dict(raw)
+                record_id = str(item.get("id", "") or "").strip()
+                if record_id and record_id in index_by_id:
+                    merged[index_by_id[record_id]] = item
+                else:
+                    if record_id:
+                        index_by_id[record_id] = len(merged)
+                    merged.append(item)
+        return merged
+
+    @staticmethod
+    def _atomic_write_path(path: Path, data: dict[str, object]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
         payload = json.dumps(data, ensure_ascii=False, indent=2, sort_keys=False)
         fd, temp_name = tempfile.mkstemp(
-            prefix=f".{self.path.name}.", suffix=".tmp", dir=str(self.path.parent)
+            prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
         )
         temp_path = Path(temp_name)
         try:
@@ -133,7 +185,7 @@ class TeamworkLedgerStore:
                 handle.write(payload)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temp_path, self.path)
+            os.replace(temp_path, path)
         finally:
             if temp_path.exists():
                 try:
@@ -141,19 +193,101 @@ class TeamworkLedgerStore:
                 except OSError:
                     pass
 
+    def _atomic_write(self, data: dict[str, object]) -> None:
+        self._atomic_write_path(self.path, data)
+
+    def _update_monthly_archives(self, data: dict[str, object]) -> None:
+        """Merge each run/settlement into a durable YYYY-MM archive.
+
+        Monthly archives are deliberately independent from the current ledger.
+        Clearing the working history therefore cannot erase earlier monthly data.
+        """
+        buckets: dict[str, dict[str, list[dict[str, object]]]] = {}
+        runs = data.get("runs", [])
+        if isinstance(runs, list):
+            for raw in runs:
+                if not isinstance(raw, dict):
+                    continue
+                month = self._month_key(raw.get("closed_at"))
+                buckets.setdefault(month, {"runs": [], "settlements": []})["runs"].append(dict(raw))
+        settlements = data.get("settlements", [])
+        if isinstance(settlements, list):
+            for raw in settlements:
+                if not isinstance(raw, dict):
+                    continue
+                month = self._month_key(raw.get("created_at"))
+                buckets.setdefault(month, {"runs": [], "settlements": []})["settlements"].append(dict(raw))
+
+        for month, bucket in buckets.items():
+            target = self.monthly_dir / f"teamwork-{month}.json"
+            existing = _default_ledger()
+            if target.exists():
+                try:
+                    existing = self._normalize_ledger(json.loads(target.read_text(encoding="utf-8")))
+                except (OSError, json.JSONDecodeError, ValueError):
+                    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                    try:
+                        shutil.copy2(target, self.backup_dir / f"teamwork-monthly-CORRUPT-{month}-{stamp}.json")
+                    except OSError:
+                        pass
+                    existing = _default_ledger()
+            monthly = {
+                "schema": LEDGER_SCHEMA,
+                "version": LEDGER_VERSION,
+                "month": month,
+                "runs": self._merge_records(existing.get("runs", []), bucket["runs"]),
+                "settlements": self._merge_records(existing.get("settlements", []), bucket["settlements"]),
+            }
+            self._atomic_write_path(target, monthly)
+
+    def monthly_files(self) -> list[Path]:
+        try:
+            return sorted(self.monthly_dir.glob("teamwork-????-??.json"))
+        except OSError:
+            return []
+
     def save(self, data: dict[str, object], *, reason: str = "change") -> None:
         had_existing = self.path.exists()
         self.backup(reason)
-        normalized = self.load() if not isinstance(data, dict) else dict(data)
-        normalized["schema"] = LEDGER_SCHEMA
-        normalized["version"] = LEDGER_VERSION
-        normalized.setdefault("runs", [])
-        normalized.setdefault("settlements", [])
+        normalized = self._normalize_ledger(data if isinstance(data, dict) else self.load())
+        # Archive first. If the primary write fails, the monthly copy still keeps
+        # the accounting data recoverable instead of silently losing a run.
+        self._update_monthly_archives(normalized)
         self._atomic_write(normalized)
         # The very first archive has no previous file to snapshot. Preserve an
         # immediate post-write copy so even the first closed run has a backup.
         if not had_existing:
             self.backup(f"{reason}-initial")
+
+    def clear_history(self) -> Path | None:
+        """Reset the working ledger while retaining backups and monthly archives."""
+        current = self.load()
+        self._update_monthly_archives(current)
+        backup = self.backup("clear-history")
+        self._atomic_write(_default_ledger())
+        return backup
+
+    def import_json(self, source: Path) -> dict[str, int]:
+        """Safely merge a chosen PEARL ledger/backup into the working history."""
+        source = Path(source)
+        raw = json.loads(source.read_text(encoding="utf-8"))
+        imported = self._normalize_ledger(raw)
+        current = self.load()
+        before_runs = len(current.get("runs", []))
+        before_settlements = len(current.get("settlements", []))
+        merged = {
+            "schema": LEDGER_SCHEMA,
+            "version": LEDGER_VERSION,
+            "runs": self._merge_records(current.get("runs", []), imported.get("runs", [])),
+            "settlements": self._merge_records(current.get("settlements", []), imported.get("settlements", [])),
+        }
+        self.save(merged, reason="import-history")
+        return {
+            "runs": max(0, len(merged["runs"]) - before_runs),
+            "settlements": max(0, len(merged["settlements"]) - before_settlements),
+            "total_runs": len(merged["runs"]),
+            "total_settlements": len(merged["settlements"]),
+        }
 
     def archive_run(
         self,

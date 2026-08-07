@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -209,15 +210,16 @@ class TeamworkFCWidget(QWidget):
 
         self.member_summary_group = QGroupBox()
         member_summary_layout = QVBoxLayout(self.member_summary_group)
-        self.summary_table = QTableWidget(0, 7)
+        self.summary_table = QTableWidget(0, 6)
         self.summary_table.verticalHeader().setVisible(False)
         self.summary_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.summary_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.summary_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.summary_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         summary_header = self.summary_table.horizontalHeader()
-        summary_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        for column in range(1, 7):
+        summary_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        self.summary_table.setColumnWidth(0, 220)
+        for column in range(1, 6):
             summary_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         member_summary_layout.addWidget(self.summary_table)
         self.member_summary_group.setMinimumHeight(175)
@@ -273,8 +275,15 @@ class TeamworkFCWidget(QWidget):
         self.history_refresh_button.clicked.connect(self.refresh_history_dialog)
         self.history_export_button = QPushButton()
         self.history_export_button.clicked.connect(self.export_history)
+        self.history_import_button = QPushButton()
+        self.history_import_button.clicked.connect(self.import_history)
+        self.history_clear_button = QPushButton()
+        self.history_clear_button.setObjectName("dangerButton")
+        self.history_clear_button.clicked.connect(self.clear_history)
         actions.addWidget(self.history_refresh_button)
         actions.addWidget(self.history_export_button)
+        actions.addWidget(self.history_import_button)
+        actions.addWidget(self.history_clear_button)
         actions.addStretch()
         self.history_status_label = QLabel()
         self.history_status_label.setStyleSheet("color:#9eaaa3;")
@@ -616,6 +625,62 @@ class TeamworkFCWidget(QWidget):
             QMessageBox.critical(self, self.tr("teamwork_export_history"), self.tr("teamwork_ledger_error", error=str(exc)))
             return
         self.history_status_label.setText(self.tr("teamwork_history_exported", path=str(path)))
+
+
+    def import_history(self) -> None:
+        path_text, _selected_filter = QFileDialog.getOpenFileName(
+            self,
+            self.tr("teamwork_import_history"),
+            "",
+            "PEARL Teamwork JSON (*.json);;JSON (*.json)",
+        )
+        if not path_text:
+            return
+        try:
+            result = self.ledger.import_json(Path(path_text))
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            QMessageBox.critical(
+                self,
+                self.tr("teamwork_import_history"),
+                self.tr("teamwork_ledger_error", error=str(exc)),
+            )
+            return
+        self.refresh_history_dialog()
+        self.history_status_label.setText(
+            self.tr(
+                "teamwork_history_imported",
+                runs=int(result.get("runs", 0)),
+                settlements=int(result.get("settlements", 0)),
+            )
+        )
+
+    def clear_history(self) -> None:
+        answer = QMessageBox.warning(
+            self,
+            self.tr("teamwork_clear_history"),
+            self.tr("teamwork_clear_history_body"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            backup = self.ledger.clear_history()
+        except OSError as exc:
+            QMessageBox.critical(
+                self,
+                self.tr("teamwork_clear_history"),
+                self.tr("teamwork_ledger_error", error=str(exc)),
+            )
+            return
+        self.net_sale_edit.clear()
+        self.refresh_history_dialog()
+        self.history_status_label.setText(
+            self.tr(
+                "teamwork_history_cleared",
+                backup=str(backup) if backup is not None else self.tr("teamwork_history_no_backup"),
+            )
+        )
 
     def _members(self) -> list[dict[str, object]]:
         return normalize_members(self.config.get("teamwork_members", []))
@@ -1091,12 +1156,11 @@ class TeamworkFCWidget(QWidget):
                 self._format_money(float(member["receive_reimbursement"])),
                 self._format_money(float(member["loot_share"])),
                 self._format_money(float(member["final_participation_cost"])),
-                self._format_money(float(member["projected_minimum_loot_share"])),
                 self._format_money(float(member["minimum_run_result"])),
             )
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                if column == 6:
+                if column == 5:
                     item.setForeground(
                         Qt.GlobalColor.green if float(member["minimum_run_result"]) >= 0 else Qt.GlobalColor.red
                     )
@@ -1123,6 +1187,8 @@ class TeamworkFCWidget(QWidget):
         self.history_button.setText(self.tr("teamwork_history"))
         self.history_refresh_button.setText(self.tr("teamwork_history_refresh"))
         self.history_export_button.setText(self.tr("teamwork_export_history"))
+        self.history_import_button.setText(self.tr("teamwork_import_history"))
+        self.history_clear_button.setText(self.tr("teamwork_clear_history"))
         self.sale_group.setTitle(self.tr("teamwork_sale_group"))
         self.net_sale_label.setText(self.tr("teamwork_net_sale"))
         self.calculate_sale_button.setText(self.tr("teamwork_calculate_sale"))
@@ -1181,7 +1247,6 @@ class TeamworkFCWidget(QWidget):
             self.tr("teamwork_receive_reimbursement"),
             self.tr("teamwork_loot_share"),
             self.tr("teamwork_final_participation"),
-            self.tr("teamwork_minimum_loot_share"),
             self.tr("teamwork_minimum_result"),
         ])
         self.payments_group.setTitle(self.tr("teamwork_payments"))
