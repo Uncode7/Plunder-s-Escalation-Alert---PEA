@@ -1,0 +1,419 @@
+from __future__ import annotations
+
+import csv
+import json
+import os
+import shutil
+import tempfile
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Iterable
+
+from .app_paths import teamwork_backup_dir, teamwork_ledger_path
+from .teamwork import normalize_escalations, normalize_members
+
+LEDGER_SCHEMA = "pearl-teamwork-ledger-v1"
+LEDGER_VERSION = 1
+MAX_BACKUPS = 80
+
+
+def _default_ledger() -> dict[str, object]:
+    return {
+        "schema": LEDGER_SCHEMA,
+        "version": LEDGER_VERSION,
+        "runs": [],
+        "settlements": [],
+    }
+
+
+def _safe_float(value: object) -> float:
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _safe_int(value: object) -> int:
+    try:
+        return int(round(float(value or 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
+class TeamworkLedgerStore:
+    """Persistent Teamwork FC run ledger with atomic writes and snapshots.
+
+    The live Teamwork tab remains in config.json, while closed runs and sale
+    settlements live in their own file. Every mutating operation snapshots the
+    previous ledger first, so a bad edit/reset never destroys the accounting
+    history.
+    """
+
+    def __init__(
+        self,
+        path: Path | None = None,
+        backup_dir: Path | None = None,
+    ) -> None:
+        self.path = Path(path) if path is not None else teamwork_ledger_path()
+        self.backup_dir = Path(backup_dir) if backup_dir is not None else teamwork_backup_dir()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+
+    def load(self) -> dict[str, object]:
+        if not self.path.exists():
+            return _default_ledger()
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            self._preserve_corrupt_file()
+            return _default_ledger()
+        if not isinstance(raw, dict):
+            self._preserve_corrupt_file()
+            return _default_ledger()
+        runs = raw.get("runs", [])
+        settlements = raw.get("settlements", [])
+        return {
+            "schema": LEDGER_SCHEMA,
+            "version": LEDGER_VERSION,
+            "runs": [dict(item) for item in runs if isinstance(item, dict)] if isinstance(runs, list) else [],
+            "settlements": [dict(item) for item in settlements if isinstance(item, dict)] if isinstance(settlements, list) else [],
+        }
+
+    def _preserve_corrupt_file(self) -> None:
+        if not self.path.exists():
+            return
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        destination = self.backup_dir / f"teamwork-ledger-CORRUPT-{stamp}.json"
+        try:
+            shutil.copy2(self.path, destination)
+        except OSError:
+            pass
+
+    def backup(self, reason: str = "change") -> Path | None:
+        if not self.path.exists():
+            return None
+        clean_reason = "".join(
+            character if character.isalnum() or character in {"-", "_"} else "-"
+            for character in str(reason or "change").strip()
+        ).strip("-") or "change"
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        destination = self.backup_dir / f"teamwork-ledger-{stamp}-{clean_reason}.json"
+        try:
+            shutil.copy2(self.path, destination)
+        except OSError:
+            return None
+        self._trim_backups()
+        return destination
+
+    def _trim_backups(self) -> None:
+        try:
+            backups = sorted(
+                self.backup_dir.glob("teamwork-ledger-*.json"),
+                key=lambda item: item.stat().st_mtime,
+                reverse=True,
+            )
+        except OSError:
+            return
+        for old in backups[MAX_BACKUPS:]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+
+    def _atomic_write(self, data: dict[str, object]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(data, ensure_ascii=False, indent=2, sort_keys=False)
+        fd, temp_name = tempfile.mkstemp(
+            prefix=f".{self.path.name}.", suffix=".tmp", dir=str(self.path.parent)
+        )
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, self.path)
+        finally:
+            if temp_path.exists():
+                try:
+                    temp_path.unlink()
+                except OSError:
+                    pass
+
+    def save(self, data: dict[str, object], *, reason: str = "change") -> None:
+        had_existing = self.path.exists()
+        self.backup(reason)
+        normalized = self.load() if not isinstance(data, dict) else dict(data)
+        normalized["schema"] = LEDGER_SCHEMA
+        normalized["version"] = LEDGER_VERSION
+        normalized.setdefault("runs", [])
+        normalized.setdefault("settlements", [])
+        self._atomic_write(normalized)
+        # The very first archive has no previous file to snapshot. Preserve an
+        # immediate post-write copy so even the first closed run has a backup.
+        if not had_existing:
+            self.backup(f"{reason}-initial")
+
+    def archive_run(
+        self,
+        *,
+        name: str,
+        members: object,
+        escalations: object,
+        result: dict[str, object],
+        minimum_loot_millions: float,
+    ) -> dict[str, object]:
+        normalized_members = normalize_members(members)
+        normalized_escalations = normalize_escalations(escalations)
+        result_members = result.get("members", []) if isinstance(result, dict) else []
+        result_transfers = result.get("transfers", []) if isinstance(result, dict) else []
+        member_snapshots: list[dict[str, object]] = []
+        if isinstance(result_members, list):
+            for row in result_members:
+                if not isinstance(row, dict):
+                    continue
+                member_snapshots.append({
+                    "member_id": str(row.get("member_id", "") or ""),
+                    "name": str(row.get("name", "") or ""),
+                    "investment_share_millions": _safe_float(row.get("investment_share")),
+                    "estimated_loot_share_millions": _safe_float(row.get("loot_share")),
+                    "estimated_profit_millions": _safe_float(row.get("actual_profit")),
+                    "reimbursement_pay_millions": _safe_float(row.get("pay_now")),
+                    "reimbursement_receive_millions": _safe_float(row.get("receive_reimbursement")),
+                })
+        now = datetime.now().isoformat(timespec="seconds")
+        run = {
+            "id": uuid.uuid4().hex,
+            "name": str(name or "").strip() or datetime.now().strftime("Run %Y-%m-%d %H:%M"),
+            "closed_at": now,
+            "settled": False,
+            "settlement_id": "",
+            "minimum_loot_millions": max(0.0, _safe_float(minimum_loot_millions)),
+            "total_investment_millions": _safe_float(result.get("total_investment")),
+            "total_recorded_loot_millions": _safe_float(result.get("total_loot")),
+            "total_estimated_profit_millions": _safe_float(result.get("total_profit")),
+            "members": member_snapshots,
+            "member_directory": normalized_members,
+            "escalations": normalized_escalations,
+            "reimbursement_transfers": [dict(item) for item in result_transfers if isinstance(item, dict)] if isinstance(result_transfers, list) else [],
+        }
+        ledger = self.load()
+        runs = ledger.get("runs", [])
+        if not isinstance(runs, list):
+            runs = []
+        runs.append(run)
+        ledger["runs"] = runs
+        self.save(ledger, reason="archive-run")
+        return dict(run)
+
+    def runs(self) -> list[dict[str, object]]:
+        ledger = self.load()
+        values = ledger.get("runs", [])
+        return [dict(item) for item in values if isinstance(item, dict)] if isinstance(values, list) else []
+
+    def settlements(self) -> list[dict[str, object]]:
+        ledger = self.load()
+        values = ledger.get("settlements", [])
+        return [dict(item) for item in values if isinstance(item, dict)] if isinstance(values, list) else []
+
+    def unsettled_runs(self) -> list[dict[str, object]]:
+        return [run for run in self.runs() if not bool(run.get("settled", False))]
+
+    @staticmethod
+    def aggregate_member_weights(runs: Iterable[dict[str, object]]) -> list[dict[str, object]]:
+        rows: dict[str, dict[str, object]] = {}
+        for run in runs:
+            members = run.get("members", [])
+            if not isinstance(members, list):
+                continue
+            for member in members:
+                if not isinstance(member, dict):
+                    continue
+                member_id = str(member.get("member_id", "") or "").strip()
+                name = str(member.get("name", "") or "").strip()
+                key = member_id or f"name:{name.casefold()}"
+                if not key or not name:
+                    continue
+                row = rows.setdefault(key, {
+                    "member_id": member_id,
+                    "name": name,
+                    "estimated_loot_millions": 0.0,
+                    "estimated_profit_millions": 0.0,
+                    "investment_share_millions": 0.0,
+                })
+                row["estimated_loot_millions"] = _safe_float(row.get("estimated_loot_millions")) + _safe_float(member.get("estimated_loot_share_millions"))
+                row["estimated_profit_millions"] = _safe_float(row.get("estimated_profit_millions")) + _safe_float(member.get("estimated_profit_millions"))
+                row["investment_share_millions"] = _safe_float(row.get("investment_share_millions")) + _safe_float(member.get("investment_share_millions"))
+        return sorted(rows.values(), key=lambda row: str(row.get("name", "")).casefold())
+
+    @classmethod
+    def payout_preview(
+        cls,
+        runs: Iterable[dict[str, object]],
+        net_sale_isk: int,
+    ) -> list[dict[str, object]]:
+        amount = max(0, _safe_int(net_sale_isk))
+        rows = cls.aggregate_member_weights(runs)
+        positive = [row for row in rows if _safe_float(row.get("estimated_loot_millions")) > 0]
+        total_weight = sum(_safe_float(row.get("estimated_loot_millions")) for row in positive)
+        if total_weight <= 0 or amount <= 0:
+            for row in rows:
+                row["share_percent"] = 0.0
+                row["payout_isk"] = 0
+                row["actual_profit_isk"] = -int(round(_safe_float(row.get("investment_share_millions")) * 1_000_000.0))
+            return rows
+
+        allocations: list[tuple[dict[str, object], int, float]] = []
+        allocated = 0
+        for row in positive:
+            weight = _safe_float(row.get("estimated_loot_millions"))
+            exact = amount * weight / total_weight
+            floor_value = int(exact)
+            allocated += floor_value
+            allocations.append((row, floor_value, exact - floor_value))
+        remainder = amount - allocated
+        allocations.sort(key=lambda item: (-item[2], str(item[0].get("name", "")).casefold()))
+        for index in range(remainder):
+            row, floor_value, fraction = allocations[index % len(allocations)]
+            allocations[index % len(allocations)] = (row, floor_value + 1, fraction)
+        payout_by_key: dict[str, int] = {}
+        for row, payout, _fraction in allocations:
+            key = str(row.get("member_id", "") or "") or f"name:{str(row.get('name', '')).casefold()}"
+            payout_by_key[key] = payout
+        for row in rows:
+            weight = _safe_float(row.get("estimated_loot_millions"))
+            key = str(row.get("member_id", "") or "") or f"name:{str(row.get('name', '')).casefold()}"
+            row["share_percent"] = (weight / total_weight * 100.0) if total_weight > 0 else 0.0
+            row["payout_isk"] = int(payout_by_key.get(key, 0))
+            row["actual_profit_isk"] = int(row["payout_isk"]) - int(round(_safe_float(row.get("investment_share_millions")) * 1_000_000.0))
+        return rows
+
+    def settle_runs(
+        self,
+        run_ids: Iterable[str],
+        *,
+        net_sale_isk: int,
+        note: str = "",
+    ) -> dict[str, object]:
+        ids = {str(value or "").strip() for value in run_ids if str(value or "").strip()}
+        if not ids:
+            raise ValueError("No runs selected")
+        amount = max(0, _safe_int(net_sale_isk))
+        if amount <= 0:
+            raise ValueError("Net sale must be greater than zero")
+        ledger = self.load()
+        raw_runs = ledger.get("runs", [])
+        runs = [dict(item) for item in raw_runs if isinstance(item, dict)] if isinstance(raw_runs, list) else []
+        selected = [run for run in runs if str(run.get("id", "")) in ids and not bool(run.get("settled", False))]
+        if not selected:
+            raise ValueError("Selected runs are already settled or unavailable")
+        payouts = self.payout_preview(selected, amount)
+        if not any(int(row.get("payout_isk", 0) or 0) > 0 for row in payouts):
+            raise ValueError("Selected runs have no recorded loot shares")
+        settlement_id = uuid.uuid4().hex
+        settlement = {
+            "id": settlement_id,
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "run_ids": [str(run.get("id", "")) for run in selected],
+            "run_names": [str(run.get("name", "")) for run in selected],
+            "net_sale_isk": amount,
+            "note": str(note or "").strip(),
+            "payouts": payouts,
+        }
+        for run in runs:
+            if str(run.get("id", "")) in settlement["run_ids"]:
+                run["settled"] = True
+                run["settlement_id"] = settlement_id
+        raw_settlements = ledger.get("settlements", [])
+        settlements = [dict(item) for item in raw_settlements if isinstance(item, dict)] if isinstance(raw_settlements, list) else []
+        settlements.append(settlement)
+        ledger["runs"] = runs
+        ledger["settlements"] = settlements
+        self.save(ledger, reason="settle-loot")
+        return settlement
+
+    def export_json(self, destination: Path) -> Path:
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(
+            json.dumps(self.load(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        return destination
+
+    def export_csv(self, destination: Path) -> Path:
+        """Export an Excel-friendly audit table without duplicating sale payouts.
+
+        ``run_member`` rows preserve the per-run estimate/history. Actual sale
+        payouts belong to a settlement that can span several runs, so they are
+        emitted once as ``settlement_member`` rows instead of being repeated on
+        every run row (which would make spreadsheet sums dangerously wrong).
+        """
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        ledger = self.load()
+        settlements = [
+            dict(item) for item in ledger.get("settlements", []) if isinstance(item, dict)
+        ] if isinstance(ledger.get("settlements", []), list) else []
+        fields = [
+            "record_type", "run_id", "run_name", "run_closed_at", "run_settled",
+            "member_id", "member_name", "estimated_loot_millions",
+            "investment_share_millions", "estimated_profit_millions",
+            "settlement_id", "net_sale_isk", "actual_payout_isk", "actual_profit_isk",
+        ]
+        with destination.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            runs = ledger.get("runs", [])
+            if isinstance(runs, list):
+                for run in runs:
+                    if not isinstance(run, dict):
+                        continue
+                    members = run.get("members", [])
+                    if not isinstance(members, list):
+                        members = []
+                    for member in members:
+                        if not isinstance(member, dict):
+                            continue
+                        writer.writerow({
+                            "record_type": "run_member",
+                            "run_id": str(run.get("id", "") or ""),
+                            "run_name": str(run.get("name", "") or ""),
+                            "run_closed_at": str(run.get("closed_at", "") or ""),
+                            "run_settled": bool(run.get("settled", False)),
+                            "member_id": str(member.get("member_id", "") or ""),
+                            "member_name": str(member.get("name", "") or ""),
+                            "estimated_loot_millions": _safe_float(member.get("estimated_loot_share_millions")),
+                            "investment_share_millions": _safe_float(member.get("investment_share_millions")),
+                            "estimated_profit_millions": _safe_float(member.get("estimated_profit_millions")),
+                            "settlement_id": str(run.get("settlement_id", "") or ""),
+                            "net_sale_isk": "",
+                            "actual_payout_isk": "",
+                            "actual_profit_isk": "",
+                        })
+            for settlement in settlements:
+                run_names = settlement.get("run_names", [])
+                joined_names = " | ".join(str(value) for value in run_names) if isinstance(run_names, list) else ""
+                payouts = settlement.get("payouts", [])
+                if not isinstance(payouts, list):
+                    continue
+                for payout in payouts:
+                    if not isinstance(payout, dict):
+                        continue
+                    writer.writerow({
+                        "record_type": "settlement_member",
+                        "run_id": "",
+                        "run_name": joined_names,
+                        "run_closed_at": str(settlement.get("created_at", "") or ""),
+                        "run_settled": True,
+                        "member_id": str(payout.get("member_id", "") or ""),
+                        "member_name": str(payout.get("name", "") or ""),
+                        "estimated_loot_millions": _safe_float(payout.get("estimated_loot_millions")),
+                        "investment_share_millions": _safe_float(payout.get("investment_share_millions")),
+                        "estimated_profit_millions": _safe_float(payout.get("estimated_profit_millions")),
+                        "settlement_id": str(settlement.get("id", "") or ""),
+                        "net_sale_isk": int(settlement.get("net_sale_isk", 0) or 0),
+                        "actual_payout_isk": int(payout.get("payout_isk", 0) or 0),
+                        "actual_profit_isk": int(payout.get("actual_profit_isk", 0) or 0),
+                    })
+        return destination

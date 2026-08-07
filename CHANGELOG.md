@@ -1,196 +1,412 @@
+## PEARL 0.6.0
+
+- Added a background GitHub Release update checker for the official public repository.
+- Stable update discovery accepts only exact `vX.Y.Z` tags and ignores drafts, pre-releases and historical mixed tag names.
+- Added a non-blocking "new version available" dialog that opens the official GitHub Release; PEARL never downloads or executes internet updates automatically.
+- Added update controls to Settings: automatic checks, installed/latest version display and manual check button.
+- Added a three-hour update-check cache and six-hour long-running refresh timer.
+- Standardized the distributed executable name to `PEARL.exe`.
+- Added local newest-executable handoff for future PEARL 0.6.0+ portable copies.
+- Preserved the complete Teamwork FC run ledger, real loot-sale settlement, backups and route-state fixes from 0.5.9.
+
+## PEARL 0.5.9
+
+- Corrige o retorno/flicker de rotas antigas no planejador A>B e nas sugestões: limpar uma rota agora remove também o cache A>B e cancela continuações pendentes após refresh ESI.
+- Ao iniciar um novo cálculo A>B ou uma nova sugestão, a rota e o resumo de combustível antigos são retirados imediatamente enquanto o novo worker calcula o resultado.
+- Adiciona histórico persistente de runs da Teamwork FC em arquivo separado `teamwork_ledger.json`, com escrita atômica e backups automáticos em `teamwork_backups`.
+- `Finalizar run` arquiva participantes, escalations, compradores, investimento, loot registrado, lucro estimado e acerto de ressarcimentos, preservando membros/alts para a próxima run.
+- A janela de histórico permite acumular várias runs até a venda do loot, inserir o valor líquido real da venda e dividir o ISK proporcionalmente ao loot registrado de cada pessoa.
+- O fechamento da venda calcula também o lucro real de cada membro após sua parcela de investimento, marca as runs como pagas sem apagar o histórico e remove apenas o lote já liquidado da fila pendente.
+- Permite exportar o histórico completo como CSV compatível com Excel ou JSON para backup/auditoria.
+
+## PEARL 0.5.8
+
+- Reorganiza a aba **Teamwork FC** para priorizar histórico, resumo e pagamentos: cadastro de membros e configurações da run passam para a janela **Configurar membros**.
+- Substitui os quatro cards altos por indicadores compactos em uma única linha e usa splitters redimensionáveis nas áreas principais.
+- Garante barras de rolagem nas tabelas de escalations, resumo, pagamentos e membros.
+- Impede que combos de status, comprador e personagem da Teamwork mudem ao girar a roda do mouse.
+- Faz compensação bilateral dos reembolsos: dívidas opostas entre duas pessoas são liquidadas pela diferença, evitando transferências desnecessárias.
+- Ordena a lista final de pagamentos alfabeticamente por quem paga e adiciona **Copiar pagamentos para Discord**, agrupando destinatários e total por pagador.
+- Compacta a barra de status do planejador de rotas para no máximo 10 caracteres mais reticências, mantendo o texto completo em tooltip com largura controlada.
+- Troca o tooltip longo do botão `?` da rota sequencial por uma janela de ajuda legível aberta ao clicar.
+- Atualiza versão interna e User-Agent para 0.5.8 e adiciona testes de regressão para a nova liquidação e interface.
+
+## PEARL 0.5.7
+
+- Adiciona a nova aba **Teamwork FC** ao lado do Preview Tool para contabilizar runs em grupo por pessoa, nunca por quantidade de personagens/alts.
+- Permite cadastrar, editar, salvar e remover membros manualmente, incluindo aliases de personagens para agrupar alts sob o mesmo jogador.
+- Adiciona importação opcional da fleet atual via ESI usando `esi-fleets.read_fleet.v1`; apenas um personagem próprio conectado ao PEARL precisa autorizar a leitura.
+- Sincroniza as 10/10 da lista de escalations para um histórico Teamwork separado, preservando comprador, participantes, investimento, loot e estado por escalation.
+- Divide o investimento de cada 10/10 igualmente somente entre as pessoas que participaram dela e agrega no fim exatamente quem deve pagar para qual comprador.
+- Permite membros entrarem ou saírem da run sem alterar retroativamente as escalations anteriores.
+- Adiciona resumo por membro com valor a pagar, investimento a receber, parte do loot, custo total de participação e resultado mínimo projetado.
+- Usa 220 M ISK como loot mínimo padrão por 10/10 pendente, com valor configurável para outras facções.
+- Projeta o custo mínimo e o loot mínimo das 10/10 ainda pendentes usando apenas os membros atualmente marcados como ativos.
+
+## PEARL 0.5.6
+
+- Renomeia o botão do mapa de “Atualizar camadas” para “Atualizar” e faz dele uma atualização manual completa de ESI, Pharolux, Ansiblex e camadas.
+- Preserva a última localização conhecida de cada personagem ao refazer a autorização ESI, evitando o mapa ficar temporariamente sem posição.
+- Mantém Pharolux persistidos localmente visíveis desde a abertura do mapa, mesmo enquanto o ESI atualiza em segundo plano.
+- Adiciona ao cache global de Pharolux os IDs dos personagens que realmente possuem acesso, mantendo o filtro de permissões mesmo no fallback de cache.
+- Reduz a atualização de localização ESI para 10 segundos e mantém a injeção visual agrupada pelo buffer de 220 ms.
+- Mantém dados estruturais como Pharolux e Ansiblex em cache de baixa frequência, separados do fluxo de localização em tempo quase real.
+
+## PEARL 0.5.5
+
+- Corrige o crash de inicialização causado pelo mapa consultar os seletores de nave antes de eles serem criados.
+- Adiciona menus de contexto para enviar destinos a personagens, concluir escalations com lucro e apagar seleções.
+- Permite adicionar várias escalations manuais numa única linha, com timers individuais e resolução de abreviações de sistemas.
+- Separa visualmente JUMP, deslocamento do cyno e BRIDGE Pharolux, destacando BRIDGE em laranja com animação própria.
+- Mostra os waypoints em linhas mais legíveis e destaca as escalations com estrelas douradas.
+- Mantém Ansiblex, Pharolux e trechos híbridos desmarcados por padrão, preservando alterações posteriores do usuário.
+- Limita a camada de Pharolux à região e à extensão realmente visíveis no mapa.
+- Adiciona prioridade opcional para escalations abaixo de duas horas.
+- Adiciona rota sequencial por padrão, mostrando e enviando somente o trecho atual até a conduit chegar à próxima escalation.
+- Mantém a opção de exibir a rota completa no mapa com uma explicação no botão de ajuda.
+- Adiciona reset do investimento e do consumo de combustível.
+- Reduz atualizações periódicas pesadas, usa timers grosseiros para tarefas de fundo e mantém animações ativas no mapa destacado.
+
+## PEARL 0.5.4
+
+- Envia ao personagem de cyno a mesma lista de waypoints da nave de jump, mantendo a rota logística detalhada apenas no mapa.
+- Evita que o EVE receba todos os gates e Ansiblex do deslocamento do cyno como waypoints separados.
+- Filtra a camada de todos os Pharolux pelo personagem selecionado para a rota, respeitando o acesso individual às estruturas.
+- Adiciona contorno escuro sincronizado aos tracejados animados para melhorar a leitura de rotas sobrepostas.
+- Permite modificar o tempo restante de uma escalation ativa com clique duplo na célula do timer.
+- Preserva timers modificados manualmente sem recalculá-los pelo horário original da oferta.
+- Atualiza versão interna, User-Agent, documentação e testes para 0.5.4.
+
+## PEARL 0.5.3
+
+- Corrige a rota animada fantasma que reaparecia após limpar o mapa: rotas de gate armazenadas pelo ESI ficam suprimidas até o usuário criar ou enviar uma nova rota.
+- Separa o timer de animação do estado da rota; o timer pode continuar ativo para outros marcadores sem inventar ou restaurar segmentos apagados.
+- Corrige a logística do cyno: ele viaja por gates/Ansiblex ou é enviado por bridge a um Pharolux acessível; ele nunca acompanha sozinho um jump comum.
+- Permite uma bridge de Pharolux em cada perna de jump, sem limite global artificial, desde que o atalho realmente reduza o deslocamento do cyno.
+- Adiciona configurações independentes de distância do Pharolux aos waypoints do cyno para A → B e para rotas entre escalations, com valores de 0 a 20 passos.
+- Modela capacidades por casco: Black Ops usa bridge e conduit, carriers usam conduit, titãs usam bridge e demais capitais não recebem essas capacidades automaticamente.
+- Valida o caso 0VK-43 → T6GY-Y → 8-4KME → 3Q1T-O como uma bridge seguida de dois gates.
+
+## PEARL 0.5.2
+
+- Move os alarmes de expiração para a janela de configurações da adição manual de escalations.
+- Mantém `int` e `intel` como filtros padrão em uma instalação nova e salva automaticamente qualquer alteração feita pelo usuário.
+- Invalida workers antigos e remove imediatamente todos os itens animados ao limpar rotas, evitando linhas fantasmas reaparecendo no mapa.
+- Aumenta a animação das rotas para um timer preciso de 16 ms, próximo de 60 FPS quando a interface está livre.
+- Adiciona a camada “Mostrar todos os Pharolux encontrados”, com círculos preenchidos em rosa para os beacons já descobertos pelo ESI.
+- Mescla resultados parciais no cache por personagem e no cache global, carrega ambos no início e mantém atualização normal a cada duas horas.
+- Evita loops de busca quando uma consulta não encontra estruturas e permite nova tentativa após cinco minutos.
+- Usa um levantamento ESI compacto na primeira rota sem cache e salva o resultado antes de exibir a rota calculada.
+- Corrige o seletor de Pharolux para considerar staging do cyno, custo da bridge, gates e Ansiblex até o waypoint real.
+- Ao escolher um Pharolux, envia ao personagem de cyno o beacon e também o trecho restante por gate/Ansiblex.
+- Aplica a mesma lógica de Pharolux às rotas A → B e às rotas sugeridas entre escalations.
+
+## PEARL 0.5.1
+
+- Corrected cyno logistics: a cyno ship no longer follows ordinary jump-drive legs as a fabricated bridge step.
+- The cyno now travels independently by gates/Ansiblex to every jump destination before the jump ship or conduit group moves.
+- Pharolux bridge segments are created only when Pharolux routing is enabled, an accessible beacon is valid for that leg, and the selected hull can bridge the cyno.
+- Incomplete cyno routes are visibly marked and cannot be sent through the combined route button.
+- Updated map legend, route labels and hover text to explain the corrected flow.
+
 # Changelog
 
-## 0.5.0
+## PEARL 0.5.0
 
-- Corrects Black Ops consumption to 700 isotopes per LY before JFC, giving a Panther with JFC IV 420 units per LY.
-- Keeps conduit fuel at a flat 1,000 isotopes per activation, independent of distance and passenger count.
-- Records fuel actually spent when the selected Black Ops follows a planned route and includes its ISK cost in investment and profit.
-- Runs ESI location refreshes independently from route calculations to keep navigation controls responsive.
-- Moves ESI character management into a collapsible top panel with per-character connected/disconnected status.
-- Freezes remaining time when an escalation is completed.
-- Expands the minimum window width and History headers so text and actions remain visible.
-- Removes MOTD and WTB from alert keywords, keeps startup silent and expands the multiline extra-system examples.
-- Revises and completes all eight available interface translations with shorter explanatory text.
+- Bloqueia movimentação, zoom e redimensionamento do mapa enquanto o menu de contexto está aberto e por um segundo após o cancelamento, evitando o arraste preso em janelas transparentes.
+- Adiciona “Remover distâncias de jump” ao menu do botão direito do mapa.
+- Compacta Origem, Destino e Modo na rota A → B e reserva mais largura para o personagem selecionado.
+- Adiciona timer destacado transparente com iniciar/pausar, parar, âncora, redimensionamento, opacidade e opção de ficar sempre por cima.
 
-## 0.4.5
+## PEARL 0.4.14
 
-- Recovers the first system when a removed paragraph break produces text such as `eachWB-AYY`.
-- Explicitly supports individual durations written as `19h`, `19hr` or `19hrs`.
-- Adds a buyer-character filter that automatically moves purchases made by the user's alts to In progress.
-- Limits multi-offer purchase replies to the named systems; seller name plus `x` alone still selects the full offer.
-- Marks older active offers from the same seller and channel as Outdated when a newer offer arrives.
+### Hotfix 3
 
-## 0.4.4
+- Adicionou uma barra larga “MOVER MAPA” e usa o loop nativo do Windows para movimentar e redimensionar a janela destacada com estabilidade.
+- Corrigiu a descoberta de Pharolux para confirmar o type ID 35840, priorizar sistemas/regiões ativos e refazer buscas quando o cache anterior estiver vazio.
+- Passou a desenhar as alternativas de Pharolux como ramificações ciano animadas, com o percurso até o waypoint e explicação completa no hover.
+- Corrigiu a lógica do cyno: em toda perna de jump, a Black Ops/Titan envia primeiro a nave de cyno pela bridge ao mesmo waypoint; gates e Ansiblex são percorridos juntos.
+- O botão combinado agora exige e envia a rota do cyno em qualquer rota de jump, mesmo sem Ansiblex ou Pharolux.
+- “Remover Todas” nas escalations ativas também limpa combustível gasto, pendente, eventos registrados e segmentos já contabilizados.
 
-- Preserves multi-line offer paragraphs represented by `<br>`, `<br/>`, HTML-escaped breaks or real line breaks.
-- Separates a duration fused to the next system, such as `22hrwb-ayy`, before matching systems.
-- Associates each individual duration with uniquely resolved abbreviated system names.
+- Separou a atualização de estruturas ESI do worker de navegação, evitando que a descoberta de Ansiblex bloqueie os botões de cálculo e envio de rotas.
+- Passou a carregar imediatamente Ansiblex e Pharolux do cache local e atualizar as estruturas em segundo plano a cada duas horas.
+- Alterou o alerta regional de +60 pilotos para usar por padrão a região atual do personagem ativo, com opção de escolher uma região manual.
+- Adicionou cooldown global mínimo de 15 segundos aos sons do Intel e 5 segundos aos alertas do monitor de mercado, sem enfileirar mensagens recebidas durante a pausa.
+- Unificou o envio das rotas da nave principal e do cyno em um único botão; em rotas de jump, o cyno acompanha os mesmos waypoints por bridge.
+- Adicionou a opção desligada por padrão “Usar Rotas de Pharolux”, com aviso de segurança ao ativar.
+- Criou a camada “Mostrar Pharolux”, com beacons ativos em ciano, destaque mais forte para opções utilizáveis pela rota e informação no hover dos sistemas.
+- Elevou as rotas selecionadas acima das linhas de risco e adicionou tracejado animado se movendo em direção ao destino.
+- Refez o resumo de battlereport em duas colunas, Blues e Reds, com fundos distintos, perdas e ISK perdido por lado.
+- Corrigiu os textos dos botões de rota para mostrar o tipo de nave selecionado em vez de permanecer sempre como Black Ops.
+- Atualizou versão interna, documentação e testes para 0.4.14.
 
-## 0.4.3
+## PEARL 0.4.13
 
-- Corrected Black Ops fuel consumption and changed conduit fuel to a flat 1,000 isotopes per jump.
-- Added editable per-isotope prices with current Jita defaults.
-- Detects a separate remaining time immediately after every system in multi-escalation offers.
-- Added manual remaining-time entry when an offer does not provide a duration.
-- Automates ESI character-location refreshes and periodic official SDE map updates.
-- Consolidated ship, JDC, JFC, conduit and fuel-price controls and hides the manual origin unless selected.
-- Added a shortest multi-escalation Black Ops route with highlighted 10/10 stops.
-- Added bulk ESI waypoint delivery for every cyno stop in the recommended route.
-- Refreshes History fuel estimates from the selected Black Ops character's current location.
-- Compacted the monitor header, made the active rule collapsible and moved donations to the footer.
-- Increased and wrapped My Escalations time and ISK column headers.
+- Separou a trajetória principal da Black Ops da rota independente de reposicionamento do personagem de cyno.
+- Adicionou botões e resultados distintos para enviar a rota da Black Ops e a rota do cyno, tanto no A → B quanto no planejador de escalations.
+- Permitiu que o cyno use gates e Ansiblex independentemente das opções híbridas da Black Ops.
+- Refez as sugestões de Pharolux por trecho de jump: a Black Ops precisa alcançar o beacon e o beacon precisa ficar próximo do waypoint planejado.
+- Manteve o destaque verde/amarelo animado e ampliou o tooltip com origem da bridge, distância em LY e deslocamento restante do cyno.
+- Adicionou ao menu de contexto do mapa simulações de alcance para todos os perfis de jump disponíveis.
+- Adicionou a camada Acumular simulações de jump e um botão manual para limpar os alcances exibidos.
+- Atualizou versão interna, identidades de rede, traduções, documentação e testes para 0.4.13.
 
-## 0.4.2
+## PEARL 0.4.12
 
-- Refreshes authorized character locations automatically while Navigation is open and before route calculation.
-- Shows remaining escalation time, gate distance and light-year distance directly in the target selector.
-- Added a separate Black Ops fuel section with ship, Jump Fuel Conservation and conduit passenger settings.
-- Calculates jump-drive fuel, fixed fleet conduit fuel and estimated ISK using public ESI market prices.
-- Stores fuel estimates with acquired escalations and displays them in History and My Escalations.
-- Added vertical scrolling and minimum pixel heights to History, My Escalations and Navigation.
-- Added full-message and offer tooltips, taller multi-offer rows and a more compact Actions column.
-- Added manual Unavailable actions and automatic detection of replies such as `WSK x` or `Seller Name x`.
-- Keeps unavailable offers acquirable for later agreements.
+- Restaurou os botões Calcular rota, Definir destino e Limpar rota do planejador A → B em um layout de duas linhas.
+- Adicionou alarmes configuráveis para escalations ativas ao entrar nas janelas padrão de 60 e 30 minutos.
+- Incluiu os presets Quick Adventure, 20 Minutes Adventure, Coin Insert e Stay Calm.
+- Manteve Sirene como alerta hostil de Intel/Danger e definiu Coin Insert como padrão de nova oferta de escalation.
+- Adicionou um trigger avançado para mensagens novas de contagem de frota em Tenerifis, com mínimo configurável e cooldown de cinco minutos.
+- Corrigiu a atualização da lista de escalations disponível nos Timers.
+- Organizou a ordem dos idiomas e esclareceu o botão Abrir janela externa do Preview Tool.
+- Adicionou estado visual e animação ao botão Focar no cliente ativo sem acoplar essa função às rotas.
+- Atualizou a versão interna e as identidades de rede para 0.4.12.
 
-## 0.4.1
+## PEARL 0.4.11
 
-- Embedded the public PEA Client ID so users no longer configure developer credentials.
-- Replaced the technical ESI setup fields with one Connect EVE character action.
-- Kept the EVE password exclusively on the official EVE SSO page using PKCE.
-- Made the localhost callback accept IPv4 and IPv6 where available.
-- Prevented unrelated browser or security-tool requests from consuming the pending SSO callback.
-- Added clearer browser-opening and login-progress states.
-- Added vertical scrolling to Navigation and reorganized its fields to prevent crushed controls.
+- Quebrou Calcular rota, Definir destino e Limpar rota em duas linhas para preservar os textos em painéis estreitos.
+- Adicionou cache de Pharolux acessíveis por personagem de cyno e destaca beacons próximos dos waypoints do cyno com círculos verde/amarelo animados.
+- Expande o mapa para incluir os sistemas dos Pharolux sugeridos e mostra beacon, waypoint e distância no hover.
+- Impôs distância visual mínima entre grupos de regiões externas trazidos pelas Danger Zones sem alterar o desenho interno de cada região.
+- Adicionou um atalho global editável ao lado de Mostrar/Ocultar previews.
+- Adicionou o preset Fart e substituiu o áudio do preset Sirene pelo som de sirene de polícia fornecido.
+- Manteve Sirene como padrão para Intel/Danger e preservou a compatibilidade com configurações existentes.
+- Atualizou versão interna e identidades de rede para 0.4.11.
 
-## 0.4.0
+## PEARL 0.4.9
 
-- Preserved the complete 0.3.12 executable and source snapshot under `stable/0.3.12`.
-- Added a Navigation section inside My Escalations without crowding the management table.
-- Added multi-character EVE SSO authentication using the desktop-safe Authorization Code with PKCE flow.
-- Protected refresh tokens locally with Windows DPAPI instead of storing them as plain text.
-- Added character location refresh through `esi-location.read_location.v1`.
-- Added character-selectable in-game Set Destination through `esi-ui.write_waypoint.v1`.
-- Expanded the official SDE database with system IDs, 3D coordinates, security status and stargate connections.
-- Added gate-distance calculation for the selected cyno character.
-- Added direct light-year distance from a selected Black Ops character or manual origin.
-- Added a Black Ops route planner with configurable Jump Drive Calibration levels 1 through 5.
-- Added per-leg light-year distances and route caching for every acquired escalation.
+- Corrigido o movimento, redimensionamento e realocação do mapa destacado no Windows sem resetar opacidade ou always-on-top.
+- Foco no cliente EVE ativo separado da origem das rotas.
+- Estado e reconexão ESI visíveis; autorização parcial não bloqueia mais o login.
+- Standings usam afiliação pública do personagem de referência como fallback blue.
+- Alterações em múltiplos previews aplicam somente a propriedade editada.
+- Captura de atalhos com indicação visual e edição por duplo clique na tabela.
+- Recuperação DWM desativada por padrão e explicada.
+- Aviso de rota híbrida aparece somente após a rota realmente usar gates/Ansiblex.
+- Áudio Intel aceita WAV/MP3 e o botão de escolha permanece disponível.
+- Filtro Intel usa prefixos de nomes, evitando seleções por substring.
+- Balões de travamento aparecem somente acima de 3 segundos; descoberta de chatlogs foi reduzida.
 
-## 0.3.12
+## PEARL 0.4.8
 
-- Increased the minimum window width by 10%, from 1000 to 1100 pixels, so the right-side Actions column remains fully visible.
+- Corrigido o erro de inicialização `NameError: QSizePolicy is not defined` na construção da barra superior do mapa.
+- Adicionado teste de regressão para garantir que `QSizePolicy` permaneça importado no módulo do mapa.
+- Atualizadas a versão interna e as identidades de rede para 0.4.8.
 
-## 0.3.11
+## PEARL 0.4.7
 
-- Replaced automatic column hiding with stable fixed table layouts and horizontal scrolling when required.
-- Kept every tab label at a fixed minimum width without text elision.
-- Restored History acquisition actions to the far-right column.
-- Restored My Escalations actions to the far-right column for consistency.
-- Reduced the default window from 1200x900 to 1120x820 while preserving a safe 1000x680 minimum.
-- Tightened outer margins slightly without compressing individual controls.
+- Rebuilt detached-map movement and resizing around native Windows system move/resize operations with manual fallbacks, while preserving opacity, topmost state, handles and saved geometry during relocate/close cycles.
+- Added post-restore splitter repair so Intel/zKill and route panels never reopen as nearly invisible slivers unless the user intentionally closes them.
+- Moved the complete map toolbar into the compact top row, reduced the system search width and added optional dynamic region tracking for the active EVE client.
+- Reduced regional losses to System/time, Ship and Alliance; blue losses use a blue row and every non-blue loss uses a clearly red row without textual classification.
+- Disabled all temporary screen-test rows and placeholders, including migration of older configs that still enabled them.
+- Made explicitly calculated point-to-point or planner routes own the displayed map layer until another explicit route replaces or clears them.
+- Moved Timer controls below the right-side clock and prevented the history filter from changing when the page is scrolled with the mouse wheel.
+- Removed the dedicated Chats monitored tab and placed the monitoring switch, gear and help in Market Monitoring.
+- Expanded Active Escalations to at least five visible rows and moved transfer/import/export settings behind the manual-add gear while keeping Save/Load EVE Mail actions on the main row.
+- Reduced forced full chatlog discovery from every two minutes to every ten minutes and relaxed the preview foreground polling interval based on the exported UI-stall diagnostics.
+- Bumped application, ESI and regional-killfeed identities to 0.4.7.
 
-## 0.3.10
+## PEARL 0.4.6
 
-- Changed the faction dropdown from an editor-only selector into the active alert faction.
-- Prevented a recognized non-selected faction from being treated as an unknown faction.
-- Ignored EVE System channel MOTD welcome messages while preserving identical player offers.
-- Added responsive History and My Escalations tables that keep action controls visible in narrow windows.
-- Reduced the minimum window size and added scrolling tab controls for compact layouts.
-- Added Complete all and Remove all actions to My Escalations.
-- Added a discreet version label to the application footer.
+- Rebuilt the Map & Routes top row so Intel/zKill, detached-map controls and route panels sit above the live workspace instead of consuming splitter height.
+- Made detached-map relocation a recovery action that restores a safe size, reveals handles and opens an independent settings window above an always-on-top overlay.
+- Added safe detached-window shutdown so closing PEARL cannot re-enter the attach handler while Qt is destroying the live map.
+- Compactified the Intel feed filter dialog.
+- Moved manual escalation type, value, duration and default price into a gear dialog while keeping only the location field visible.
+- Kept bulk escalation actions below and outside the active list and reduced the list's rigid minimum height.
+- Renamed the monitoring workspaces to Chats monitored, Market monitoring and Regions and filters.
+- Reduced detected offers to a compact four-column market view.
+- Moved import, export and EVE Mail transfer into Active Escalations, using one ESI character for sending/reading and an optional external recipient name.
+- Consolidated chatlog source and monitored-channel controls in a resizable gear window beside the monitoring switch.
+- Added manual Preview Tool hotswap ordering for hundreds of clients and clarified the Add external window action.
+- Moved the Timer stopwatch into a dedicated right-hand column beside activity details.
+- Bumped application, ESI and regional-killfeed identities to 0.4.7.
 
-## 0.3.9
+## PEARL 0.4.5
 
-- Based escalation countdowns on the seller's chat-message timestamp, accounting for the EVE UTC clock and local time.
-- Migrated previously acquired escalation timers to the corrected offer-time basis.
-- Added the system name directly to every History acquisition button and status label.
-- Simplified the acquisition toast and clarified that PEA does not message the seller.
-- Added configurable NPC-faction filters with built-in Angel, Blood Raiders, Guristas, Sansha and Serpentis aliases.
-- Added custom aliases and an option to accept or reject offers whose faction is not recognized.
+- Made Stargate Ansiblex routing enabled by default while keeping both jump-hybrid planners disabled on first run.
+- Added independent hybrid settings and silent enable warnings for point-to-point and escalation jump planning.
+- Replaced editable per-hull fuel consumption with fixed hull/SDE data and persistent JDC/JFC modifiers.
+- Shared saved fuel prices by isotope across every compatible hull and set new-install isotope defaults to 850 ISK.
+- Removed duplicate pending-fuel action buttons and moved the temporary-route expense action below its summary.
+- Added animated gold 10/10 offer markers with Acquire and Unavailable context actions.
+- Changed the detached map into an independent top-level window, saved all detached settings and added reset-to-default.
+- Added active-character-first direct route sending from the map context menu.
+- Compactified Intel/zKill panels, made Intel rows dynamically wrap up to three lines, added complete tooltips, restored scroll-to-newest and changed CLR to light blue.
+- Replaced semicolon channel patterns with an auto-saved one-pattern-per-line editor defaulting to `int` and `intel`.
+- Removed the top map summary strip, placed feed/panel toggles on opposite sides and moved detached-map controls into a gear dialog.
+- Added application logs, active timers and UI-stall samples to measurement exports.
+- Bumped application, ESI and zKillboard identities to 0.4.5.
 
-## 0.3.8
 
-- Corrected the initial History action label from Acquired to Acquire.
-- Removed modal dialogs from the acquisition action.
-- Kept the user on the History tab after acquiring an escalation.
-- Added a small non-blocking corner notification explaining that the action is local to PEA.
-- Automatically used the detected price or the configured default without prompting.
-- Restored and re-enabled the matching History button after removing an escalation.
+## PEARL 0.4.4
 
-## 0.3.7
+- Made Stargates the default mode for both point-to-point and escalation route planning.
+- Moved ship, cyno, skills, hybrid limits and fuel values into separate resizable settings windows for each planner.
+- Added complete jump-hull selectors for Black Ops, carriers, dreadnoughts, FAX, supercarriers, titans, jump freighters and Rorqual, with exact values loaded from the current SDE and manual fallback consumption.
+- Generalized fuel calculation and ESI-detected fuel expense accounting beyond Black Ops.
+- Requested all nine ESI scopes used by location, waypoints, mail, standings and Ansiblex discovery during normal authorization.
+- Fixed standings refresh so a reauthorized or newly selected reference character is actually used.
+- Brightened neutral regional losses and added a blue row treatment for identified blue victims.
+- Limited Intel rendering to the last hour, reduced it to system/message columns, added time and author to the message, enabled three-line wrapping and restored automatic scroll-to-bottom.
+- Added complete Intel tooltips to both feed rows and map systems and kept trigger rows red.
+- Enforced one bidirectional Ansiblex pair per endpoint, removed duplicate visual links and added context actions to remove or disable links for 24 hours.
+- Hid the selected-system group because its actions already exist in the map context menu.
+- Disabled horizontal scrolling in the route sidebar and made route controls yield to the splitter width.
+- Opened ESI and global Settings in independent resizable windows.
+- Expanded Export measurements with application logs, active timers and UI-stall samples.
+- Increased the map refresh interval and avoided rebuilding unchanged character controls to reduce periodic UI pauses.
+- Bumped application, ESI and zKillboard identities to 0.4.4.
 
-- Added History action states: Acquired, In progress, Completed and Failed.
-- Disabled the History action after acquisition to prevent duplicate records.
-- Synchronized History button state with My Escalations status.
-- Used detected offer prices automatically instead of asking every time.
-- Added an independent countdown and approximate expiration time for each acquired escalation.
-- Started countdowns at acquisition time, never at the chat-message timestamp.
-- Split investment, loot and profit into separate color-coded cards.
-- Added an animated gold profit card when profit reaches at least three times the investment.
+## PEARL 0.4.3
 
-## 0.3.6
+- Replaced full-width Intel and regional-loss controls with compact gear-button settings dialogs.
+- Reduced the Intel feed to time, systems and message; reduced the regional-loss feed to time, system, ship and affiliation/classification.
+- Defaulted the blue-standings reference to the first available ESI character when no saved selection exists.
+- Added anti-flood mini battle reports when at least eleven losses from one affiliation occur within a short time cluster.
+- Added a grouped-loss dialog with individual killmail links and a zKillboard related-battle link.
+- Moved route mode and ship selection directly below Point B.
+- Split Ansiblex and ordinary-gate settings into independent Point A → Point B and escalation-planner values.
+- Made line edits, combo boxes, buttons and labels yield to the available panel width and disabled the navigation page horizontal scrollbar.
+- Added automatic downward reveal when a lower collapsible group opens, without compensating upward when it closes.
+- Moved ESI and Settings into the right corner of the main tab bar and moved Export measurements beside the language selector.
+- Moved donation and version into the application status bar.
+- Removed the obsolete visual-calibration summary line.
+- Changed detached-map opacity to paint only the background with alpha while keeping graphics items fully opaque.
+- Bumped application, ESI and zKillboard identities to 0.4.3.
 
-- Renamed History actions from Buy to Move to My Escalations.
-- Added an explicit notice that moving an offer does not buy anything in EVE or message the seller.
-- Replaced unstable numeric spin boxes with plain monetary text fields.
-- Added support for both comma and period decimal separators.
-- Deferred saving paid/loot values until editing is finished, preventing fields from jumping while typing.
+## PEARL 0.4.2
 
-## 0.3.5
+- Rebuilt Map & Routes as a three-column workspace: compact zKill/Intel feeds on the left, interactive map in the center and PEARL route/escalation controls on the right.
+- Stacked regional losses above Intel history instead of placing both under the map.
+- Added independent top switches for the left feeds and right control panel.
+- Made the feed, map and control sections fully collapsible through thin persistent splitters.
+- Removed the outer map-page scroll area and all large attached-map minimum sizes.
+- Reduced the main-window minimum to 640 × 420.
+- Collapsed standings/manual-blue options in the regional feed by default.
+- Kept Point A → Point B and automatic escalation optimization unchanged as PEARL-specific tools.
 
-- Moved Advanced universe data options into a separate window so the Regions list no longer resizes or breaks.
-- Added the My Escalations tab with persistent purchase records.
-- Added one Buy action per accepted system in History, including multi-system offers.
-- Added a configurable default purchase price of 150 million ISK.
-- Added editable paid and loot values, purchase status and automatic per-entry profit.
-- Added total invested, loot and profit summaries.
+## PEARL 0.4.1
 
-## 0.3.4
+- Added thin 6-pixel horizontal and vertical scrollbars as fallback navigation for every dense tab.
+- Wrapped Map & Routes and Timers in resizable scroll areas instead of compressing their internal panels.
+- Increased the natural lower-map workspace so Intel and regional-loss tabs remain readable and can be reached by scrolling.
+- Added non-persistent `Testes de tela` placeholders to empty line and text fields.
+- Added display-only Intel messages, regional losses, completed escalation examples and Timer records when the corresponding real history is empty.
+- Kept all simulated rows out of configuration, routing, ESI and zKillboard actions.
+- Reduced the application hard minimum to 860 × 540 while preserving a larger scrollable calibration canvas.
 
-- Expanded the visible product name to `PEA-Plunder's Escalation Alert`.
-- Added a persistent monitoring and active-rule panel above every tab.
-- Added a strong start-monitoring call to action while monitoring is stopped.
-- Moved public universe-data controls to the Regions tab.
-- Hid special, wormhole and unavailable map regions by default.
-- Hid private chats by default and added controls to reveal or clear their saved profiles.
-- Renamed per-channel sound-test buttons to Play/Tocar and removed the redundant global sound-test button.
-- Added `1010` to the standard required-keyword variants without changing custom keyword lists.
-- Prevented the keyword-rule selector from changing with the mouse wheel.
-- Added multi-system offer matching and a color-coded History summary with price and remaining time.
+## PEARL 0.4.0
 
-## 0.3.3
+### Responsive layout and measurement export
 
-- Added a translated first-run prompt when public universe map data is missing.
-- Added a 100-150 MB download estimate and a pulsing update button after declining.
-- Prevented messages from before the active monitoring session from triggering alerts, including after relogs and log-file replacement.
-- Added a persistent translated donation bar linking to Plunder Skol.
-- Added subtle green and gold interface accents.
+- Reduced the application-wide hard minimum and added inherited responsive font scaling for smaller workspaces.
+- Rebuilt Timers around a persistent draggable vertical splitter, compact minimums and local clock/control scaling.
+- Made the Map/Routes horizontal split and Map/Intel-loss vertical split visibly draggable, persistent and wide enough to avoid clipping the route sidebar.
+- Restored a readable default height for Intel and regional-loss tabs while allowing the user to resize them manually.
+- Added a temporary **Export measurements** control beside ESI and Settings. It exports a JSON snapshot of every widget, tab, splitter, table, layout, font, DPI, screen and open PEARL window.
+- Persisted named splitter sizes for future launches and included them in measurement exports.
+- Fixed the parentless `Origem manual` label that opened as a tiny independent Windows window.
+- Changed system completion so typing never inserts a suggestion automatically; the popup remains optional and Enter accepts the first prefix result.
 
-## 0.3.2
+### Interface review corrections
 
-- Added vertical scrolling to Monitoring and Filters tabs.
-- Prevented the channel table from overlapping Active rules and bottom controls.
-- Prevented the required-words editor from covering the exact-system option.
-- Improved layout behavior under Windows display scaling.
+- Rebalanced the Map & Routes splitters so the live map keeps the dominant share of the workspace and the Intel/loss feed stays compact.
+- Restored ESI and Settings as two compact side-by-side controls above the workspace instead of stacked footer sections.
+- Reduced the detached-map minimum size, separated the drag anchor from the resize grip, hid both handles by default and added a main-window visibility switch.
+- Disabled detached-map scrollbars and refit the scene whenever the window is resized.
+- Suppressed Ansiblex lines whose remote endpoint is outside the selected regional map while preserving endpoint information in system hover details.
+- Restored the Visual Calibration controls with a narrow-sidebar-safe one-control-per-row layout.
+- Removed Jump Planner controls from Intel & Danger and kept route mode, ship, JDC and fuel controls in the Map & Routes planner.
+- Rebuilt Point A → Point B around a manual-first source selector, five-result prefix completion and a quick escalation-destination menu.
+- Split Point A → Point B and multi-escalation optimization into independent visible groups.
+- Added a gate-only/common-ship route mode that hides cyno and jump-drive controls.
+- Disabled escalation optimization until at least two active escalations exist without deleting an already calculated plan when the count later drops.
+- Added practical minimum dimensions to the Timers workspace and its current-activity/history areas.
 
-## 0.3.1
+- Replaced conflicting visible single-escalation and temporary-route selectors with one Point A → Point B route panel.
+- Kept the automatic all-escalations planner independent and added an optional final escalation constraint.
+- Restored numbered gold stars on escalation-plan waypoints.
+- Made Ansiblex/hybrid suggestions opt-in by default with a zero ordinary-gate allowance.
+- Consolidated map controls into one compact scrollable route sidebar.
+- Added a detachable frameless translucent map window while keeping opacity and always-on-top controls inside PEARL.
+- Moved the Intel chat history beside the map, added channel/type filters and classifications, and added persistent bidirectional hover highlighting between neutral/CLR messages and solar systems.
+- Added a silent regional player-loss feed with ten-minute updates, current-region selection, bounded per-region cache, 1,000-ID deduplication, player-victim filtering, ESI/manual blue standings and zKillboard links.
+- Added the Timers workspace with stopwatch, optional activity context, persistent history and summary statistics.
+- Restored ESI character controls and global application settings as compact side-by-side top controls, leaving donation and version unobtrusive.
+- Removed the permanent performance status label and retained stall reporting only as a temporary toast.
+- Fixed the Preview Tool `EVE or PEARL active` mode so previews hide when an unrelated application owns the foreground.
+- Expanded bounded Ansiblex discovery and preserved manually entered links during merges.
 
-- Increased the monitored-channel list height to keep several channels visible.
-- Fixed a QThread lifecycle race that could close the app when selecting or deselecting channels during monitoring.
-- Added `10/10`, `10-10`, `10.10` and `10 10` as the default keyword variants, with migration for older default configurations.
-- Repositioned and resized the universe update button inside the advanced data panel.
+## PEARL 0.3.1
 
-## 0.3.0
+- Inverted the map semantics so Danger Zone coverage is a subtle yellow outline while active Intel danger reports are large filled red markers.
+- Added a five-minute Intel marker lifecycle: smooth shrinking during the first minute, compact visibility until expiration, and equivalent filled-yellow Clear/CLR markers.
+- Added animated gold market-offer markers with visible escalation counts, a strong twenty-second alert phase and a compact five-minute follow-up phase.
+- Market markers now disappear when another player buys or invalidates the offer and become the existing persistent My Escalation marker when acquired locally.
+- Added dedicated clear buttons for quick routes, current jump/character gate routes and the automatic escalation plan without modifying confirmed or pending fuel accounting.
+- Automatically promotes cached/imported/ESI Ansiblex pairs from unknown to active, renders them as green links immediately, and keeps manual disable/correction controls.
+- Added a bounded one-shot Ansiblex ESI refresh at startup when an already-authorized character has the optional structure scopes.
+- Kept marker animation lightweight by updating existing graphics items with one shared timer instead of rebuilding the map scene.
 
-- Added simultaneous monitoring of multiple EVE chat channels.
-- Added independent sound profiles per channel.
-- Added classic, money and siren built-in sounds.
-- Added per-channel custom WAV files.
-- Added complete interface localization for EN, ES, ZH-CN, DE, RU, FR, IT and PT-BR.
-- Added automatic migration from the v0.1 single-channel configuration.
-- Increased the required-keywords editor height.
-- Added the source channel to alert history.
+## PEARL 0.3.0
 
-## 0.1.0
+- Promoted PEARL to the official continuation of PEA and removed the experimental Map Test identity.
+- Rebuilt the map sidebar as compact collapsible sections with bounded width and internal scrolling.
+- Made the confirmed map calibration values the official defaults while keeping the Visual Calibration panel.
+- Split displayed routes into a persistent escalation plan, current jump route, per-character gate routes and saved Ansiblex links, each with compact visibility controls.
+- Added route continuation arrows and labels when a jump leaves the visible regional layout.
+- Prevented escalation selection from replacing or hiding the active route layers.
+- Added right-click ESI destination selection for all characters or one named character.
+- Added pointing cursors and larger invisible hit targets over map systems.
+- Moved jump range and Danger Zone configuration into Intel & Danger.
+- Added Clear Routes without deleting the saved Ansiblex network.
+- Added SMT-compatible jump profiles for supers/titans, capitals, Command Carriers, Black Ops, Jump Freighters and Rorquals.
+- Added manual, imported and ESI-assisted Ansiblex discovery and management.
+- Added active, disabled and unknown Ansiblex states with green, red and yellow map rendering.
+- Added hybrid jump planning with Ansiblex plus a configurable total ordinary-gate allowance, default zero.
+- Added Ansiblex-aware gate routes per ESI character so cyno travel visualization follows accessible shortcuts.
+- Added the required ESI structure-search and structure-information scopes as optional reauthorization.
+- Added persistence for per-character displayed routes and regression tests for route layers, scopes, calibration and gate budgets.
 
-- Initial functional project base.
+## PEARL 0.2.0-map-test
+
+- Fixed regional-map rendering after the map tried to read the nonexistent `PreviewToolWidget.clients` attribute.
+- Added a public active-character API between Preview Tool and the map.
+- Replaced full chatlog reparsing with incremental byte-offset tailing and bounded cached header reads.
+- Reduced channel discovery to directory-change checks with a slow safety fallback instead of reopening hundreds of logs every few seconds.
+- Added native Windows event hooks for window lifecycle/focus changes while keeping DWM thumbnail frames continuously live.
+- Reduced full window enumeration to a 30-second safety fallback and retained the round-robin thumbnail watchdog.
+- Added performance logging for slow chatlog scans, window enumeration, map renders and UI event-loop stalls.
+- Reorganized the main interface into Escalation Planner, Intel & Danger, Map & Routes and Preview Multibox.
+- Moved market monitoring, detected offers, active escalations and rules/regions into Escalation Planner subtabs.
+- Moved the large monitoring control into the Market Monitoring page.
+- Integrated the navigation workspace beside the interactive map and collapsed lower-frequency fuel, Black Ops and favorite settings.
+- Added a map context strip for active character, current system, Danger Zone and route size.
+- Added independent persistent volume controls for market pings and Intel & Danger pings.
+- Added regression tests for incremental log tailing, public Preview Tool integration, WinEvent fallback behavior and complete MainWindow construction.
+
+## PEARL 0.1.1-map-test
+
+- Fixed regional-map failure handling and validated the bundled Tenerifis layout.
+- Added a temporary live calibration bar for map dots, fonts, text offsets, gate width, marker scale and label zoom threshold.
+- Increased initial universe and regional label visibility.
+- Reorganized map-layer controls into a scrollable two-column panel.
+- Moved Monitor, Regions, Filters and offer History under Market Monitoring subtabs.
+- Added a separate Intel & Danger tab with independent channel selection, Trigger, Clear/CLR, Ignore and Always Trigger rules.
+- Added combined Danger Zones for every selected ESI character and region highlighting on the universe map.
+- Added connected-region depth and automatic regional expansion for danger-covered border systems.
+- Reduced periodic UI work by making map refresh visible-only, state-aware and lower frequency.
+- Added independent intel sound, notification, history and map markers.
+
+## PEARL 0.1.0-map-test
+
+- Created a separate PEARL application identity based on stable PEA 0.6.3.
+- Added universe and regional interactive maps with zoom, pan, search and fit.
+- Added layers for characters, escalations, routes, recent intel, Danger Zone and Black Ops jump range.
+- Added map context actions integrated with Navigation and ESI destinations.
+- Added compact SMT 1.49 layout/system data with MIT attribution and an offline universe fallback.
+- Added one-time import of PEA settings into PEARL without modifying the original PEA folder.

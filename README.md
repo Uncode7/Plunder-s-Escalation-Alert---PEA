@@ -1,273 +1,347 @@
-# PEA-Plunder's Escalation Alert v0.5.0
+# PEARL 0.6.0
 
-Aplicativo para Windows que acompanha os chatlogs do EVE Online e toca um alerta quando uma nova mensagem contém um sistema monitorado e as palavras exigidas pela regra.
+**PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
 
-Exemplo reconhecido:
+PEA remains preserved as the historical predecessor. PEARL stores its own settings in:
 
 ```text
-selling guristas 10-10 JQP 150m
+%LOCALAPPDATA%\PlunderPEARL
 ```
 
-## Novidades da versão 0.5.0
+## Main workspaces
 
-- Corrige o consumo da Black Ops para 700 isótopos por LY antes do JFC: uma Panther com JFC IV usa 420 unidades/LY.
-- Mantém o conduit em 1.000 isótopos fixos por ativação, independentemente da distância e da quantidade de passageiros.
-- Registra o combustível realmente gasto ao detectar saltos da Black Ops pela rota planejada e inclui seu custo no investimento e no lucro.
-- Atualiza localizações ESI em segundo plano sem bloquear os cálculos de rota.
-- Move os personagens ESI para um painel superior retrátil e mostra o estado conectado/desconectado de cada conta.
-- Congela o tempo restante quando uma escalation é concluída.
-- Amplia a janela e os cabeçalhos do Histórico para manter textos e ações visíveis.
-- Remove MOTD e WTB dos filtros de alerta, mantém o início silencioso e adiciona exemplos multilinha aos sistemas extras.
-- Revisa e completa os textos em português, inglês, espanhol, francês, alemão, italiano, russo e chinês.
+1. **Escalation Planner**
+   - market channel monitoring;
+   - detected offers and purchase recognition;
+   - active escalation timers, values, expenses and profit;
+   - purchase rules, regions, factions and buyer characters.
 
-## Novidades da versão 0.4.5
+2. **Intel & Danger**
+   - separate intel channels and alert rules;
+   - Trigger, Clear/CLR, Ignore and Always Trigger lists;
+   - combined Danger Zone for every selected ESI character;
+   - independent sound volume and Danger Zone character selection.
 
-- Recupera o primeiro sistema quando a quebra removida produz textos como `eachWB-AYY`.
-- Aceita tempos individuais escritos como `19h`, `19hr` ou `19hrs`.
-- Novo filtro de personagens compradores: respostas feitas pelos seus alts enviam somente os sistemas citados para Em progresso.
-- Nome do vendedor seguido apenas de `x` continua selecionando todas as escalations da oferta.
-- Quando o mesmo vendedor anuncia novamente no canal, os botões das ofertas ativas anteriores passam para Desatualizado.
+3. **Map & Routes**
+   - universe and 68 regional maps;
+   - ESI characters, escalations, intel, Danger Zone and jump range;
+   - persistent automatic escalation plan;
+   - current jump route and independent gate routes per character;
+   - connected-region expansion and off-map route continuation arrows;
+   - right-click ESI destination menu for one character or all characters;
+   - manual, imported and ESI-assisted Ansiblex network.
 
-## Novidades da versão 0.4.4
-
-- Ofertas em vários parágrafos preservam corretamente separadores `<br>`, `<br/>`, codificados em HTML ou quebras reais.
-- Textos colados como `22hrwb-ayy` são separados antes da identificação dos sistemas.
-- Cada tempo individual também é associado corretamente quando o sistema foi escrito de forma abreviada.
-
-## Novidades da versão 0.4.3
-
-- Cálculo corrigido: o conduit custa 1.000 isótopos fixos por salto, sem variar com LY ou quantidade de naves.
-- Preço do isótopo editável, com valores iniciais de Jita separados por tipo de combustível.
-- Tempos individuais reconhecidos quando cada duração aparece logo após o sistema em ofertas com várias 10/10.
-- Campo manual de tempo para escalations cujo prazo não foi informado pelo vendedor.
-- Localizações dos personagens e dados oficiais de mapas/rotas atualizados automaticamente.
-- Sistema de origem manual exibido somente quando o modo manual está selecionado.
-- Nave Black Ops, JDC, JFC, conduit e preço do combustível reunidos no mesmo painel.
-- Rota recomendada entre todas as escalations disponíveis/em progresso, priorizando menos saltos.
-- Destinos 10/10 destacados na rota e envio de todos os waypoints de cyno ao personagem selecionado.
-- Cabeçalho e monitoramento compactados, regra ativa retrátil e doação movida para o rodapé.
-- Cabeçalhos de tempo e valores em Minhas Escalations ampliados e quebrados em duas linhas.
-
-## Novidades da versão 0.4.2
-
-- Localização dos personagens atualizada automaticamente ao abrir a Navegação e antes de calcular.
-- Seletor de escalation com tempo restante, pulos e distância em anos-luz.
-- Configuração separada para nave Black Ops, Jump Fuel Conservation e passageiros do conduit.
-- Estimativa de isótopos e ISK usando preços públicos do ESI.
-- Combustível salvo junto à escalation e exibido no Histórico e em Minhas Escalations.
-- Mais barras de rolagem, alturas mínimas e tooltips com as mensagens completas.
-- Estado **Indisponível** manual e automático para respostas como `WSK x` ou `Nome do vendedor x`.
-- Uma escalation indisponível continua podendo ser adquirida em caso de acordo posterior.
-
-## Novidades da versão 0.4.1
-
-- Login EVE SSO simplificado: basta usar **Conectar personagem EVE**.
-- O PEA abre automaticamente a página oficial de login no navegador.
-- O usuário não precisa informar Client ID, callback ou Client Secret.
-- Callback local mais robusto contra timeout, IPv4, IPv6 e acessos locais irrelevantes.
-- Aba **Navegação** com rolagem vertical e campos reorganizados para não ficarem esmagados.
-
-## Novidades da versão 0.4.0
-
-- Nova seção **Navegação** dentro de **Minhas Escalations**.
-- Distância por portais para o personagem cyno selecionado.
-- Distância direta em anos-luz partindo de um Black Ops autenticado ou de um sistema manual.
-- Planejador automático de saltos de Black Ops com JDC configurável de I a V.
-- Rota completa com sistemas intermediários e distância de cada trecho.
-- Suporte a vários personagens ESI, com seleção independente do personagem que receberá **Set Destination**.
-- Tokens de renovação protegidos localmente pela segurança do Windows.
-- A versão estável 0.3.12 permanece preservada em `stable/0.3.12`.
-
-### Login do EVE SSO
-
-1. Expanda **Personagens ESI** no topo do aplicativo.
-2. Use **Conectar personagem**.
-3. O PEA abrirá automaticamente a página oficial do EVE SSO no navegador.
-4. Escolha o personagem e autorize as duas permissões solicitadas.
-5. Repita para cada personagem que será utilizado.
-
-O login e a escolha do personagem acontecem pela página oficial do EVE SSO.
-
-## Novidades da versão 0.3.12
-
-- Largura mínima aumentada em 10%, de 1000 para 1100 pixels, mantendo a coluna **Ações** totalmente visível no lado direito.
-
-## Novidades da versão 0.3.11
-
-- Abas com largura mínima fixa, sem nomes esmagados ou cortados.
-- Nenhuma coluna é mais escondida automaticamente quando a janela muda de tamanho.
-- Tabelas mantêm tamanhos previsíveis e oferecem rolagem horizontal quando necessário.
-- Botões **Adquirir** voltaram para a extremidade direita do Histórico.
-- Janela padrão levemente reduzida para 1120×820, preservando um limite mínimo seguro.
-
-## Novidades da versão 0.3.10
-
-- A facção escolhida no seletor agora é o filtro ativo do alerta.
-- Uma facção conhecida diferente da selecionada é bloqueada mesmo quando ofertas sem facção são aceitas.
-- Mensagens `Channel MOTD` publicadas por `EVE System` são ignoradas sem bloquear ofertas semelhantes de jogadores.
-- Histórico e Minhas Escalations se adaptam a janelas estreitas mantendo as ações visíveis.
-- Novas ações **Concluir todas** e **Remover todas** em Minhas Escalations.
-- Versão atual exibida discretamente no rodapé.
-
-## Novidades da versão 0.3.9
-
-- O tempo restante agora desconta o período desde o horário da mensagem do vendedor.
-- O sistema aparece diretamente no botão **Adquirir** e nos estados posteriores.
-- O aviso foi simplificado para informar que o item foi movido localmente e que o PEA não envia mensagens ao vendedor.
-- Novos filtros por facção NPC para Angel, Blood Raiders, Guristas, Sansha e Serpentis.
-- Cada facção possui apelidos predefinidos e personalizáveis, como ACNS e BRNS.
-- Ofertas sem uma facção reconhecida podem ser aceitas ou bloqueadas por uma opção separada.
+4. **Preview Multibox**
+   - native Windows DWM previews;
+   - per-client crops, layouts, hotkeys, snap and always-on-top modes;
+   - continuous live previews even when a cropped area is visually static.
 
 
-## Novidades da versão 0.3.8
+## PEARL 0.6.0 highlights
 
-- Texto inicial corrigido para **Adquirir**.
-- Aquisição sem janelas de confirmação e sem troca automática de aba.
-- Aviso local exibido em um pequeno balão temporário no canto.
-- Ao remover uma escalation, o botão correspondente volta a **Adquirir** e é reativado.
+- New **GitHub update checker** tied to the official public repository. It recognizes only stable `vX.Y.Z` Releases, ignores drafts/pre-releases/old mixed tag formats, and never downloads or executes files automatically.
+- Settings now show the installed/latest version, allow manual checks and let users disable automatic checks.
+- The distributed executable name is now fixed as **`PEARL.exe`**. PEARL 0.6.0+ also remembers the newest local executable so future older portable copies can hand off to a newer one.
+- Route clearing now invalidates every cached A→B result and deferred ESI continuation, preventing an old route/fuel estimate from flashing back after it was deleted or replaced.
+- **Teamwork FC** can close a run into a separate persistent ledger under `%LOCALAPPDATA%\PlunderPEARL`, with atomic writes and automatic rolling backups.
+- Several closed runs can remain pending until their combined loot is sold; entering the real net sale value redistributes the exact ISK proportionally to each person's accumulated recorded loot share.
+- Paid batches remain in history for audit instead of being erased, while the pending-sale pool resets to only unpaid runs.
+- Teamwork history can be exported as Excel-compatible CSV or exact JSON backup.
 
-## Novidades da versão 0.3.7
+## PEARL 0.5.7 highlights
 
-- Botão do Histórico passa por **Adquirida**, **Em progresso** e **Concluída**.
-- Botão bloqueado após a aquisição para impedir registros duplicados.
-- Preço identificado no anúncio é usado automaticamente.
-- Timer individual iniciado no momento da aquisição, com horário aproximado de expiração.
-- Cartões separados para investimento, drop e lucro.
-- Lucro de pelo menos três vezes o investimento recebe destaque dourado animado.
+- New **Teamwork FC** tab for group 10/10 accounting by real person rather than EVE character.
+- Saved manual member list with character/alt aliases and optional current-fleet import through ESI.
+- Per-escalation buyer and participant tracking, so members who leave early only share the escalations they actually ran.
+- Automatic settlement showing who owes ISK to each buyer, each member's loot share and minimum projected run result.
+- Configurable minimum loot floor, defaulting to 220 M ISK per pending 10/10.
 
-## Novidades da versão 0.3.6
+## PEARL 0.5.5 highlights
 
-- A ação do Histórico agora se chama **Mover para Minhas Escalations**.
-- Aviso explícito de que o PEA não compra no EVE nem envia mensagens ao vendedor.
-- Campos de preço e drop trocados por entradas de texto estáveis.
-- Valores aceitam vírgula ou ponto decimal e só são salvos ao terminar a edição.
+### Sequential escalation routes and clearer map animation
 
-## Novidades da versão 0.3.5
+Suggested multi-escalation routes show only the current leg by default. After the configured conduit pilot reaches that escalation, PEARL prepares and sends the next leg to the primary and cyno characters. **Show full route on map** remains a visual option and does not change sequential ESI delivery. JUMP, cyno gate/Ansiblex travel and Pharolux BRIDGE segments use separate colors and animation speeds; duplicate Pharolux branches are no longer rendered.
 
-- Opções avançadas agora abrem em uma janela separada, sem alterar a lista de regiões.
-- Nova aba **Minhas Escalations** com registros persistentes.
-- Cada sistema aceito no Histórico possui uma ação de compra independente.
-- Preço padrão de 150 milhões de ISK, editável pelo usuário.
-- Controle de preço pago, drop, status e lucro/prejuízo.
-- Resumo total de investimento, drop e lucro.
+### Faster active-escalation workflow
 
-## Novidades da versão 0.3.4
+The active list supports multi-row removal and right-click destination delivery to the active pilot, a selected pilot or every connected character. Completing an escalation from the list or map asks for its profit, stores the value and removes the completed marker from the map. Manual entry accepts multiple system/timer pairs in one line, including three-character system prefixes with a chooser when a prefix is ambiguous.
 
-- Painel persistente com estado do monitoramento e resumo da regra ativa.
-- Destaque claro para iniciar o monitoramento quando ele estiver parado.
-- Dados públicos do mapa movidos para a aba Regiões.
-- Regiões especiais e chats privados ocultos por padrão.
-- Reconhecimento de vários sistemas na mesma oferta, com resumo verde/vermelho no Histórico.
-- Extração do preço e do tempo restante informados na oferta.
-- Variante `1010` adicionada às palavras obrigatórias padrão.
+### Safer defaults and smoother background refresh
 
-## Novidades da versão 0.3.3
+Ansiblex, hybrid gate legs and Pharolux routing start disabled, then preserve the user's later choices. Accessible Pharolux markers are restricted to the selected region and its configured external depth. Location, preview and map updates are coalesced through a short UI buffer; periodic safety refreshes use slower coarse timers while the detached map keeps its animations running.
 
-- Pergunta automática no primeiro uso quando os dados públicos do mapa ainda não existem.
-- Aviso traduzido com estimativa de download de 100–150 MB.
-- Caso o download seja recusado, o painel avançado é aberto e o botão de atualização pulsa discretamente.
-- Monitoramento limitado às mensagens criadas durante a sessão atual, inclusive após relog ou troca de arquivo do chat.
-- Nova faixa de doação fixa em todas as abas, com link para Plunder Skol.
-- Interface com tons verdes e dourados inspirados no novo ícone.
+### Compatibility
 
-## Correções da versão 0.3.2
+PEARL 0.5.5 keeps `%LOCALAPPDATA%\PlunderPEARL` and remains compatible with existing ESI characters, escalations, timers, routes, sounds, Ansiblex records, Pharolux cache, map settings and Preview Tool profiles. Optional route helpers are reset once to the new disabled defaults and then persist normally.
 
-- As abas Monitoramento e Filtros agora têm rolagem vertical própria.
-- A lista de canais mantém uma área visível fixa e não invade mais Regras ativas ou os botões inferiores.
-- A área Palavras obrigatórias tem altura delimitada e não cobre a opção de nome exato.
-- Melhor compatibilidade com escala de interface do Windows em 125%, 150% ou superior.
+## PEARL 0.5.4 highlights
 
-## Novidades da versão 0.3.1
+### Cleaner EVE waypoint delivery for the cyno
 
-- Monitoramento simultâneo de vários canais.
-- Som independente para cada canal.
-- Três sons internos: alerta clássico, dinheiro e sirene.
-- Arquivo `.wav` ou `.mp3` personalizado para cada canal.
-- Interface completa em inglês, espanhol, chinês simplificado, alemão, russo, francês, italiano e português brasileiro.
-- Idioma inicial escolhido automaticamente pelo idioma do Windows.
-- Migração automática da configuração da versão 0.1.0.
-- Campo de palavras obrigatórias ampliado para várias linhas.
-- Histórico agora informa em qual canal o anúncio apareceu.
+The detailed purple cyno logistics route remains visible on the map, including gates, Ansiblex and Pharolux tails. When waypoints are sent to EVE, however, the cyno character now receives the same jump-waypoint list as the selected jump ship. This avoids filling the client route with every intermediate logistics system and leaves only the systems where the cyno must actually be opened.
 
-## Recursos principais
+### Pharolux access filtering
 
-- Detecção automática de `Documents\EVE\logs\Chatlogs` e caminhos comuns do OneDrive.
-- Lista dos canais abertos usando o nome real salvo no cabeçalho do chatlog.
-- Leitura somente das mensagens novas, sem alertar anúncios antigos ao iniciar.
-- Troca automática para o novo arquivo do mesmo canal depois de relogar no EVE.
-- Seleção de várias regiões.
-- Sistemas extras e sistemas ignorados.
-- Palavras obrigatórias com modo “qualquer uma” ou “todas”.
-- Um alerta por mensagem em cada canal.
-- Histórico dos alertas encontrados.
-- Minimização para a bandeja do Windows.
-- Opção para abrir junto com o Windows.
-- Configurações salvas em `%LOCALAPPDATA%\PlunderEscalationAlert`.
-- Banco do universo salvo localmente após a primeira atualização.
+The **Show accessible Pharolux** layer is now scoped to the character selected for the active route. It no longer merges discoveries from every connected character into one visible list, so beacons that the selected cyno character cannot access are not presented as usable map options.
 
-## Primeira execução
+### Route outline and editable active timers
 
-1. Execute `install_requirements.bat`.
-2. Execute `run.bat`.
-3. Na primeira abertura, aceite o download dos dados públicos do mapa. Se recusar, eles continuam disponíveis nas opções avançadas.
-4. Abra a aba **Regiões** e marque as regiões desejadas.
-5. Na aba **Monitoramento**, marque um ou mais canais.
-6. Escolha um som para cada canal.
-7. Clique em **Iniciar monitoramento**.
+Animated route dashes now have a synchronized dark outline, improving separation when several routes overlap or travel back and forth along the same systems. In the active escalation table, double-clicking the remaining-time cell opens a confirmation and allows the timer to be replaced with a new remaining duration such as `19hrs`. The manually edited timer is preserved and is not recalculated from the original offer timestamp.
 
-O aplicativo registra a posição atual de todos os chats selecionados quando o monitoramento começa. Apenas mensagens escritas depois disso podem gerar alerta.
+## PEARL 0.5.3 highlights
 
-## Atualização da versão 0.1.0
+### Route-state isolation
 
-A configuração antiga é mantida em `%LOCALAPPDATA%\PlunderEscalationAlert`. Ao abrir uma versão atual, o antigo canal único e o som personalizado são convertidos automaticamente para o novo perfil de canais.
+The animated line that could return after **Clear routes** was not generated by the 60 FPS animation timer. It came from a cached ESI gate-route payload being admitted again on the next map redraw. Clearing now puts the map route layer in an explicit `cleared` state, suppresses those cached routes and removes every animated route item. The animation timer may continue servicing Intel, market and Pharolux markers without recreating a route.
 
-## Gerar o executável
+### Correct cyno and bridge logistics
 
-Depois de instalar as dependências, execute:
+A cyno ship never follows a normal jump-drive activation by itself. For each jump waypoint it must either travel ahead by gates/Ansiblex, or be at the same origin as a bridge-capable ship and be sent to an already discovered Pharolux within bridge range. From that Pharolux it follows the shortest configured gate/Ansiblex tail to the real cyno waypoint, lights the cyno and only then receives the Black Ops or conduit group.
+
+Each jump leg may use its own Pharolux bridge; there is no global bridge-count limit. Candidates are ranked using the complete cyno itinerary, including staging to the bridge origin, the bridge itself and the remaining tail. The bundled Tenerifis map validates `0VK-43 → T6GY-Y → 8-4KME → 3Q1T-O` as one bridge plus two gates when the T6GY-Y Pharolux is available.
+
+### Ship capabilities
+
+Black Ops hulls can bridge and conduit. Carriers can conduit but cannot bridge. Titans can bridge but cannot conduit. Other capital hulls do not gain bridge or conduit behavior automatically. Bridge and conduit range follows the selected hull's jump range and every bridge target must be a discovered Pharolux/cyno destination.
+
+### Pharolux waypoint distance
+
+A → B and multi-escalation settings now have independent **Distance from Pharolux to cyno waypoints** controls below the maximum-gates setting. Values from 0 to 20 allow the planner to consider a Pharolux near the waypoint, including one whose short tail uses an Ansiblex.
+
+### Compatibility
+
+PEARL 0.5.5 keeps `%LOCALAPPDATA%\PlunderPEARL` and remains compatible with existing ESI characters, escalations, timers, routes, sounds, Ansiblex records, Pharolux cache, map settings and Preview Tool profiles.
+
+## PEARL 0.5.0–0.5.1 highlights
+
+### Stable map context menu
+
+Opening the map context menu now freezes panning, zoom, detached-window movement and resizing. After an option is selected or the menu is cancelled, the view remains protected for one second so a click passing through a fully transparent area cannot leave Qt's hand-drag mode stuck. The right-click menu also includes **Remove jump distances** to clear every accumulated jump-range simulation directly from the selected system.
+
+### Compact A → B selector
+
+The A → B form uses compact, language-aware labels for **Origin**, **Destination** and **Mode**. The label column is measured from the active translation and capped, reserving more horizontal space for the selected ESI character and long character names.
+
+### Floating activity timer
+
+The Timers workspace can open a transparent floating stopwatch containing only the timer plus **Start/Pause** and **Stop** controls. It reuses the detached map's move and resize anchors, stores its geometry, supports background opacity from fully transparent to opaque, and can optionally remain above other windows. The former Cancel action is now labelled **Stop** because it resets the current stopwatch.
+
+### Faster startup and cached structures
+
+Ansiblex and Pharolux data are loaded from the local cache as soon as the interface opens. Their ESI refresh now runs in dedicated background workers every two hours, so structure discovery no longer occupies the route-planning worker or delays the route calculation buttons. Active-character regions are prioritized during Ansiblex refresh.
+
+### Intel and market sound throttling
+
+Intel uses one global minimum interval of 15 seconds between alert sounds. Market monitoring uses a separate 5-second interval. Messages received during either pause are not queued for a later sound, although they can still be recorded in the normal feeds and history. The regional +60 trigger now follows the active ESI character's current region by default and can be switched to a manually selected region.
+
+### Combined route delivery and optional Pharolux routes
+
+A → B and multi-escalation planning use one send button for the selected jump ship and its cyno logistics route. The cyno does not accompany a normal jump-drive leg: it travels ahead by gates/Ansiblex to each jump destination and lights the cyno before the jump ship moves. A bridge segment is added only when an accessible Pharolux provides a valid shortcut for a bridge-capable Black Ops or Titan. The combined action sends both independent waypoint lists, while pure gate routes keep a single route.
+
+**Use Pharolux routes** is disabled on first use. Enabling it displays a safety warning before route suggestions are used. The separate **Show Pharolux** layer displays cached accessible beacons with cyan rings and draws usable alternatives as animated cyan branches from the jump origin through the beacon and onward to the original waypoint within the configured gate/Ansiblex limit.
+
+### Clearer routes and battle reports
+
+Selected route lines render above gate-risk overlays and use animated moving dashes toward the destination. Mini battle reports now open as two side-by-side panels, Blues and Reds, with standings-based backgrounds plus loss count and ISK lost for each side. Individual killmail and related-battle actions remain available.
+
+### Compatibility
+
+PEARL 0.5.1 keeps `%LOCALAPPDATA%\PlunderPEARL` and remains compatible with existing ESI characters, escalations, timers, routes, sounds, Ansiblex records, Pharolux cache, map settings and Preview Tool profiles.
+
+## PEARL 0.4.6 highlights
+
+### Recovered detached-map workflow
+
+The Map & Routes workspace now uses one compact top row: the Intel/zKill toggle sits on the left, detach/relocate and its settings gear stay in the center, and the route-panel toggle sits on the right. The three live columns consume the remaining tab area directly. Relocate restores a safe map size, reveals the drag/resize handles and opens a standalone settings window above the overlay, even when the detached map is always on top. Closing PEARL safely returns the single live map view before the detached host is destroyed.
+
+### Compact market and escalation workflow
+
+**Chats monitored** keeps only the monitoring state visible; chatlog folder, channels and help open from its gear. **Market monitoring** uses a compact offer summary table. **Active Escalations** keeps only the location field visible for manual additions, with type, value, duration and default price in a settings dialog. Import, export and EVE Mail transfer now live beside the active records. One ESI character sends and reads the package; an optional character name sends it to another player, while a blank target sends it to the selected character itself.
+
+### Hotswap order and Timer layout
+
+Preview Tool adds a manual numeric hotswap order that scales to large account lists and drives Next/Previous regardless of the chosen hotkeys. The external-window action now has an explicit caption. Timers place the stopwatch in a dedicated right-hand column beside activity, escalation and system fields so the digits remain visible on short windows.
+
+### Stargate-first route and jump planners
+
+Both route planners now open in **Stargates** mode. Point-to-point routing and escalation optimization keep independent travel mode, ship, cyno character, JDC, Jump Fuel Conservation, conduit and hybrid-gate limits. Advanced jump and fuel fields open in separate resizable gear windows, leaving the main sidebar focused on Origin, Destination and route actions.
+
+The jump-ship selector now covers Black Ops, carriers, command carriers, dreadnoughts, force auxiliaries, supercarriers, titans, jump freighters and Rorqual. Each hull uses its fixed isotope family and base consumption from the current SDE or the bundled fallback catalogue; JDC and Jump Fuel Conservation remain user settings. Isotope prices are shared by isotope across every compatible hull, start at 850 ISK on a new installation and preserve any value the user saves.
+
+### Cleaner Ansiblex and monitoring feeds
+
+Ansiblex links are stored as one bidirectional connection per endpoint. A manual correction replaces a conflicting automatic link, duplicate lines are removed, and the map context menu can remove both ends or disable a connection for 24 hours. Selected-system controls duplicated by the context menu remain hidden.
+
+Intel shows only system and message, retains the last hour, prefixes the message with time and author, displays approximately three wrapped lines, auto-scrolls to the newest event and exposes complete details in tooltips on both the feed and map. Trigger events are red. Regional losses use brighter neutral text and blue foreground/background for identified blue losses. Standings refresh follows the selected ESI reference character and the normal login now requests every scope used by PEARL.
+
+### Responsive diagnostics
+
+The navigation sidebar no longer uses a horizontal page scrollbar. Inputs, selectors, labels and action buttons yield to the available splitter width, while lower groups scroll into view only when opened. ESI and Settings open as independent resizable windows. Export measurements now includes recent application log lines, active Qt timers and UI heartbeat stall samples to help trace intermittent pauses.
+
+
+## PEARL 0.4.3 highlights
+
+### Compact feeds and responsive route controls
+
+The Map & Routes workspace keeps the three-column layout introduced in 0.4.2, but the left feeds now spend almost all of their space on useful data. Regional losses show only time, system, ship and affiliation/classification. Intel shows time, referenced systems and message. Region, standings, channel and filter controls open from small gear buttons beside the feed titles.
+
+Point A → Point B controls now yield to the available sidebar width instead of forcing a horizontal page scrollbar. Route mode and ship selection sit directly below the destination. The A → B route and the automatic escalation planner each keep independent Ansiblex and ordinary-gate limits, so changing one planner no longer changes the other.
+
+### Regional-loss anti-flood reports
+
+Recent individual losses remain clickable. When at least eleven victims from one affiliation appear within a short cluster, the feed condenses the cluster into one mini battle-report row. Opening it shows the grouped losses, individual zKillboard links and a related-battle link, preventing large fights from flooding the compact feed.
+
+The reference character for blue standings defaults to the first available ESI character when no explicit choice has been saved. Unknown affiliations remain neutral.
+
+### Cleaner application chrome and detached-map transparency
+
+ESI and Settings are stacked at the far right of the main tab bar without becoming tabs. Export measurements sits beside the language selector. Donation and version now share the status-bar row with application messages.
+
+Expanding a lower collapsible group automatically scrolls it into view without moving the page back when the group is closed. The obsolete calibration summary line was removed. Detached-map opacity now changes only the map background; systems, labels, routes, markers and lines stay fully opaque.
+
+## PEARL 0.4.2 highlights
+
+### Compact three-column map workspace
+
+The **Map & Routes** tab now follows a compact monitoring layout inspired by SMT without copying its interface. Regional zKill losses sit above Intel history in a narrow left column, the interactive map owns the center, and PEARL's Point A → Point B, escalation optimization, map layers, Ansiblex, favorites and Jump Planner controls remain in a scrollable panel on the right.
+
+Both side columns can be hidden from the main window, every splitter can collapse fully to zero, and the map no longer sits inside an outer page scroll area or enforces a large attached minimum size. The main window minimum is now 640 × 420, while every dense non-map page keeps its thin scrollbar fallback. Standings and manual-blue settings in the zKill feed are collapsed by default so the feed remains compact.
+
+## PEARL 0.4.1 highlights
+
+### Scrollable calibration build
+
+Every dense workspace now has a thin horizontal and vertical scroll fallback. Map & Routes and Timers use a larger natural content canvas, so reducing the main window no longer crushes the route sidebar, Intel log, regional-loss feed or Timer history. The application remains freely resizable and the scrollbars are only 6 pixels thick.
+
+Temporary display-only examples fill empty text fields, Intel history, regional losses, completed escalations and Timer history. These rows are marked as **Testes de tela**, are never written to the PEARL configuration and disappear automatically when real data exists. The temporary behavior is controlled by `ui_demo_placeholders` in the configuration defaults so it can be removed cleanly after visual calibration.
+
+## PEARL 0.4.0 highlights
+
+### Simplified routes and escalation planning
+
+The visible route workflow is now an independent **Point A → Point B** panel. Manual origin is the first-run default; system fields provide up to five prefix suggestions and Enter accepts the first match. Point A can also use a connected ESI character location, while Point B accepts a typed system, favorite, map-selected destination or a quick active-escalation choice. A gate-only/common-ship mode hides cyno and jump-drive controls. The legacy single-escalation selector remains hidden only for old-settings compatibility and no longer replaces quick routes.
+
+The multi-escalation planner remains independent, restores numbered gold waypoint stars, supports an optional escalation that must be visited last, and keeps its own clear action. Stargate routing enables Ansiblex by default. Jump-hybrid routing is a separate opt-in setting, disabled on first run with an ordinary-gate allowance of zero and an optional silent warning when enabled.
+
+### Map workspace and detached map
+
+Map layers, expansion, selected-system tools and route layers share the compact scrollable sidebar with Jump Planner, favorites and the Ansiblex network. Only the frequent A → B route, escalation planner and clear-routes action stay immediately available.
+
+The map view can be detached into a frameless translucent window. A main-window switch reveals a distinct drag anchor and resize grip only while they are needed. Opacity and always-on-top controls remain inside PEARL; the detached window contains only the interactive map, refits itself without scrollbars, and keeps destinations, selection, routes and context actions working. Ansiblex links that leave the selected region are omitted from the drawing but remain available in system hover information.
+
+### Intel log and regional losses
+
+The Intel chat history now lives with the map and records time, channel, system, author, text and Trigger/Clear/Ignore/Always Trigger classification. Channel/type filters are independent from the retained bounded history, and **Clear display** removes only the currently shown rows. Hovering a neutral or CLR message highlights every referenced system with a gray halo; hovering a map system highlights every matching Intel row. These links continue to work when the same map view is detached.
+
+A silent regional player-loss feed refreshes every ten minutes, supports a selected or current region, ignores non-player victims, retains a bounded per-region cache and deduplicates up to 1,000 seen killmail IDs. Positive personal, corporation and alliance contacts from one authorized reference character can color losses blue, with manual corporation/alliance ID lists as fallback. Unknown affiliations remain neutral, and the ship name opens the corresponding zKillboard killmail.
+
+### Timers and cleaner application controls
+
+The interface now uses persistent draggable splitters for the Map/Routes workspace and Timers. A temporary **Export measurements** button beside ESI and Settings writes a complete JSON snapshot of the current UI geometry, fonts, tab sizes, splitter positions, DPI and screen information for future layout calibration. System-name suggestions no longer overwrite text while the user is typing.
+
+A new **Timers** workspace records activity duration, optional escalation/system/notes and a compact history with last, best, average and total counts. ESI character management and application settings are compact side-by-side controls above the main workspaces. The donation control and version remain unobtrusive, the old permanent performance label was removed, and real UI stalls now produce a temporary diagnostic toast.
+
+### Preview foreground rule
+
+The `EVE or PEARL active` preview mode now hides preview windows whenever an unrelated application is in the foreground, including when PEARL is minimized. Returning to any EVE client or PEARL shows them again without pausing DWM previews or inspecting static pixels.
+
+## PEARL 0.3.1 highlights
+
+### Clearer map alerts
+
+Danger Zone coverage is now a subtle yellow outline. A valid Intel danger report creates a large filled red circle that shrinks during its first minute, remains compact until five minutes and then disappears. Clear/CLR messages replace the red marker with the same lifecycle in filled yellow.
+
+New market offers create a blinking gold marker with the number of available escalations for twenty seconds, followed by a compact marker for five minutes. The marker is removed when another player buys the offer; a locally acquired escalation remains visible through the persistent My Escalations layer.
+
+### Safer route cleanup
+
+Quick routes, current jump/individual gate routes and the suggested multi-escalation plan each have a nearby clear button. Clearing visual route state never records, removes or duplicates fuel expenses.
+
+### Automatic Ansiblex display
+
+Cached, imported and ESI-discovered Ansiblex pairs are loaded as active green map connections immediately. PEARL also performs one bounded startup refresh when an already-authorized ESI character has the optional structure scopes. Incorrect links can still be disabled, corrected or removed manually.
+
+## PEARL 0.3.0 highlights
+
+### Official PEARL identity
+
+PEARL is no longer an experimental map branch. Versioning, build scripts, user agent, documentation and executable identity now use the official PEARL 0.3.0 name.
+
+### Compact map interface
+
+The map sidebar uses narrow collapsible sections so the controls do not invade the map when the splitter is resized. The confirmed visual calibration values are now the defaults, while the **Adjustments > Visual Calibration** panel remains available.
+
+### Independent route layers
+
+- Gold dashed line: automatic escalation plan.
+- Cyan line: current/last jump-drive route.
+- Separate light-colored gate route for each ESI character, with individual visibility checks.
+- Neon-green curved line: active Ansiblex.
+- Red curved line: disabled Ansiblex.
+- Yellow dashed line: unknown Ansiblex state.
+- Arrow and label at the map edge when a route continues outside the visible region.
+
+Selecting an escalation no longer replaces the displayed route layers. **Clear Routes** clears temporary/displayed routes without deleting the saved Ansiblex network.
+
+### Ansiblex and hybrid route planning
+
+Ansiblex connections can be:
+
+- created by selecting two systems on the map;
+- pasted/imported from SMT, alliance exports or `SYSTEM -> SYSTEM` pairs;
+- discovered semi-automatically through authenticated ESI structure search when names expose both endpoints;
+- enabled, disabled or removed manually.
+
+Disabled links remain visible in red and are excluded from every route calculation. ESI discovery is a manual bounded action, not a polling loop.
+
+The jump planner can combine:
+
+- jump-drive legs;
+- active Ansiblex connections;
+- a configurable total number of ordinary stargates, default `0`.
+
+Ansiblex crossings do not consume the ordinary-gate allowance. The limit applies to the complete multi-escalation plan, not separately to each leg.
+
+### Jump ship classes
+
+The range selector includes the SMT maximum ranges at Jump Drive Calibration V:
+
+- Supercarrier / Titan: 6.0 LY;
+- Carrier / Dreadnought / FAX: 7.0 LY;
+- Command Carrier: 7.5 LY;
+- Black Ops: 8.0 LY;
+- Jump Freighter / Rorqual: 10.0 LY.
+
+The **Jump Planner** name is used throughout the interface. Selecting a jump class automatically applies its base range and Jump Drive Calibration scaling. Selecting a Black Ops hull also applies its isotope and consumption model, while fuel price and skills remain editable. Exact hull-specific fuel accounting for non-Black-Ops capitals is deliberately not fabricated in this source; those profiles currently remain range-planning modes until their dogma data is loaded from a current SDE/ESI source.
+
+### Ansiblex-aware cyno routes
+
+Gate routes sent or displayed for each ESI character now include active Ansiblex as one travel step when available to that character. This makes the PEARL visualization closer to the route selected by the EVE client instead of showing a long ordinary-gate detour.
+
+## Performance design
+
+- Chatlogs are tailed incrementally by byte offset.
+- Channel discovery uses bounded cached header reads.
+- DWM previews remain live continuously.
+- Native Windows events request preview refreshes; full window enumeration is only a slow safety fallback.
+- Map updates are state-aware and visible-only.
+- UI stalls and slow operations are recorded under the `pearl.performance` logger.
+
+## Run from source
+
+```text
+install_requirements.bat
+run.bat
+```
+
+## Build executable
 
 ```text
 build_exe.bat
 ```
 
-O resultado será criado em:
+## Attribution
 
-```text
-dist\PEA-Plunder's Escalation Alert.exe
-```
+The bundled regional layouts and fallback universe data are derived from SMT 1.49 under the MIT License. See `THIRD_PARTY_NOTICES.md` and `data/SMT_LICENSE.txt`.
 
-## Estrutura
-
-```text
-PEA_Project/
-├── app/
-│   ├── alerts.py
-│   ├── app_paths.py
-│   ├── autostart.py
-│   ├── chatlogs.py
-│   ├── config.py
-│   ├── main_window.py
-│   ├── matcher.py
-│   ├── translations.py
-│   ├── universe.py
-│   └── workers.py
-├── data/
-│   └── universe_data.json
-├── resources/
-│   ├── default_alert.wav
-│   ├── money_alert.wav
-│   ├── siren_alert.wav
-│   ├── pea.ico
-│   └── pea.png
-├── tests/
-├── main.py
-├── run.bat
-├── install_requirements.bat
-└── build_exe.bat
-```
-
-## Observações
-
-- O programa não lê a tela nem interage com o cliente do EVE. Ele acompanha apenas os arquivos de chatlog criados pelo jogo.
-- O atualizador utiliza o SDE JSON Lines oficial disponibilizado pela CCP.
-- Por padrão, a correspondência do nome do sistema é exata, evitando detectar nomes dentro de palavras maiores.
-- Opcionalmente, é possível permitir prefixos únicos com 3 ou mais caracteres, por exemplo `JQP` para `JQP-7K`.
+Real DWM rendering, Windows event hooks, global hotkeys, ESI browser authorization, notifications and multi-monitor behavior require direct validation on Windows.
