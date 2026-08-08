@@ -1,3 +1,12 @@
+## PEARL 0.6.3
+
+- Fixed a second native crash family unrelated to audio. Crash diagnostics showed repeated `Fatal Python error: Aborted` while background ESI structure workers were alive.
+- Corrected QObject/QThread cleanup so worker QObjects schedule `deleteLater()` from their owning worker thread before the QThread event loop exits.
+- Removed unsafe `thread.finished -> worker.deleteLater` cleanup connections across navigation, location, Pharolux, Ansiblex, killfeed, contacts, mail sync, app updater, universe updater and Teamwork fleet import.
+- Serialized ESI access-token refresh/cache mutation to prevent concurrent structure workers from rotating the same character token at the same time.
+- Expanded normal shutdown coverage to Ansiblex, killfeed and blue-contact workers.
+- Kept the persistent crash logger and all 0.6.2 audio/UI/Teamwork/routing fixes.
+
 ## PEARL 0.6.2
 
 - Remove o backend `PySide6.QtMultimedia`/FFmpeg dos alertas após o crash logger capturar um `Fatal Python error: Aborted` exatamente na inicialização multimídia.

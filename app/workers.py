@@ -66,6 +66,12 @@ class UniverseUpdateWorker(QObject):
             self.finished.emit(payload)
         except Exception as exc:  # noqa: BLE001 - user-facing worker boundary
             self.failed.emit(str(exc))
+        finally:
+            # The QObject has worker-thread affinity. Queue its destruction while
+            # that thread still owns an event dispatcher; deleting it only after
+            # QThread.finished can make Qt destroy timers/QObjects from the GUI
+            # thread and, on Windows/PySide, can end in SIGABRT.
+            self.deleteLater()
 
 
 class FunctionWorker(QObject):
@@ -82,6 +88,11 @@ class FunctionWorker(QObject):
             self.finished.emit(self.function())
         except Exception as exc:  # noqa: BLE001 - user-facing worker boundary
             self.failed.emit(str(exc))
+        finally:
+            # deleteLater must be posted from the worker thread before its event
+            # loop is stopped. MainWindow keeps the Python reference alive until
+            # QThread.finished, so only the C++ QObject lifetime is finalized here.
+            self.deleteLater()
 
 
 class ChatMonitorWorker(QObject):

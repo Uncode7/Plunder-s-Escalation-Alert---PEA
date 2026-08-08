@@ -948,7 +948,6 @@ class TeamworkFCWidget(QWidget):
         self._fleet_worker.finished.connect(self._fleet_thread.quit)
         self._fleet_worker.failed.connect(self._fleet_thread.quit)
         self._fleet_thread.finished.connect(self._finish_fleet_thread)
-        self._fleet_thread.finished.connect(self._fleet_worker.deleteLater)
         self._fleet_thread.finished.connect(self._fleet_thread.deleteLater)
         self._fleet_thread.start()
 

@@ -8,9 +8,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_current() -> None:
-    assert '__version__ = "0.6.2"' in source("app/__init__.py")
-    assert "PEARL/0.6.2" in source("app/universe.py")
-    assert "PEARL/0.6.2" in source("app/killfeed.py")
+    assert '__version__ = "0.6.3"' in source("app/__init__.py")
+    assert "PEARL/0.6.3" in source("app/universe.py")
+    assert "PEARL/0.6.3" in source("app/killfeed.py")
 
 
 def test_intel_and_regional_losses_are_compact_configurable_feeds() -> None:

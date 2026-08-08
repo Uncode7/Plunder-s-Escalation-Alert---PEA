@@ -11,7 +11,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo Compilando o PEARL 0.6.2 oficial...
+echo Compilando o PEARL 0.6.3 oficial...
 py -m PyInstaller ^
   --noconfirm ^
   --clean ^

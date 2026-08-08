@@ -4121,7 +4121,6 @@ class MainWindow(QMainWindow):
         self.pharolux_worker.finished.connect(self.pharolux_thread.quit)
         self.pharolux_worker.failed.connect(self.pharolux_thread.quit)
         self.pharolux_thread.finished.connect(self.on_pharolux_thread_finished)
-        self.pharolux_thread.finished.connect(self.pharolux_worker.deleteLater)
         self.pharolux_thread.finished.connect(self.pharolux_thread.deleteLater)
         self.pharolux_thread.start()
         return True
@@ -5642,7 +5641,6 @@ class MainWindow(QMainWindow):
         self.app_update_worker.failed.connect(self._on_app_update_failed)
         self.app_update_worker.finished.connect(self.app_update_thread.quit)
         self.app_update_worker.failed.connect(self.app_update_thread.quit)
-        self.app_update_thread.finished.connect(self.app_update_worker.deleteLater)
         self.app_update_thread.finished.connect(self._on_app_update_thread_finished)
         self.app_update_thread.finished.connect(self.app_update_thread.deleteLater)
         self.app_update_thread.start()
@@ -7084,7 +7082,6 @@ class MainWindow(QMainWindow):
         self.updater_worker.failed.connect(self.on_update_failed)
         self.updater_worker.finished.connect(self.updater_thread.quit)
         self.updater_worker.failed.connect(self.updater_thread.quit)
-        self.updater_thread.finished.connect(self.updater_worker.deleteLater)
         self.updater_thread.finished.connect(self.on_updater_thread_finished)
         self.updater_thread.finished.connect(self.updater_thread.deleteLater)
         self.updater_thread.start()
@@ -8750,7 +8747,6 @@ class MainWindow(QMainWindow):
         self.ansiblex_worker.finished.connect(self.ansiblex_thread.quit)
         self.ansiblex_worker.failed.connect(self.ansiblex_thread.quit)
         self.ansiblex_thread.finished.connect(self.on_ansiblex_thread_finished)
-        self.ansiblex_thread.finished.connect(self.ansiblex_worker.deleteLater)
         self.ansiblex_thread.finished.connect(self.ansiblex_thread.deleteLater)
         self.ansiblex_thread.start()
         return True
@@ -9920,7 +9916,6 @@ class MainWindow(QMainWindow):
         self.killfeed_worker.finished.connect(self.killfeed_thread.quit)
         self.killfeed_worker.failed.connect(self.killfeed_thread.quit)
         self.killfeed_thread.finished.connect(self.on_killfeed_thread_finished)
-        self.killfeed_thread.finished.connect(self.killfeed_worker.deleteLater)
         self.killfeed_thread.finished.connect(self.killfeed_thread.deleteLater)
         self.killfeed_thread.start()
 
@@ -10383,7 +10378,6 @@ class MainWindow(QMainWindow):
         self.blue_contacts_worker.finished.connect(self.blue_contacts_thread.quit)
         self.blue_contacts_worker.failed.connect(self.blue_contacts_thread.quit)
         self.blue_contacts_thread.finished.connect(self.on_blue_contacts_thread_finished)
-        self.blue_contacts_thread.finished.connect(self.blue_contacts_worker.deleteLater)
         self.blue_contacts_thread.finished.connect(self.blue_contacts_thread.deleteLater)
         self.blue_contacts_thread.start()
 
@@ -10685,7 +10679,6 @@ class MainWindow(QMainWindow):
         self.navigation_worker.finished.connect(self.navigation_thread.quit)
         self.navigation_worker.failed.connect(self.navigation_thread.quit)
         self.navigation_thread.finished.connect(self.on_navigation_thread_finished)
-        self.navigation_thread.finished.connect(self.navigation_worker.deleteLater)
         self.navigation_thread.finished.connect(self.navigation_thread.deleteLater)
         self.navigation_thread.start()
 
@@ -10738,7 +10731,6 @@ class MainWindow(QMainWindow):
         self.location_worker.finished.connect(self.location_thread.quit)
         self.location_worker.failed.connect(self.location_thread.quit)
         self.location_thread.finished.connect(self.on_location_thread_finished)
-        self.location_thread.finished.connect(self.location_worker.deleteLater)
         self.location_thread.finished.connect(self.location_thread.deleteLater)
         self.location_thread.start()
 
@@ -14312,7 +14304,6 @@ class MainWindow(QMainWindow):
         self.mail_sync_worker.finished.connect(self.mail_sync_thread.quit)
         self.mail_sync_worker.failed.connect(self.mail_sync_thread.quit)
         self.mail_sync_thread.finished.connect(self.on_mail_sync_thread_finished)
-        self.mail_sync_thread.finished.connect(self.mail_sync_worker.deleteLater)
         self.mail_sync_thread.finished.connect(self.mail_sync_thread.deleteLater)
         self.mail_sync_thread.start()
 
@@ -15046,6 +15037,9 @@ class MainWindow(QMainWindow):
             self.location_thread,
             self.mail_sync_thread,
             self.pharolux_thread,
+            self.ansiblex_thread,
+            self.killfeed_thread,
+            self.blue_contacts_thread,
         ):
             if thread is None or not thread.isRunning():
                 continue

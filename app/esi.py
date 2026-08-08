@@ -286,6 +286,7 @@ class EsiClient:
         self.user_agent = user_agent
         self.record_updated = record_updated
         self._access: dict[int, tuple[str, float, frozenset[str]]] = {}
+        self._access_lock = threading.RLock()
         self._market_prices: dict[int, float] = {}
         self._market_prices_expires_at = 0.0
 
@@ -377,41 +378,42 @@ class EsiClient:
         client_id: str,
         required_scopes: Iterable[str] = (),
     ) -> str:
-        character_id = int(record.get("character_id", 0))
-        required = frozenset(str(scope) for scope in required_scopes)
-        cached = self._access.get(character_id)
-        if cached and cached[1] > time.time() + 60 and required.issubset(cached[2]):
-            return cached[0]
-        refresh_token = unprotect_secret(str(record.get("refresh_token", "")))
-        response = requests.post(
-            SSO_TOKEN_URL,
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": refresh_token,
-                "client_id": client_id,
-            },
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            timeout=(15, 30),
-        )
-        response.raise_for_status()
-        payload = response.json()
-        access_token = str(payload.get("access_token", ""))
-        claims = access_token_claims(access_token, client_id, required)
-        raw_scopes = claims.get("scp", [])
-        granted = (
-            {str(raw_scopes)}
-            if isinstance(raw_scopes, str)
-            else {str(item) for item in raw_scopes}
-        )
-        record["scopes"] = sorted(granted)
-        expires_at = time.time() + int(payload.get("expires_in", 1200))
-        self._access[character_id] = (access_token, expires_at, frozenset(granted))
-        rotated_refresh = str(payload.get("refresh_token", ""))
-        if rotated_refresh:
-            record["refresh_token"] = protect_secret(rotated_refresh)
-        if self.record_updated:
-            self.record_updated(record)
-        return access_token
+        with self._access_lock:
+            character_id = int(record.get("character_id", 0))
+            required = frozenset(str(scope) for scope in required_scopes)
+            cached = self._access.get(character_id)
+            if cached and cached[1] > time.time() + 60 and required.issubset(cached[2]):
+                return cached[0]
+            refresh_token = unprotect_secret(str(record.get("refresh_token", "")))
+            response = requests.post(
+                SSO_TOKEN_URL,
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh_token,
+                    "client_id": client_id,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                timeout=(15, 30),
+            )
+            response.raise_for_status()
+            payload = response.json()
+            access_token = str(payload.get("access_token", ""))
+            claims = access_token_claims(access_token, client_id, required)
+            raw_scopes = claims.get("scp", [])
+            granted = (
+                {str(raw_scopes)}
+                if isinstance(raw_scopes, str)
+                else {str(item) for item in raw_scopes}
+            )
+            record["scopes"] = sorted(granted)
+            expires_at = time.time() + int(payload.get("expires_in", 1200))
+            self._access[character_id] = (access_token, expires_at, frozenset(granted))
+            rotated_refresh = str(payload.get("refresh_token", ""))
+            if rotated_refresh:
+                record["refresh_token"] = protect_secret(rotated_refresh)
+            if self.record_updated:
+                self.record_updated(record)
+            return access_token
 
     def character_fleet(self, record: dict[str, object], client_id: str) -> dict[str, object]:
         token = self._access_token(

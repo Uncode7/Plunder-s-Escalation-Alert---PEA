@@ -1,4 +1,4 @@
-# PEARL 0.6.2
+# PEARL 0.6.3
 
 **PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
 
@@ -36,6 +36,15 @@ PEARL stores its own settings in:
    - per-client crops, layouts, hotkeys, snap and always-on-top modes;
    - continuous live previews even when a cropped area is visually static.
 
+
+## PEARL 0.6.3 highlights
+
+- Fixes a second native crash family captured by the persistent crash logger, with repeated `Fatal Python error: Aborted` events while background Qt workers were active.
+- Corrects QObject/QThread lifetime handling across PEARL so worker QObjects schedule their destruction from the thread that owns them, before the QThread event loop stops.
+- Applies the worker-lifetime fix to Pharolux, Ansiblex, navigation, location, killfeed, contacts, mail sync, update checks, universe updates and Teamwork fleet imports.
+- Serializes ESI access-token refresh/cache mutation so simultaneous background structure scans do not refresh/rotate the same character token concurrently.
+- Extends shutdown handling to wait for Ansiblex, killfeed and blue-contact workers as well.
+- Preserves the 0.6.2 native Windows audio backend, crash diagnostics, A → B layout fix, detached-map behavior and Teamwork improvements.
 
 ## PEARL 0.6.2 highlights
 
