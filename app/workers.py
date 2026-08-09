@@ -6,7 +6,6 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
 
@@ -18,7 +17,6 @@ from .chatlogs import (
     read_chat_log_tail,
 )
 from .matcher import AlertMatcher, MatchResult
-from .universe import download_and_build_universe
 
 LOGGER = logging.getLogger(__name__)
 PERFORMANCE_LOGGER = logging.getLogger("pearl.performance")
@@ -43,56 +41,6 @@ class WorkerMonitorState:
         self.queue.append(fingerprint)
         self.seen.add(fingerprint)
 
-
-class UniverseUpdateWorker(QObject):
-    progress = Signal(int, str)
-    finished = Signal(dict)
-    failed = Signal(str)
-
-    def __init__(self, target_path: Path, language: str = "en") -> None:
-        super().__init__()
-        self.target_path = target_path
-        self.language = language
-
-    @Slot()
-    def run(self) -> None:
-        try:
-            payload = download_and_build_universe(
-                self.target_path,
-                progress=lambda value, text: self.progress.emit(value, text),
-                language=self.language,
-                cancelled=lambda: QThread.currentThread().isInterruptionRequested(),
-            )
-            self.finished.emit(payload)
-        except Exception as exc:  # noqa: BLE001 - user-facing worker boundary
-            self.failed.emit(str(exc))
-        finally:
-            # The QObject has worker-thread affinity. Queue its destruction while
-            # that thread still owns an event dispatcher; deleting it only after
-            # QThread.finished can make Qt destroy timers/QObjects from the GUI
-            # thread and, on Windows/PySide, can end in SIGABRT.
-            self.deleteLater()
-
-
-class FunctionWorker(QObject):
-    finished = Signal(object)
-    failed = Signal(str)
-
-    def __init__(self, function: Callable[[], object]) -> None:
-        super().__init__()
-        self.function = function
-
-    @Slot()
-    def run(self) -> None:
-        try:
-            self.finished.emit(self.function())
-        except Exception as exc:  # noqa: BLE001 - user-facing worker boundary
-            self.failed.emit(str(exc))
-        finally:
-            # deleteLater must be posted from the worker thread before its event
-            # loop is stopped. MainWindow keeps the Python reference alive until
-            # QThread.finished, so only the C++ QObject lifetime is finalized here.
-            self.deleteLater()
 
 
 class ChatMonitorWorker(QObject):

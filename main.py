@@ -1,11 +1,41 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import logging
+import subprocess
 import sys
+import time
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, QStandardPaths
+
+def _initialize_windows_ui_com_apartment() -> None:
+    """Put the PEARL GUI thread in STA before Qt/Python.NET can touch COM."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        hr = int(ctypes.windll.ole32.CoInitializeEx(None, 0x2))  # COINIT_APARTMENTTHREADED
+        if hr in (0, 1):  # S_OK / S_FALSE: balance this call at process exit.
+            atexit.register(ctypes.windll.ole32.CoUninitialize)
+    except Exception:
+        # The isolated Pathfinder probe reports a precise COM-stage failure.
+        # PEARL itself must remain startable even if COM initialization is unavailable.
+        pass
+
+
+_initialize_windows_ui_com_apartment()
+
+# The probe must run before importing PySide6/MainWindow. This guarantees the
+# disposable child reaches Python.NET/WebView2 with the intended UI COM model
+# and without PEARL's normal GUI initialization influencing the test.
+if "--pathfinder-webview-probe" in sys.argv:
+    from app.pathfinder_webview import run_webview_probe_child
+
+    raise SystemExit(run_webview_probe_child())
+
+from PySide6.QtCore import QLockFile, QStandardPaths, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
@@ -14,10 +44,11 @@ from app.app_paths import log_path
 from app.crash_diagnostics import install_crash_diagnostics, runtime_marker
 from app.update_manager import redirect_to_newer_local_build
 from app.main_window import MainWindow
+from app.splash import PearlSplash
 
 
 SINGLE_INSTANCE_NAME = "PEARL-Plunders-Escalation-Alerts-Routes-Locals"
-
+RESTART_EXIT_CODE = 72
 
 def notify_existing_instance() -> bool:
     socket = QLocalSocket()
@@ -36,6 +67,7 @@ def create_single_instance_server(app: QApplication) -> QLocalServer | None:
     server = QLocalServer(app)
     return server if server.listen(SINGLE_INSTANCE_NAME) else None
 
+
 def configure_logging() -> None:
     logging.basicConfig(
         filename=log_path(),
@@ -43,6 +75,14 @@ def configure_logging() -> None:
         format="%(asctime)s | %(levelname)s | %(message)s",
         encoding="utf-8",
     )
+
+
+def _restart_command() -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, *[arg for arg in sys.argv[1:] if arg != "--pathfinder-webview-probe"]]
+    return [sys.executable, str(Path(sys.argv[0]).resolve()), *[arg for arg in sys.argv[1:] if arg != "--pathfinder-webview-probe"]]
+
+
 
 
 def main() -> int:
@@ -56,6 +96,8 @@ def main() -> int:
     configure_logging()
     install_crash_diagnostics()
     runtime_marker("application_boot", version=__version__)
+    runtime_marker("pathfinder_webview_backend", mode="lazy-pythonnet-webview2")
+
     app = QApplication(sys.argv)
     app.setApplicationName("PEARL - Plunder's Escalation Alerts, Routes and Locals")
     app.setApplicationVersion(__version__)
@@ -78,8 +120,21 @@ def main() -> int:
         notify_existing_instance()
         return 0
 
+    splash: PearlSplash | None = None
+    splash_started_at = 0.0
+    if not args.minimized:
+        splash = PearlSplash()
+        splash_started_at = time.monotonic()
+        runtime_marker("splash_show")
+        splash.show_centered(app)
+
     runtime_marker("main_window_create_start")
-    window = MainWindow(start_minimized=args.minimized)
+    try:
+        window = MainWindow(start_minimized=args.minimized)
+    except BaseException:
+        if splash is not None:
+            splash.close()
+        raise
     runtime_marker("main_window_create_done")
 
     def activate_primary_instance() -> None:
@@ -95,10 +150,31 @@ def main() -> int:
     if single_instance_server is not None:
         single_instance_server.newConnection.connect(activate_primary_instance)
     if not args.minimized:
-        window.show()
+        def reveal_main_window() -> None:
+            window.show()
+            window.raise_()
+            window.activateWindow()
+            if splash is not None:
+                splash.close()
+
+        elapsed_ms = int(max(0.0, time.monotonic() - splash_started_at) * 1000.0)
+        remaining_ms = max(0, 3000 - elapsed_ms)
+        QTimer.singleShot(remaining_ms, reveal_main_window)
     runtime_marker("qt_event_loop_start")
     result = app.exec()
     runtime_marker("qt_event_loop_exit", code=result)
+    if result == RESTART_EXIT_CODE:
+        try:
+            single_instance_server.close()
+        except Exception:
+            pass
+        single_instance_lock.unlock()
+        try:
+            subprocess.Popen(_restart_command(), close_fds=True)
+            return 0
+        except OSError:
+            logging.exception("PEARL restart launch failed")
+            return 1
     return result
 
 

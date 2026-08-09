@@ -2278,6 +2278,7 @@ class PreviewManager(QWidget):
         self.hide()
         self.config = config_store
         self.settings = self._load_settings()
+        self._lite_mode = bool(self.config.get("lite_mode", False))
         self.profiles = self._load_profiles()
         self.layouts = self._load_layouts()
         self.crop_favorites = self._load_crop_favorites()
@@ -2291,7 +2292,7 @@ class PreviewManager(QWidget):
         self._watchdog_cursor = 0
         self.client_refresh_debounce = QTimer(self)
         self.client_refresh_debounce.setSingleShot(True)
-        self.client_refresh_debounce.setInterval(250)
+        self.client_refresh_debounce.setInterval(750 if self._lite_mode else 250)
         self.client_refresh_debounce.timeout.connect(self.refresh_clients)
         self.window_events = WindowsEventBridge(self)
         # Force native WinEvent callbacks to hand work back to the Qt event loop.
@@ -2305,21 +2306,21 @@ class PreviewManager(QWidget):
         )
         # Slow safety fallback only. DWM preview frames themselves remain live.
         self.scan_timer = QTimer(self)
-        self.scan_timer.setInterval(30_000)
+        self.scan_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.scan_timer.timeout.connect(self.refresh_clients)
         self.scan_timer.start()
         self.focus_timer = QTimer(self)
-        self.focus_timer.setInterval(120)
+        self.focus_timer.setInterval(500 if self._lite_mode else 120)
         self.focus_timer.timeout.connect(self.update_active_states)
         self.focus_timer.start()
         self.watchdog_timer = QTimer(self)
         self.watchdog_timer.setTimerType(Qt.TimerType.VeryCoarseTimer)
-        self.watchdog_timer.setInterval(30_000)
+        self.watchdog_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.watchdog_timer.timeout.connect(self.watchdog)
         self.watchdog_timer.start()
         self.location_timer = QTimer(self)
         self.location_timer.setTimerType(Qt.TimerType.CoarseTimer)
-        self.location_timer.setInterval(30_000)
+        self.location_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.location_timer.timeout.connect(self.refresh_locations)
         self.location_timer.start()
         self.keyboard_hook = GlobalKeyboardHook(self.should_handle_hotkey, self)
@@ -2327,6 +2328,14 @@ class PreviewManager(QWidget):
             self.handle_hotkey, Qt.ConnectionType.QueuedConnection
         )
         self.refresh_clients()
+
+    def set_lite_mode(self, enabled: bool) -> None:
+        self._lite_mode = bool(enabled)
+        self.client_refresh_debounce.setInterval(750 if self._lite_mode else 250)
+        self.scan_timer.setInterval(90_000 if self._lite_mode else 30_000)
+        self.focus_timer.setInterval(500 if self._lite_mode else 120)
+        self.watchdog_timer.setInterval(90_000 if self._lite_mode else 30_000)
+        self.location_timer.setInterval(90_000 if self._lite_mode else 30_000)
 
     def tr(self, key: str, **values: object) -> str:
         return translate(str(self.config.get("language", "en") or "en"), key, **values)
@@ -3243,6 +3252,9 @@ class PreviewToolWidget(QWidget):
         self.refresh_other_windows()
         self._load_global_controls()
         self.retranslate_ui()
+
+    def set_lite_mode(self, enabled: bool) -> None:
+        self.manager.set_lite_mode(bool(enabled))
 
     def tr(self, key: str, **values: object) -> str:
         return translate(str(self.config.get("language", "en") or "en"), key, **values)

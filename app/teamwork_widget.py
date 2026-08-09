@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QThread, QTimer, Qt
+from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
+    QMenu,
     QPushButton,
     QSplitter,
     QTableWidget,
@@ -32,12 +33,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .background_tasks import BackgroundTaskHub
 from .config import ConfigStore
 from .esi import DEFAULT_ESI_CLIENT_ID, EsiClient
 from .esi_settings import FLEET_ESI_SCOPES
-from .teamwork import calculate_teamwork, member_for_character, normalize_escalations, normalize_members
+from .teamwork import (
+    calculate_teamwork,
+    member_for_character,
+    merge_source_escalations_into_run,
+    normalize_escalations,
+    normalize_members,
+)
 from .teamwork_ledger import TeamworkLedgerStore
-from .workers import FunctionWorker
 
 
 
@@ -52,6 +59,12 @@ class ClickOnlyComboBox(QComboBox):
 class TeamworkFCWidget(QWidget):
     """Group-run accounting by real person rather than EVE character."""
 
+    runChanged = Signal()
+    escalationChanged = Signal(object)
+    createEscalationRequested = Signal(str)
+    destinationRequested = Signal(str, object)
+    quickRouteRequested = Signal(str)
+
     def __init__(
         self,
         config: ConfigStore,
@@ -59,6 +72,7 @@ class TeamworkFCWidget(QWidget):
         get_my_escalations: Callable[[], list[dict[str, object]]],
         get_esi_characters: Callable[[], list[dict[str, object]]],
         esi_client: EsiClient,
+        background_tasks: BackgroundTaskHub,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -67,10 +81,9 @@ class TeamworkFCWidget(QWidget):
         self.get_my_escalations = get_my_escalations
         self.get_esi_characters = get_esi_characters
         self.esi_client = esi_client
+        self.background_tasks = background_tasks
         self.ledger = TeamworkLedgerStore()
         self._loading = False
-        self._fleet_thread: QThread | None = None
-        self._fleet_worker: FunctionWorker | None = None
         self._build_ui()
         self.retranslate_ui()
         self.refresh_all()
@@ -161,6 +174,10 @@ class TeamworkFCWidget(QWidget):
         self.configure_members_button.setObjectName("secondaryButton")
         self.configure_members_button.clicked.connect(self.show_configuration_dialog)
         toolbar.addWidget(self.configure_members_button)
+        self.add_escalation_button = QPushButton()
+        self.add_escalation_button.setObjectName("secondaryButton")
+        self.add_escalation_button.clicked.connect(self.prompt_add_escalation)
+        toolbar.addWidget(self.add_escalation_button)
         self.finish_run_button = QPushButton()
         self.finish_run_button.setObjectName("primaryButton")
         self.finish_run_button.clicked.connect(self.finish_current_run)
@@ -200,6 +217,8 @@ class TeamworkFCWidget(QWidget):
         self.escalations_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.escalations_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.escalations_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.escalations_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.escalations_table.customContextMenuRequested.connect(self.show_escalation_context_menu)
         esc_header = self.escalations_table.horizontalHeader()
         for column in range(8):
             esc_header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
@@ -714,6 +733,7 @@ class TeamworkFCWidget(QWidget):
     def _save_escalations(self, values: list[dict[str, object]]) -> None:
         self.config.set("teamwork_escalations", normalize_escalations(values))
         self.refresh_all()
+        self.runChanged.emit()
 
     def add_manual_member(self) -> None:
         name = self.member_name_edit.text().strip()
@@ -776,51 +796,80 @@ class TeamworkFCWidget(QWidget):
             return
         self.config.set("teamwork_default_payer_member_id", str(self.default_payer_combo.currentData() or ""))
 
+    def prompt_add_escalation(self) -> None:
+        system, accepted = QInputDialog.getText(
+            self,
+            self.tr("teamwork_add_escalation"),
+            self.tr("teamwork_add_escalation_prompt"),
+        )
+        normalized = str(system or "").strip().upper()
+        if accepted and normalized:
+            self.createEscalationRequested.emit(normalized)
+
+    def show_escalation_context_menu(self, position) -> None:  # type: ignore[no-untyped-def]
+        row = self.escalations_table.rowAt(position.y())
+        if row < 0:
+            return
+        system_item = self.escalations_table.item(row, 1)
+        system = str(system_item.text() if system_item is not None else "").strip().upper()
+        if not system:
+            return
+        menu = QMenu(self.escalations_table)
+        quick = menu.addAction(self.tr("teamwork_quick_jump"))
+        destination_menu = menu.addMenu(self.tr("teamwork_send_destination"))
+        all_action = destination_menu.addAction(self.tr("map_destination_all"))
+        target_actions: dict[object, object] = {all_action: "all"}
+        for character in self.get_esi_characters():
+            character_id = int(character.get("character_id", 0) or 0)
+            if not character_id:
+                continue
+            action = destination_menu.addAction(str(character.get("name", "") or character_id))
+            target_actions[action] = character_id
+        chosen = menu.exec(self.escalations_table.viewport().mapToGlobal(position))
+        if chosen is quick:
+            self.quickRouteRequested.emit(system)
+        elif chosen in target_actions:
+            self.destinationRequested.emit(system, target_actions[chosen])
+
     def sync_from_my_escalations(self) -> None:
+        before_route_state = {
+            (
+                str(item.get("source_escalation_id", "") or ""),
+                str(item.get("system", "") or "").strip().upper(),
+                str(item.get("status", "active") or "active").casefold(),
+            )
+            for item in self._escalations()
+            if str(item.get("source_escalation_id", "") or "")
+        }
         members = self._members()
         active_members = [str(member["id"]) for member in members if bool(member.get("active", True))]
-        default_payer = str(self.default_payer_combo.currentData() or self.config.get("teamwork_default_payer_member_id", "") or "")
-        if default_payer and default_payer not in active_members:
-            active_members.append(default_payer)
-        escalations = self._escalations()
-        by_source = {str(item.get("source_escalation_id", "")): item for item in escalations if str(item.get("source_escalation_id", ""))}
-        added = 0
-        updated = 0
-        for source in self.get_my_escalations():
-            source_id = str(source.get("id", "") or "")
-            if not source_id:
-                continue
-            paid = float(source.get("price_paid_millions", 0.0) or 0.0)
-            fuel = float(source.get("fuel_spent_cost_isk", 0.0) or 0.0) / 1_000_000.0
-            status = "completed" if str(source.get("status", "")) == "completed" else "active"
-            item = by_source.get(source_id)
-            if item is None:
-                item = {
-                    "id": uuid.uuid4().hex,
-                    "source_escalation_id": source_id,
-                    "system": str(source.get("system", "") or ""),
-                    "region": str(source.get("region", "") or ""),
-                    "status": status,
-                    "payer_member_id": default_payer,
-                    "participants": list(active_members),
-                    "investment_millions": paid + fuel,
-                    "loot_millions": float(source.get("loot_millions", 0.0) or 0.0),
-                    "completed_at": str(source.get("completed_at", "") or ""),
-                }
-                escalations.append(item)
-                by_source[source_id] = item
-                added += 1
-            else:
-                item["system"] = str(source.get("system", item.get("system", "")) or "")
-                item["region"] = str(source.get("region", item.get("region", "")) or "")
-                item["status"] = status
-                item["investment_millions"] = paid + fuel
-                item["loot_millions"] = float(source.get("loot_millions", item.get("loot_millions", 0.0)) or 0.0)
-                item["completed_at"] = str(source.get("completed_at", item.get("completed_at", "")) or "")
-                updated += 1
+        default_payer = str(
+            self.default_payer_combo.currentData()
+            or self.config.get("teamwork_default_payer_member_id", "")
+            or ""
+        )
+        escalations, added, updated = merge_source_escalations_into_run(
+            self._escalations(),
+            self.get_my_escalations(),
+            active_member_ids=active_members,
+            default_payer_member_id=default_payer,
+        )
         self.config.set("teamwork_escalations", escalations)
-        self.fleet_status_label.setText(self.tr("teamwork_sync_result", added=added, updated=updated))
+        self.fleet_status_label.setText(
+            self.tr("teamwork_sync_result", added=added, updated=updated)
+        )
         self.refresh_all()
+        after_route_state = {
+            (
+                str(item.get("source_escalation_id", "") or ""),
+                str(item.get("system", "") or "").strip().upper(),
+                str(item.get("status", "active") or "active").casefold(),
+            )
+            for item in escalations
+            if str(item.get("source_escalation_id", "") or "")
+        }
+        if after_route_state != before_route_state:
+            self.runChanged.emit()
 
     def _update_escalation(self, entry_id: str, key: str, value: object) -> None:
         if self._loading:
@@ -837,7 +886,15 @@ class TeamworkFCWidget(QWidget):
                 entry["participants"] = participants
             break
         self.config.set("teamwork_escalations", entries)
+        changed_entry = next(
+            (dict(item) for item in entries if str(item.get("id", "")) == entry_id),
+            None,
+        )
+        if changed_entry is not None:
+            self.escalationChanged.emit(changed_entry)
         self.refresh_all()
+        if key == "status":
+            self.runChanged.emit()
 
     def _commit_escalation_money(self, entry_id: str, key: str, edit: QLineEdit) -> None:
         value = self._parse_money(edit.text())
@@ -907,7 +964,7 @@ class TeamworkFCWidget(QWidget):
         self.esi_character_combo.blockSignals(False)
 
     def import_fleet_members(self) -> None:
-        if self._fleet_thread is not None:
+        if self.background_tasks.is_active("teamwork_fleet"):
             return
         try:
             character_id = int(self.esi_character_combo.currentData() or 0)
@@ -939,17 +996,13 @@ class TeamworkFCWidget(QWidget):
             names = self.esi_client.resolve_names(ids)
             return [(character_id, names.get(character_id, str(character_id))) for character_id in ids]
 
-        self._fleet_thread = QThread(self)
-        self._fleet_worker = FunctionWorker(task)
-        self._fleet_worker.moveToThread(self._fleet_thread)
-        self._fleet_thread.started.connect(self._fleet_worker.run)
-        self._fleet_worker.finished.connect(self._on_fleet_imported)
-        self._fleet_worker.failed.connect(self._on_fleet_failed)
-        self._fleet_worker.finished.connect(self._fleet_thread.quit)
-        self._fleet_worker.failed.connect(self._fleet_thread.quit)
-        self._fleet_thread.finished.connect(self._finish_fleet_thread)
-        self._fleet_thread.finished.connect(self._fleet_thread.deleteLater)
-        self._fleet_thread.start()
+        self.background_tasks.start(
+            "teamwork_fleet",
+            task,
+            on_success=self._on_fleet_imported,
+            on_error=self._on_fleet_failed,
+            on_done=self._finish_fleet_thread,
+        )
 
     def _on_fleet_imported(self, result: object) -> None:
         rows = result if isinstance(result, list) else []
@@ -1003,8 +1056,6 @@ class TeamworkFCWidget(QWidget):
         self.fleet_status_label.setText(self.tr("teamwork_fleet_failed", error=error))
 
     def _finish_fleet_thread(self) -> None:
-        self._fleet_thread = None
-        self._fleet_worker = None
         self.import_fleet_button.setEnabled(True)
 
     def refresh_members(self) -> None:
@@ -1182,6 +1233,7 @@ class TeamworkFCWidget(QWidget):
         self.configuration_dialog.setWindowTitle(self.tr("teamwork_configure_members_title"))
         self.history_dialog.setWindowTitle(self.tr("teamwork_history_title"))
         self.configure_members_button.setText(self.tr("teamwork_configure_members"))
+        self.add_escalation_button.setText(self.tr("teamwork_add_escalation"))
         self.finish_run_button.setText(self.tr("teamwork_finish_run"))
         self.history_button.setText(self.tr("teamwork_history"))
         self.history_refresh_button.setText(self.tr("teamwork_history_refresh"))

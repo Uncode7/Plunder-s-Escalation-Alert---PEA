@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QCloseEvent, QMouseEvent, QMoveEvent, QResizeEvent, QShowEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QStackedLayout, QVBoxLayout, QWidget
 
 from .preview_tool import IS_WINDOWS, WindowsApi
 
@@ -179,9 +179,12 @@ class DetachedMapWindow(QWidget):
         root.setSpacing(0)
 
         self.map_host = QWidget(self)
-        self.map_holder = QVBoxLayout(self.map_host)
+        self.map_holder = QStackedLayout(self.map_host)
         self.map_holder.setContentsMargins(0, 0, 0, 0)
-        self.map_holder.setSpacing(0)
+        self.map_holder.setStackingMode(QStackedLayout.StackingMode.StackOne)
+        self._map_widget: QWidget | None = None
+        self._pathfinder_widget: QWidget | None = None
+        self._surface = "map"
         root.addWidget(self.map_host, 1)
 
         # The handles float above the live map instead of occupying layout rows.
@@ -245,8 +248,49 @@ class DetachedMapWindow(QWidget):
             self._position_handles()
 
     def set_map_widget(self, widget: QWidget) -> None:
+        self._map_widget = widget
         if self.map_holder.indexOf(widget) < 0:
             self.map_holder.addWidget(widget)
+        if self._surface == "map":
+            self.map_holder.setCurrentWidget(widget)
+
+    def release_map_widget(self, widget: QWidget | None = None) -> QWidget | None:
+        """Detach the live map cleanly before it returns to PEARL's splitter.
+
+        QStackedLayout may keep a reparented current widget hidden.  Explicitly
+        removing it from the detached layout prevents the map from becoming an
+        invisible child after the first detach/attach cycle on Windows.
+        """
+        target = widget if widget is not None else self._map_widget
+        if target is None:
+            return None
+        if self.map_holder.indexOf(target) >= 0:
+            self.map_holder.removeWidget(target)
+        if target is self._map_widget:
+            self._map_widget = None
+        return target
+
+    def set_pathfinder_widget(self, widget: QWidget | None) -> None:
+        if widget is None:
+            return
+        self._pathfinder_widget = widget
+        if self.map_holder.indexOf(widget) < 0:
+            self.map_holder.addWidget(widget)
+        if self._surface == "pathfinder":
+            self.map_holder.setCurrentWidget(widget)
+
+    def show_surface(self, surface: str) -> None:
+        requested = "pathfinder" if str(surface).casefold() == "pathfinder" else "map"
+        target = self._pathfinder_widget if requested == "pathfinder" else self._map_widget
+        if target is None:
+            requested = "map"
+            target = self._map_widget
+        self._surface = requested
+        if target is not None:
+            self.map_holder.setCurrentWidget(target)
+
+    def current_surface(self) -> str:
+        return self._surface
 
     def relocate(self, available: QRect, *, preserve_size: bool = True) -> None:
         """Place the map safely on a visible monitor without changing options."""

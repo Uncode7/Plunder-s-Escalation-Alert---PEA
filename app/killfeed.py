@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Mapping
 
-USER_AGENT = "PEARL/0.6.3 (regional kill feed; contact Plunder Skol in EVE Online)"
+USER_AGENT = "PEARL/0.8.0 (regional kill feed; contact Plunder Skol in EVE Online)"
 
 
 @dataclass(frozen=True)
@@ -69,12 +69,13 @@ class MiniBattleReport:
 
     @property
     def title(self) -> str:
-        names = [name for name, _count in self.affiliation_counts[:2] if name]
-        if len(names) >= 2:
-            return f"{names[0]} × {names[1]}"
-        if names:
-            return f"Battle report · {names[0]}"
-        return "Battle report"
+        # Victim affiliations are not authoritative combat sides.  In
+        # particular, two allied groups can both lose ships in the same fight,
+        # so never render the two largest victim affiliations as ``A × B``.
+        # The UI can build an actual ally/hostile label when standings are
+        # available; this neutral title is the safe fallback.
+        name = next((name for name, _count in self.affiliation_counts if name), "")
+        return f"Battle report · {name}" if name else "Battle report"
 
     @property
     def summary(self) -> str:
@@ -141,13 +142,18 @@ def compact_recent_losses(
     battle_window_minutes: int = 20,
     display_limit: int = 45,
 ) -> list[RegionalLoss | MiniBattleReport]:
-    """Collapse large short fights while leaving ordinary recent kills individual.
+    """Collapse dense *local* fights while leaving unrelated losses individual.
 
-    Clusters are formed from consecutive losses no more than ``battle_window``
-    apart. A cluster becomes a mini report only when one affiliation lost at
-    least ``battle_threshold`` ships. This intentionally avoids presenting the
-    top affiliations as authoritative combat sides; they are only a compact
-    anti-flood label derived from victims in the regional feed.
+    A regional feed can contain several simultaneous fights.  Older PEARL
+    builds clustered every consecutive regional loss by time alone, which
+    could pull pilots from other systems into one report and even make allied
+    victim affiliations look like opposing sides.
+
+    Battle candidates are now isolated by solar system first.  Inside one
+    system, a cluster is also capped to ``battle_window_minutes`` from its
+    first loss, rather than allowing a long chain of small time gaps to grow
+    indefinitely.  A cluster becomes a mini report only when one affiliation
+    lost at least ``battle_threshold`` ships.
     """
 
     ordered = sorted(
@@ -156,35 +162,67 @@ def compact_recent_losses(
     )
     if not ordered:
         return []
+
     window = timedelta(minutes=max(1, int(battle_window_minutes)))
-    clusters: list[list[RegionalLoss]] = []
-    current: list[RegionalLoss] = []
-    last_time: datetime | None = None
+    by_system: dict[int, list[RegionalLoss]] = defaultdict(list)
+    standalone: list[RegionalLoss] = []
     for loss in ordered:
         parsed = _parse_timestamp(loss.timestamp)
-        if parsed is None:
-            if current:
+        if loss.solar_system_id <= 0 or parsed is None:
+            standalone.append(loss)
+            continue
+        by_system[int(loss.solar_system_id)].append(loss)
+
+    clusters: list[list[RegionalLoss]] = [[loss] for loss in standalone]
+    for _system_id, system_losses in by_system.items():
+        system_losses.sort(key=lambda item: item.timestamp)
+        current: list[RegionalLoss] = []
+        first_time: datetime | None = None
+        last_time: datetime | None = None
+        for loss in system_losses:
+            parsed = _parse_timestamp(loss.timestamp)
+            if parsed is None:
+                if current:
+                    clusters.append(current)
+                    current = []
+                clusters.append([loss])
+                first_time = None
+                last_time = None
+                continue
+
+            outside_cluster = bool(
+                current
+                and first_time is not None
+                and last_time is not None
+                and (parsed - last_time > window or parsed - first_time > window)
+            )
+            if outside_cluster:
                 clusters.append(current)
                 current = []
-            clusters.append([loss])
-            last_time = None
-            continue
-        if current and last_time is not None and parsed - last_time > window:
+                first_time = None
+
+            if not current:
+                first_time = parsed
+            current.append(loss)
+            last_time = parsed
+
+        if current:
             clusters.append(current)
-            current = []
-        current.append(loss)
-        last_time = parsed
-    if current:
-        clusters.append(current)
 
     feed: list[RegionalLoss | MiniBattleReport] = []
     threshold = max(2, int(battle_threshold))
     for cluster in clusters:
         counts = Counter(_loss_affiliation(loss) for loss in cluster)
-        if cluster and max(counts.values(), default=0) >= threshold:
-            system_counts = Counter(loss.solar_system_id for loss in cluster if loss.solar_system_id > 0)
-            primary_system = system_counts.most_common(1)[0][0] if system_counts else 0
-            ranked = tuple(sorted(counts.items(), key=lambda item: (-item[1], item[0].casefold())))
+        system_ids = {int(loss.solar_system_id) for loss in cluster if loss.solar_system_id > 0}
+        if (
+            cluster
+            and len(system_ids) == 1
+            and max(counts.values(), default=0) >= threshold
+        ):
+            primary_system = next(iter(system_ids))
+            ranked = tuple(
+                sorted(counts.items(), key=lambda item: (-item[1], item[0].casefold()))
+            )
             feed.append(MiniBattleReport(
                 losses=tuple(sorted(cluster, key=lambda item: item.timestamp, reverse=True)),
                 start_timestamp=min(loss.timestamp for loss in cluster),

@@ -8,7 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
-from PySide6.QtCore import QtMsgType, qInstallMessageHandler
+from PySide6 import __version__ as PYSIDE_VERSION
+from PySide6.QtCore import QtMsgType, qInstallMessageHandler, qVersion
 
 from .app_paths import crash_log_path
 
@@ -112,6 +113,7 @@ def install_crash_diagnostics() -> Path:
     _write(
         "START | "
         f"pid={os.getpid()} python={sys.version.split()[0]} "
+        f"pyside={PYSIDE_VERSION} qt={qVersion()} "
         f"frozen={bool(getattr(sys, 'frozen', False))}"
     )
     try:

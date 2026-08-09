@@ -287,8 +287,15 @@ class EsiClient:
         self.record_updated = record_updated
         self._access: dict[int, tuple[str, float, frozenset[str]]] = {}
         self._access_lock = threading.RLock()
+        # Structure discovery can be triggered by map refresh, route planning
+        # and background cache warming. Keep those HTTP calls serialized even
+        # when future callers bypass MainWindow's background task group.
+        self._structure_lock = threading.RLock()
         self._market_prices: dict[int, float] = {}
         self._market_prices_expires_at = 0.0
+        self._public_character_cache: dict[int, dict[str, object]] = {}
+        self._public_corporation_cache: dict[int, dict[str, object]] = {}
+        self._resolved_alliance_ids: dict[str, int] = {}
 
     @property
     def headers(self) -> dict[str, str]:
@@ -656,36 +663,37 @@ class EsiClient:
         client_id: str,
         search_text: str,
     ) -> list[int]:
-        token = self._access_token(record, client_id, (OPTIONAL_STRUCTURE_SEARCH_SCOPE,))
-        headers = dict(self.headers)
-        headers["Authorization"] = f"Bearer {token}"
-        character_id = int(record["character_id"])
-        response = requests.get(
-            f"{ESI_BASE_URL}/characters/{character_id}/search/",
-            headers=headers,
-            params={
-                "categories": "structure",
-                "search": str(search_text),
-                "strict": "false",
-            },
-            timeout=(15, 30),
-        )
-        response.raise_for_status()
-        payload = response.json()
-        if not isinstance(payload, dict):
-            return []
-        values = payload.get("structure", [])
-        if not isinstance(values, list):
-            return []
-        result: list[int] = []
-        for value in values:
-            try:
-                structure_id = int(value)
-            except (TypeError, ValueError):
-                continue
-            if structure_id > 0 and structure_id not in result:
-                result.append(structure_id)
-        return result
+        with self._structure_lock:
+            token = self._access_token(record, client_id, (OPTIONAL_STRUCTURE_SEARCH_SCOPE,))
+            headers = dict(self.headers)
+            headers["Authorization"] = f"Bearer {token}"
+            character_id = int(record["character_id"])
+            response = requests.get(
+                f"{ESI_BASE_URL}/characters/{character_id}/search/",
+                headers=headers,
+                params={
+                    "categories": "structure",
+                    "search": str(search_text),
+                    "strict": "false",
+                },
+                timeout=(15, 30),
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                return []
+            values = payload.get("structure", [])
+            if not isinstance(values, list):
+                return []
+            result: list[int] = []
+            for value in values:
+                try:
+                    structure_id = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if structure_id > 0 and structure_id not in result:
+                    result.append(structure_id)
+            return result
 
     def accessible_structure_info(
         self,
@@ -693,19 +701,93 @@ class EsiClient:
         client_id: str,
         structure_id: int,
     ) -> dict[str, object]:
-        token = self._access_token(record, client_id, (OPTIONAL_STRUCTURE_INFO_SCOPE,))
-        headers = dict(self.headers)
-        headers["Authorization"] = f"Bearer {token}"
+        with self._structure_lock:
+            token = self._access_token(record, client_id, (OPTIONAL_STRUCTURE_INFO_SCOPE,))
+            headers = dict(self.headers)
+            headers["Authorization"] = f"Bearer {token}"
+            response = requests.get(
+                f"{ESI_BASE_URL}/universe/structures/{int(structure_id)}/",
+                headers=headers,
+                timeout=(15, 30),
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("EVE ESI returned invalid structure data")
+            return dict(payload)
+
+    def public_character_info(self, character_id: int) -> dict[str, object]:
+        """Return public affiliation data for one character without ESI scopes."""
+        character_id = int(character_id)
+        if character_id <= 0:
+            return {}
+        cached = self._public_character_cache.get(character_id)
+        if cached is not None:
+            return dict(cached)
         response = requests.get(
-            f"{ESI_BASE_URL}/universe/structures/{int(structure_id)}/",
-            headers=headers,
+            f"{ESI_BASE_URL}/characters/{character_id}/",
+            params={"datasource": "tranquility"},
+            headers=self.headers,
             timeout=(15, 30),
         )
         response.raise_for_status()
         payload = response.json()
-        if not isinstance(payload, dict):
-            raise ValueError("EVE ESI returned invalid structure data")
-        return dict(payload)
+        result = dict(payload) if isinstance(payload, dict) else {}
+        self._public_character_cache[character_id] = result
+        return dict(result)
+
+    def public_corporation_info(self, corporation_id: int) -> dict[str, object]:
+        """Return public corporation/alliance affiliation without ESI scopes."""
+        corporation_id = int(corporation_id)
+        if corporation_id <= 0:
+            return {}
+        cached = self._public_corporation_cache.get(corporation_id)
+        if cached is not None:
+            return dict(cached)
+        response = requests.get(
+            f"{ESI_BASE_URL}/corporations/{corporation_id}/",
+            params={"datasource": "tranquility"},
+            headers=self.headers,
+            timeout=(15, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        result = dict(payload) if isinstance(payload, dict) else {}
+        self._public_corporation_cache[corporation_id] = result
+        return dict(result)
+
+    def resolve_alliance_id(self, alliance_name: str) -> int:
+        """Resolve one exact public alliance name through /universe/ids/."""
+        name = str(alliance_name or "").strip()
+        if not name:
+            return 0
+        cache_key = name.casefold()
+        if cache_key in self._resolved_alliance_ids:
+            return int(self._resolved_alliance_ids[cache_key])
+        response = requests.post(
+            f"{ESI_BASE_URL}/universe/ids/",
+            headers=self.headers,
+            params={"datasource": "tranquility", "language": "en"},
+            json=[name],
+            timeout=(15, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        alliances = payload.get("alliances", []) if isinstance(payload, dict) else []
+        alliance_id = 0
+        if isinstance(alliances, list):
+            for item in alliances:
+                if not isinstance(item, dict):
+                    continue
+                if str(item.get("name", "") or "").casefold() != cache_key:
+                    continue
+                try:
+                    alliance_id = int(item.get("id", 0) or 0)
+                except (TypeError, ValueError):
+                    alliance_id = 0
+                break
+        self._resolved_alliance_ids[cache_key] = max(0, alliance_id)
+        return max(0, alliance_id)
 
     def resolve_character_id(self, character_name: str) -> int:
         """Resolve one exact character name through ESI's public universe API."""

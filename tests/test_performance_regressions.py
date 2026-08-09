@@ -20,7 +20,7 @@ def test_live_monitor_uses_incremental_tail_not_full_log_parse() -> None:
 def test_preview_full_window_scan_is_only_slow_fallback() -> None:
     source = (ROOT / "app" / "preview_tool.py").read_text(encoding="utf-8")
     assert "WindowsEventBridge" in source
-    assert "self.scan_timer.setInterval(30_000)" in source
+    assert "self.scan_timer.setInterval(90_000 if self._lite_mode else 30_000)" in source
     assert "static crop is inactive" in source
 
 

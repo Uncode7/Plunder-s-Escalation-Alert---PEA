@@ -16,9 +16,9 @@ def source(path: str) -> str:
 
 
 def test_version_and_network_identity_are_060():
-    assert '__version__ = "0.6.3"' in source("app/__init__.py")
-    assert "PEARL/0.6.3" in source("app/universe.py")
-    assert "PEARL/0.6.3" in source("app/killfeed.py")
+    assert '__version__ = "0.8.0"' in source("app/__init__.py")
+    assert "PEARL/0.8.0" in source("app/universe.py")
+    assert "PEARL/0.8.0" in source("app/killfeed.py")
 
 
 def test_stable_updater_only_accepts_exact_v_semver_tags():
@@ -34,12 +34,12 @@ def test_release_selection_ignores_historical_tags_drafts_and_prereleases():
         {"tag_name": "v0.6.1", "html_url": "https://github.com/a/b/releases/tag/v0.6.1", "prerelease": True},
         {"tag_name": "v0.6.2", "html_url": "https://github.com/a/b/releases/tag/v0.6.2", "draft": True},
         {"tag_name": "v0.6.0", "html_url": "https://github.com/a/b/releases/tag/v0.6.0"},
-        {"tag_name": "v0.7.0", "html_url": "https://github.com/a/b/releases/tag/v0.7.0"},
+        {"tag_name": "v0.8.0", "html_url": "https://github.com/a/b/releases/tag/v0.8.0"},
     ]
     latest = select_latest_stable_release(releases)
     assert latest is not None
-    assert latest.version == "0.7.0"
-    assert latest.tag == "v0.7.0"
+    assert latest.version == "0.8.0"
+    assert latest.tag == "v0.8.0"
 
 
 def test_version_comparison_is_numeric_not_lexical():
@@ -60,7 +60,7 @@ def test_local_handoff_only_selects_existing_newer_exe(tmp_path: Path):
         "latest_local_executable": str(newer),
     }
     assert preferred_local_executable("0.6.0", current, state=state) == newer
-    assert preferred_local_executable("0.7.0", current, state=state) is None
+    assert preferred_local_executable("0.8.0", current, state=state) is None
 
 
 def test_ui_and_build_are_wired_for_fixed_pearl_exe_and_github_release_page():

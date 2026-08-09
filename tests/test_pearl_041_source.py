@@ -9,9 +9,9 @@ def source(relative: str) -> str:
 
 
 def test_version_is_043() -> None:
-    assert '__version__ = "0.6.3"' in source("app/__init__.py")
-    assert "PEARL/0.6.3" in source("app/universe.py")
-    assert "PEARL/0.6.3" in source("app/killfeed.py")
+    assert '__version__ = "0.8.0"' in source("app/__init__.py")
+    assert "PEARL/0.8.0" in source("app/universe.py")
+    assert "PEARL/0.8.0" in source("app/killfeed.py")
 
 
 def test_all_dense_tabs_have_scroll_fallbacks() -> None:

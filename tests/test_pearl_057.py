@@ -7,12 +7,13 @@ def source(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
 
-def test_teamwork_tab_is_wired_next_to_preview():
+def test_teamwork_tab_is_wired_inside_escalation_planner():
     main = source("app/main_window.py")
     assert "TeamworkFCWidget" in main
-    assert "self.tabs.addTab(self.teamwork_tool" in main
-    assert "self.teamwork_tab_index = 5" in main
-    assert 'self.tabs.setTabText(5, self.tr("tab_teamwork_fc"))' in main
+    assert "self.planner_tabs.insertTab(2, self.teamwork_tool" in main
+    assert "self.tabs.addTab(self.teamwork_tool" not in main
+    assert "self.teamwork_planner_tab_index = 2" in main
+    assert 'self.planner_tabs.setTabText(2, self.tr("tab_teamwork_fc"))' in main
 
 
 def test_teamwork_persistence_and_minimum_loot_defaults():

@@ -14,9 +14,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_0412() -> None:
-    assert '__version__ = "0.6.3"' in source("app/__init__.py")
-    assert "PEARL/0.6.3" in source("app/killfeed.py")
-    assert "PEARL/0.6.3" in source("app/universe.py")
+    assert '__version__ = "0.8.0"' in source("app/__init__.py")
+    assert "PEARL/0.8.0" in source("app/killfeed.py")
+    assert "PEARL/0.8.0" in source("app/universe.py")
 
 
 def test_ab_route_actions_have_two_rows_and_real_size_hints() -> None:
@@ -25,7 +25,8 @@ def test_ab_route_actions_have_two_rows_and_real_size_hints() -> None:
     assert "self.navigation_calculate_button, 0, 0, 1, 2" in block
     assert "self.navigation_set_destination_button, 1, 0" in block
     assert "self.navigation_send_cyno_route_button, 1, 1" in block
-    assert "self.navigation_clear_current_button, 2, 0, 1, 2" in block
+    assert "clear_row.addWidget(self.navigation_clear_current_button, 1)" in block
+    assert "clear_row.addWidget(self.route_persist_checkbox, 0)" in block
     assert "button.setMinimumHeight(38)" in main
     assert "QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum" in main
 

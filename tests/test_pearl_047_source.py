@@ -8,9 +8,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_047() -> None:
-    assert '__version__ = "0.6.3"' in source("app/__init__.py")
-    assert "PEARL/0.6.3" in source("app/universe.py")
-    assert "PEARL/0.6.3" in source("app/killfeed.py")
+    assert '__version__ = "0.8.0"' in source("app/__init__.py")
+    assert "PEARL/0.8.0" in source("app/universe.py")
+    assert "PEARL/0.8.0" in source("app/killfeed.py")
 
 
 def test_detached_map_uses_native_move_resize_and_preserves_options() -> None:
@@ -88,7 +88,7 @@ def test_market_monitoring_owns_monitor_controls_and_chats_tab_is_not_added() ->
     assert "header.addWidget(self.start_button)" in main
     assert "header.addWidget(self.monitor_settings_button)" in main
     assert "self.planner_tabs.addTab(self.monitor_config_page" not in main
-    assert "self.planner_tabs.setCurrentIndex(2)" in main
+    assert "self.planner_tabs.setCurrentIndex(3)" in main
 
 
 def test_active_escalations_show_five_rows_and_mail_actions_stay_on_manual_row() -> None:
@@ -103,4 +103,4 @@ def test_periodic_full_chatlog_scan_and_foreground_poll_are_less_aggressive() ->
     workers = source("app/workers.py")
     preview = source("app/preview_tool.py")
     assert "DIRECTORY_FORCE_DISCOVERY_SECONDS = 600.0" in workers
-    assert "self.focus_timer.setInterval(120)" in preview
+    assert "self.focus_timer.setInterval(500 if self._lite_mode else 120)" in preview

@@ -18,9 +18,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identities_are_044() -> None:
-    assert '__version__ = "0.6.3"' in source("app/__init__.py")
-    assert "PEARL/0.6.3" in source("app/universe.py")
-    assert "PEARL/0.6.3" in source("app/killfeed.py")
+    assert '__version__ = "0.8.0"' in source("app/__init__.py")
+    assert "PEARL/0.8.0" in source("app/universe.py")
+    assert "PEARL/0.8.0" in source("app/killfeed.py")
 
 
 def test_full_esi_authorization_is_requested() -> None:
@@ -190,7 +190,7 @@ def test_export_measurements_includes_logs_timers_and_stall_samples() -> None:
     assert '"active_timers": [' in main
     assert '"log_path": str(log_path())' in main
     assert '"log_tail": self._application_log_tail()' in main
-    assert "self.refresh_timer.setInterval(30_000)" in widget
+    assert "self.refresh_timer.setInterval(90_000 if self._lite_mode else 30_000)" in widget
 
 
 def test_route_settings_survive_escalation_transfer() -> None:

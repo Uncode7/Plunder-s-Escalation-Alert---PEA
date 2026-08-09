@@ -158,3 +158,46 @@ def test_recent_player_losses_excludes_old_cache_rows() -> None:
         window_minutes=120,
     )
     assert values == [recent]
+
+
+def test_compact_recent_losses_keeps_simultaneous_system_fights_separate() -> None:
+    brave = [
+        detailed_loss(index + 1, index, "Brave Collective", system_id=30000001)
+        for index in range(11)
+    ]
+    goons = [
+        detailed_loss(index + 100, index, "Goonswarm Federation", system_id=30000002)
+        for index in range(11)
+    ]
+    result = compact_recent_losses((*brave, *goons), battle_threshold=11, battle_window_minutes=20)
+    reports = [value for value in result if isinstance(value, MiniBattleReport)]
+    assert len(reports) == 2
+    assert {report.primary_system_id for report in reports} == {30000001, 30000002}
+    assert all(len({loss.solar_system_id for loss in report.losses}) == 1 for report in reports)
+
+
+def test_compact_recent_losses_caps_cluster_total_span_not_only_gap_chain() -> None:
+    # Every loss is only two minutes from the previous one, but the full event
+    # lasts longer than the configured 20-minute battle window. The old logic
+    # would keep extending the same report indefinitely.
+    values = [
+        detailed_loss(index + 1, index * 2, "Brave Collective")
+        for index in range(12)
+    ]
+    result = compact_recent_losses(values, battle_threshold=11, battle_window_minutes=20)
+    reports = [value for value in result if isinstance(value, MiniBattleReport)]
+    assert len(reports) == 1
+    assert len(reports[0].losses) == 11
+    assert any(isinstance(value, RegionalLoss) for value in result)
+
+
+def test_mini_battle_report_title_never_claims_top_victim_affiliations_are_opponents() -> None:
+    report = MiniBattleReport(
+        losses=(),
+        start_timestamp="2026-08-04T12:00:00Z",
+        end_timestamp="2026-08-04T12:10:00Z",
+        primary_system_id=30000001,
+        affiliation_counts=(("Brave Collective", 12), ("Goonswarm Federation", 9)),
+    )
+    assert report.title == "Battle report · Brave Collective"
+    assert "×" not in report.title

@@ -66,6 +66,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "minimize_to_tray": True,
     "start_with_windows": False,
     "check_updates_automatically": True,
+    "build_python_warning_dismissed_recommendation": "",
     "update_last_check_at": 0.0,
     "update_latest_version": "",
     "update_latest_release_url": "",
@@ -91,8 +92,25 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "preview_profile_schema_version": 0,
     "preview_keep_pea_on_top": True,
     "map_settings": {},
+    "map_live_metric": "",
+    "map_live_metric_scale": 100,
+    "map_live_metric_updated_at": 0.0,
+    "wormhole_connections_cache": [],
+    "wormhole_connections_updated_at": 0.0,
+    "pathfinder_url": "https://pathfinder.eve-linknet.com",
+    "pathfinder_integration_enabled": True,
+    "pathfinder_auto_detached_map": True,
+    "route_use_pathfinder_wormholes": False,
+    "pathfinder_connections_cache": [],
+    "pathfinder_snapshot_updated_at": 0.0,
+    "wormhole_seen_keys": [],
+    "wormhole_alert_enabled": True,
+    "wormhole_alert_sound_preset": "siren",
+    "wormhole_alert_custom_path": "",
+    "wormhole_alert_volume": 100,  # legacy; Thera/Turnur now follows intel_alert_volume
     "map_follow_active_force_zoom": True,
     "show_full_escalation_route": False,
+    "quick_route_auto_show_map": True,
     "prioritize_expiring_escalations": False,
     "map_intel_events": [],
     "intel_channel_patterns": ["int", "intel"],
@@ -168,6 +186,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Ansiblex, hybrid gate legs or Pharolux independently and the choice is
     # persisted for the next launch.
     "route_gate_use_ansiblex": False,
+    "route_persist_on_close": False,
+    "lite_mode": False,
     "escalation_gate_use_ansiblex": False,
     "route_jump_hybrid_use_ansiblex": False,
     "route_jump_hybrid_max_normal_gates": 0,
@@ -194,6 +214,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "hybrid_route_warning_enabled": True,
     "pharolux_cache": {},
     "pharolux_global_cache": {"updated_at": 0.0, "structures": []},
+    "pharolux_allowed_alliance_names": ["Brave Collective"],
+    "pharolux_alliance_policy_v078": False,
     "ansiblex_cache_updated_at": 0.0,
     "structure_cache_refresh_seconds": 7200,
     # Maximum gate/Ansiblex distance from a Pharolux to each cyno waypoint.
@@ -258,6 +280,7 @@ class ConfigStore:
         self._migrate_faction_filters()
         self._migrate_esi_settings()
         self._migrate_navigation_settings()
+        self._migrate_pharolux_access_policy()
         self._migrate_intel_channel_patterns()
         self._migrate_sound_defaults()
 
@@ -320,6 +343,27 @@ class ConfigStore:
         self.data["esi_redirect_uri"] = DEFAULT_REDIRECT_URI
 
 
+    def _migrate_pharolux_access_policy(self) -> None:
+        """Invalidate old standing-wide Pharolux caches once for 0.7.8.
+
+        Earlier builds treated any structure returned by ESI's accessible
+        structure search as a usable Pharolux.  In practice positive standing
+        alone does not grant beacon use.  0.7.8 limits the cache to the active
+        character's own alliance plus explicitly trusted alliance names
+        (BRAVE by default), so stale broader caches must not survive upgrade.
+        """
+        raw_names = self.data.get("pharolux_allowed_alliance_names", ["Brave Collective"])
+        if not isinstance(raw_names, list):
+            raw_names = ["Brave Collective"]
+        names = [str(value).strip() for value in raw_names if str(value).strip()]
+        if "Brave Collective" not in names:
+            names.insert(0, "Brave Collective")
+        self.data["pharolux_allowed_alliance_names"] = list(dict.fromkeys(names))
+        if not bool(self.data.get("pharolux_alliance_policy_v078", False)):
+            self.data["pharolux_cache"] = {}
+            self.data["pharolux_global_cache"] = {"updated_at": 0.0, "structures": []}
+            self.data["pharolux_alliance_policy_v078"] = True
+
     def _migrate_intel_channel_patterns(self) -> None:
         """Keep PEARL's first-run Intel filters without overwriting user edits."""
         raw = self.data.get("intel_channel_patterns", ["int", "intel"])
@@ -375,6 +419,9 @@ class ConfigStore:
         # versions shared one checkbox, which made enabling Ansiblex for a
         # stargate route unexpectedly enable hybrid jump shortcuts as well.
         self.data.setdefault("route_gate_use_ansiblex", False)
+        self.data.setdefault("route_persist_on_close", False)
+        self.data.setdefault("route_use_pathfinder_wormholes", False)
+        self.data.setdefault("lite_mode", False)
         self.data.setdefault("escalation_gate_use_ansiblex", False)
         self.data.setdefault("route_jump_hybrid_use_ansiblex", False)
         self.data.setdefault("route_jump_hybrid_max_normal_gates", 0)
