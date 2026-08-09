@@ -32,9 +32,9 @@ def _details(names: list[str]) -> dict[str, dict[str, object]]:
 
 
 def test_version_and_network_identity_are_053() -> None:
-    assert '__version__ = "0.8.0"' in source("app/__init__.py")
-    assert "PEARL/0.8.0" in source("app/killfeed.py")
-    assert "PEARL/0.8.0" in source("app/universe.py")
+    assert '__version__ = "0.8.2"' in source("app/__init__.py")
+    assert "PEARL/0.8.2" in source("app/killfeed.py")
+    assert "PEARL/0.8.2" in source("app/universe.py")
 
 
 def test_clearing_map_routes_suppresses_cached_esi_route_overlay() -> None:
@@ -70,7 +70,7 @@ def test_jump_ship_capabilities_match_cyno_transport_roles() -> None:
     assert FALLBACK_JUMP_SHIPS["Revelation"].conduit_capable is False
 
 
-def test_cyno_planner_allows_a_pharolux_bridge_on_every_jump_leg() -> None:
+def test_cyno_planner_uses_pharolux_per_leg_only_when_it_reduces_steps() -> None:
     names = ["A", "B", "C", "D", "E", "F", "G", "X", "Y", "M", "N"]
     details = _details(names)
     graph = {
@@ -107,9 +107,12 @@ def test_cyno_planner_allows_a_pharolux_bridge_on_every_jump_leg() -> None:
         nearby_step_limit=2,
     )
     assert route.available is True
-    assert route.bridge_count == 2
-    assert [step.kind for step in route.steps] == ["bridge", "gate", "gate", "bridge", "gate"]
-    assert route.systems == ("A", "B", "C", "D", "F", "G")
+    # A→D is three normal gates and also three steps via the first bridge, so
+    # the free gate path wins the tie. D→G is three gates but only two steps
+    # through the second Pharolux, so that bridge is still worthwhile.
+    assert route.bridge_count == 1
+    assert [step.kind for step in route.steps] == ["gate", "gate", "gate", "bridge", "gate"]
+    assert route.systems == ("A", "X", "Y", "D", "F", "G")
 
 
 def test_tenerifis_example_prefers_t6gy_pharolux_and_two_gate_tail() -> None:

@@ -20,7 +20,7 @@ if not _qtwebview2_lib.is_dir():
 datas.append((str(_qtwebview2_lib), 'lib'))
 hiddenimports = ['qtwebview2', 'qtpy', 'clr', 'pythonnet']
 
-# PEARL 0.8.0 uses qtwebview2 0.5 + Python.NET to host the Windows-provided
+# PEARL 0.8.2 uses qtwebview2 0.5 + Python.NET to host the Windows-provided
 # WebView2 runtime. Qt WebEngine/Chromium must stay out of the executable.
 webengine_excludes = [
     'PySide6.QtWebView',

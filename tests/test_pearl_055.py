@@ -22,9 +22,9 @@ def details(name: str, system_id: int, x_ly: float) -> tuple[str, dict[str, obje
 
 
 def test_release_version_and_user_agents_are_056() -> None:
-    assert '__version__ = "0.8.0"' in source("app/__init__.py")
-    assert "PEARL/0.8.0" in source("app/universe.py")
-    assert "PEARL/0.8.0" in source("app/killfeed.py")
+    assert '__version__ = "0.8.2"' in source("app/__init__.py")
+    assert "PEARL/0.8.2" in source("app/universe.py")
+    assert "PEARL/0.8.2" in source("app/killfeed.py")
     assert "## PEARL 0.5.6" in source("CHANGELOG.md")
 
 
@@ -108,7 +108,7 @@ def test_route_and_escalation_features_are_wired() -> None:
     assert "def reset_fuel_consumption_override" in main
     assert "def complete_escalation_with_profit" in main
     assert "completeEscalationRequested = Signal(str)" in map_widget
-    assert 'QColor("#ff9f43")' in map_widget
+    assert 'QColor("#22e6ff")' in map_widget
     assert '18.0 if kind == "bridge"' in map_widget
     assert "self.view.isVisible()" in map_widget
     assert "def _apply_buffered_location_ui" in main

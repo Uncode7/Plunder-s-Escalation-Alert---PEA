@@ -42,7 +42,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Compilando o PEARL 0.8.0 com Python 3.13...
+echo Compilando o PEARL 0.8.2 com Python 3.13...
 %PY% -m PyInstaller ^
   --noconfirm ^
   --clean ^
@@ -66,7 +66,7 @@ if errorlevel 1 (
 %PY% tools\check_no_webengine_bundle.py
 if errorlevel 1 (
   echo.
-  echo O executavel incluiu Qt WebEngine/Chromium e perderia o ganho de tamanho da 0.8.0.
+  echo O executavel incluiu Qt WebEngine/Chromium e perderia o ganho de tamanho da 0.8.2.
   echo A compilacao foi interrompida para evitar distribuir esse pacote.
   pause
   exit /b 1
@@ -102,6 +102,6 @@ exit /b 0
 :python_missing
 echo.
 echo Python 3.13 de 64 bits nao foi encontrado pelo Python Launcher.
-echo Instale Python 3.13 x64 antes de compilar o PEARL 0.8.0.
+echo Instale Python 3.13 x64 antes de compilar o PEARL 0.8.2.
 pause
 exit /b 1

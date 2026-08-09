@@ -13,7 +13,7 @@ SLAZANGER_SMT_URL = "https://github.com/Slazanger/SMT"
 class PearlSplash(QWidget):
     """Small paint-first startup surface shown while MainWindow is created."""
 
-    def __init__(self) -> None:
+    def __init__(self, credit_html: str = "") -> None:
         super().__init__(None, Qt.WindowType.SplashScreen | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -50,9 +50,12 @@ class PearlSplash(QWidget):
         credit.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         credit.setOpenExternalLinks(True)
         credit.setText(
-            '100% created with AI - credits to '
-            f'<a href="{SLAZANGER_SMT_URL}">Slazanger</a>, creator of SMT, '
-            'which inspired this application'
+            credit_html
+            or (
+                '100% created with AI - credits to '
+                f'<a href="{SLAZANGER_SMT_URL}">Slazanger</a>, creator of SMT, '
+                'which inspired this application'
+            )
         )
         layout.addWidget(credit)
         layout.addStretch(1)

@@ -1,4 +1,4 @@
-# PEARL 0.8.0
+# PEARL 0.8.2
 
 **PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
 
@@ -36,6 +36,27 @@ PEARL stores its own settings in:
    - per-client crops, layouts, hotkeys, snap and always-on-top modes;
    - continuous live previews even when a cropped area is visually static.
 
+
+## PEARL 0.8.2 highlights
+
+- Finishing translation and source-path audit across the complete application. The eight supported locales now have an identical **1,209-key** catalog with placeholder parity verified for every entry.
+- Completes older/dynamic UI translations that previously inherited English, including Preview crop presets, Intel filters/states, map labels, navigation hints and Teamwork history/payment copy.
+- Moves remaining directly visible text out of Python widgets and into i18n, and polishes awkward wording such as the Pathfinder loader. EVE proper names and deliberate in-game jargon such as Intel/Clear remain language-neutral where appropriate.
+- Adds a static i18n audit that checks the complete catalog, direct UI literals (including f-strings), placeholder compatibility and Portuguese leakage.
+- Removes **24 unused functions/methods and one unused class** after a conservative call-path audit. Qt event overrides, HTTP callbacks, tested public helpers and older compatibility aliases are retained explicitly rather than removed by guesswork.
+- Adds a repeatable source-path audit that rejects new unclassified zero-reference definitions.
+- Preserves 0.8.1 Teamwork pooled settlement/gate-cost behavior and the 0.8.0/0.7.9 integration and route-integrity contracts.
+- No authenticated PEARL ESI scope changed.
+
+## PEARL 0.8.1 highlights
+
+- Teamwork's real-sale history is now one **pooled unpaid credit ledger**. Each archived run keeps its original per-member estimated loot/investment/profit snapshot, but the final net loot sale is distributed once from the combined credit of every unpaid run.
+- The upper history table explains where each player's credit came from run by run; the lower payout table sums the full outstanding balance by member and shows the percentage, actual payout and actual profit for the single pooled sale.
+- Individual history-row selection can no longer accidentally split the real sale into separate run batches. **Settle all unpaid credits** settles the complete outstanding pool together.
+- Shortest-route suggestions now retain an escalation that is already in the conduit/cyno starting system as the first logical stop even though it requires zero travel. Sequential ESI delivery still begins with the next real travel leg.
+- When two gate/cyno-support alternatives take the same number of travel steps, ordinary gates win over Ansiblex or wormhole shortcuts. Pharolux bridging is used only when it strictly reduces cyno travel steps.
+- Preserves the 0.8.0 integration/UI pass and the 0.7.9 canonical route-step integrity model.
+- No authenticated PEARL ESI scope changed.
 
 ## PEARL 0.8.0 highlights
 
@@ -428,7 +449,7 @@ Gate routes sent or displayed for each ESI character now include active Ansiblex
 
 ## Run from source
 
-PEARL 0.8.0 uses **Python 3.13 x64** as the exact official source/build/test runtime. Run `install_requirements.bat` first; the BAT files intentionally call `py -3.13` and stop if that interpreter is unavailable. This pin is retained for the native WebView2 integration in 0.8.0.
+PEARL 0.8.2 uses **Python 3.13 x64** as the exact official source/build/test runtime. Run `install_requirements.bat` first; the BAT files intentionally call `py -3.13` and stop if that interpreter is unavailable. This pin is retained for the native WebView2 integration in 0.8.2.
 
 ```text
 install_requirements.bat

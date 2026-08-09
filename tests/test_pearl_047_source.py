@@ -8,9 +8,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_047() -> None:
-    assert '__version__ = "0.8.0"' in source("app/__init__.py")
-    assert "PEARL/0.8.0" in source("app/universe.py")
-    assert "PEARL/0.8.0" in source("app/killfeed.py")
+    assert '__version__ = "0.8.2"' in source("app/__init__.py")
+    assert "PEARL/0.8.2" in source("app/universe.py")
+    assert "PEARL/0.8.2" in source("app/killfeed.py")
 
 
 def test_detached_map_uses_native_move_resize_and_preserves_options() -> None:
@@ -70,7 +70,7 @@ def test_explicit_planner_route_has_priority_over_periodic_esi_routes() -> None:
     assert 'self._explicit_map_route_source = "cleared"' in main
     assert '"temporary"\n            if str(result.get("entry_id", "")).startswith' in main
     assert 'else "planner"' in main
-    assert 'self._explicit_map_route_source = "esi"' in main
+    assert "def on_destination_sent" not in main
 
 
 def test_timer_buttons_are_below_clock_and_filter_ignores_wheel() -> None:

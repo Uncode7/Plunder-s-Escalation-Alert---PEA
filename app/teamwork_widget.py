@@ -309,18 +309,20 @@ class TeamworkFCWidget(QWidget):
         actions.addWidget(self.history_status_label)
         layout.addLayout(actions)
 
-        self.history_runs_table = QTableWidget(0, 7)
+        self.history_runs_table = QTableWidget(0, 9)
         self.history_runs_table.verticalHeader().setVisible(False)
         self.history_runs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.history_runs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.history_runs_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.history_runs_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.history_runs_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.history_runs_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.history_runs_table.itemSelectionChanged.connect(self.refresh_sale_preview)
+        # Selection is informational only. The real-sale settlement is always a
+        # single pooled credit balance across every unpaid run.
         history_header = self.history_runs_table.horizontalHeader()
-        for column in range(7):
+        for column in range(9):
             history_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         history_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        history_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
 
         self.sale_group = QGroupBox()
         sale_layout = QVBoxLayout(self.sale_group)
@@ -496,18 +498,12 @@ class TeamworkFCWidget(QWidget):
         self.history_dialog.activateWindow()
 
     def _selected_history_runs(self) -> list[dict[str, object]]:
-        runs = self.ledger.runs()
-        by_id = {str(run.get("id", "")): run for run in runs}
-        selected_ids: list[str] = []
-        for index in self.history_runs_table.selectionModel().selectedRows():
-            item = self.history_runs_table.item(index.row(), 0)
-            run_id = str(item.data(Qt.ItemDataRole.UserRole) or "") if item is not None else ""
-            if run_id and run_id not in selected_ids:
-                selected_ids.append(run_id)
-        selected = [by_id[run_id] for run_id in selected_ids if run_id in by_id and not bool(by_id[run_id].get("settled", False))]
-        if selected_ids:
-            return selected
-        return [run for run in runs if not bool(run.get("settled", False))]
+        """Compatibility helper: settlement is intentionally global now.
+
+        Loot from finished runs is sold as one pool. Row selection must never
+        accidentally split that pool into independent payment lots.
+        """
+        return self.ledger.unsettled_runs()
 
     def refresh_history_dialog(self) -> None:
         if not hasattr(self, "history_runs_table"):
@@ -517,43 +513,56 @@ class TeamworkFCWidget(QWidget):
             key=lambda run: str(run.get("closed_at", "")),
             reverse=True,
         )
+        settlements = {
+            str(item.get("id", "") or ""): item
+            for item in self.ledger.settlements()
+            if isinstance(item, dict)
+        }
+        credit_rows = self.ledger.credit_history_rows(runs)
         self.history_runs_table.setRowCount(0)
-        for row, run in enumerate(runs):
+        for row, credit in enumerate(credit_rows):
             self.history_runs_table.insertRow(row)
-            closed = str(run.get("closed_at", "") or "")
+            closed = str(credit.get("closed_at", "") or "")
             try:
                 closed_display = datetime.fromisoformat(closed).strftime("%d/%m/%Y %H:%M")
             except ValueError:
                 closed_display = closed
-            escalations = run.get("escalations", [])
-            escalation_count = len(escalations) if isinstance(escalations, list) else 0
-            settlement_id = str(run.get("settlement_id", "") or "")
-            settlement = next((item for item in self.ledger.settlements() if str(item.get("id", "")) == settlement_id), {})
+            settlement_id = str(credit.get("settlement_id", "") or "")
+            settlement = settlements.get(settlement_id, {})
             net_sale = int(settlement.get("net_sale_isk", 0) or 0) if isinstance(settlement, dict) else 0
             values = (
                 closed_display,
-                str(run.get("name", "") or ""),
-                str(escalation_count),
-                self._format_money(float(run.get("total_investment_millions", 0.0) or 0.0)),
-                self._format_money(float(run.get("total_recorded_loot_millions", 0.0) or 0.0)),
-                self.tr("teamwork_ledger_settled") if bool(run.get("settled", False)) else self.tr("teamwork_ledger_pending"),
+                str(credit.get("run_name", "") or ""),
+                str(credit.get("name", "") or ""),
+                str(int(credit.get("escalation_count", 0) or 0)),
+                self._format_money(float(credit.get("investment_share_millions", 0.0) or 0.0)),
+                self._format_money(float(credit.get("estimated_loot_millions", 0.0) or 0.0)),
+                self._format_money(float(credit.get("estimated_profit_millions", 0.0) or 0.0)),
+                self.tr("teamwork_ledger_settled") if bool(credit.get("settled", False)) else self.tr("teamwork_ledger_pending"),
                 self._format_full_isk(net_sale) if net_sale > 0 else "—",
             )
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 if column == 0:
-                    item.setData(Qt.ItemDataRole.UserRole, str(run.get("id", "") or ""))
+                    item.setData(Qt.ItemDataRole.UserRole, str(credit.get("run_id", "") or ""))
                 self.history_runs_table.setItem(row, column, item)
         pending_count = sum(1 for run in runs if not bool(run.get("settled", False)))
-        self.history_status_label.setText(self.tr("teamwork_history_pending_runs", count=pending_count))
+        pending_members = len(self.ledger.aggregate_member_weights(self.ledger.unsettled_runs()))
+        self.history_status_label.setText(
+            self.tr(
+                "teamwork_history_pending_pool",
+                count=pending_count,
+                members=pending_members,
+            )
+        )
         self.refresh_sale_preview()
 
     def refresh_sale_preview(self) -> None:
         if not hasattr(self, "sale_payouts_table"):
             return
-        runs = self._selected_history_runs()
+        runs = self.ledger.unsettled_runs()
         sale_value = self._parse_isk_value(self.net_sale_edit.text()) or 0
-        preview = self.ledger.payout_preview(runs, sale_value)
+        preview = self.ledger.outstanding_payout_preview(sale_value)
         self._last_sale_preview = preview
         self.sale_payouts_table.setRowCount(0)
         for row, member in enumerate(preview):
@@ -590,7 +599,7 @@ class TeamworkFCWidget(QWidget):
         self.history_status_label.setText(self.tr("teamwork_payments_copied"))
 
     def settle_selected_runs(self) -> None:
-        runs = self._selected_history_runs()
+        runs = self.ledger.unsettled_runs()
         sale_value = self._parse_isk_value(self.net_sale_edit.text())
         if not runs or not sale_value:
             return
@@ -604,8 +613,7 @@ class TeamworkFCWidget(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            settlement = self.ledger.settle_runs(
-                [str(run.get("id", "") or "") for run in runs],
+            settlement = self.ledger.settle_outstanding_runs(
                 net_sale_isk=sale_value,
             )
         except (OSError, ValueError) as exc:
@@ -725,10 +733,6 @@ class TeamworkFCWidget(QWidget):
             return max(0.0, float(raw))
         except ValueError:
             return None
-
-    def _save_members(self, values: list[dict[str, object]]) -> None:
-        self.config.set("teamwork_members", normalize_members(values))
-        self.refresh_all()
 
     def _save_escalations(self, values: list[dict[str, object]]) -> None:
         self.config.set("teamwork_escalations", normalize_escalations(values))
@@ -1248,9 +1252,11 @@ class TeamworkFCWidget(QWidget):
         self.history_runs_table.setHorizontalHeaderLabels([
             self.tr("teamwork_history_date"),
             self.tr("teamwork_history_run"),
+            self.tr("teamwork_person"),
             self.tr("teamwork_history_escalations"),
-            self.tr("teamwork_history_investment"),
-            self.tr("teamwork_history_recorded_loot"),
+            self.tr("teamwork_history_member_investment"),
+            self.tr("teamwork_history_member_credit"),
+            self.tr("teamwork_history_member_profit"),
             self.tr("teamwork_history_status"),
             self.tr("teamwork_history_sale"),
         ])

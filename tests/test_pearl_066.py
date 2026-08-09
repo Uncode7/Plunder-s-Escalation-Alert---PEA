@@ -12,11 +12,11 @@ def source(rel: str) -> str:
 
 
 def test_version_and_network_identity_are_066() -> None:
-    assert '__version__ = "0.8.0"' in source("app/__init__.py")
-    assert "PEARL/0.8.0" in source("app/universe.py")
-    assert "PEARL/0.8.0" in source("app/killfeed.py")
-    assert "PEARL/0.8.0" in source("app/map_live_data.py")
-    assert "PEARL 0.8.0" in source("build_exe.bat")
+    assert '__version__ = "0.8.2"' in source("app/__init__.py")
+    assert "PEARL/0.8.2" in source("app/universe.py")
+    assert "PEARL/0.8.2" in source("app/killfeed.py")
+    assert "PEARL/0.8.2" in source("app/map_live_data.py")
+    assert "PEARL 0.8.2" in source("build_exe.bat")
 
 
 def test_live_metric_set_matches_requested_public_layers() -> None:
@@ -91,12 +91,11 @@ def test_splash_uses_direct_smt_credit_and_is_skipped_for_minimized_start() -> N
     splash = source("app/splash.py")
     main = source("main.py")
     assert 'https://github.com/Slazanger/SMT' in splash
-    assert '100% created with AI - credits to ' in splash
-    assert 'creator of SMT' in splash
-    assert 'which inspired this application' in splash
+    assert 'credit_html' in splash
+    assert 'splash_credit' in main
     assert 'google.com/url' not in splash.casefold()
     assert 'if not args.minimized:' in main
-    assert 'splash = PearlSplash()' in main
+    assert 'splash = PearlSplash(splash_credit)' in main
     assert 'runtime_marker("splash_show")' in main
 
 

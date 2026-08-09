@@ -1743,32 +1743,6 @@ class MapToolWidget(QWidget):
         jumps = int(self.config.get("intel_danger_jumps", 4) or 4)
         return self.data.combined_danger_coverage(self._danger_origins(), jumps)
 
-    def _focus_origin_system(self) -> str:
-        navigation_origin = str(self.config.get("navigation_origin", "manual") or "manual")
-        if navigation_origin == "manual":
-            manual = str(self.config.get("navigation_manual_system", "") or "").upper()
-            if manual:
-                return manual
-        try:
-            configured_id = int(
-                navigation_origin.split(":", 1)[1]
-                if navigation_origin.startswith("character:")
-                else self.config.get("intel_jump_range_character_id", 0) or 0
-            )
-        except (TypeError, ValueError):
-            configured_id = 0
-        for character in self.characters_provider():
-            try:
-                character_id = int(character.get("character_id", 0) or 0)
-            except (TypeError, ValueError):
-                continue
-            system = str(character.get("current_system_name", "") or "").upper()
-            if character_id == configured_id and system:
-                return system
-        # Following the active client changes only the visible region. It must
-        # never silently become the origin for route or jump-range calculations.
-        return self.selected_system
-
     def _market_map_events(self) -> list[dict[str, object]]:
         raw = self.config.get("map_market_events", [])
         if not isinstance(raw, list):
@@ -2644,54 +2618,6 @@ class MapToolWidget(QWidget):
             bridge_tooltips=True,
             route_role="cyno",
         )
-
-    def _draw_pharolux_route_suggestions(
-        self,
-        payload: dict[str, object],
-        positions: dict[str, QPointF],
-        calibration: dict[str, float],
-    ) -> None:
-        """Draw only selected Pharolux bridge support with its own visual language."""
-        raw_suggestions = payload.get("pharolux_suggestions", [])
-        if not isinstance(raw_suggestions, list):
-            return
-        seen: set[tuple[int, str, str]] = set()
-        for raw in raw_suggestions:
-            if not isinstance(raw, dict):
-                continue
-            jump_from = str(raw.get("jump_from", "") or "").strip().upper()
-            beacon_system = str(raw.get("system", "") or "").strip().upper()
-            waypoint = str(raw.get("waypoint", "") or "").strip().upper()
-            structure_id = int(raw.get("structure_id", 0) or 0)
-            key = (structure_id, jump_from, waypoint)
-            if not jump_from or not beacon_system or key in seen:
-                continue
-            seen.add(key)
-            tooltip = self.text(
-                "map_pharolux_tooltip",
-                name=str(raw.get("name", "") or "Pharolux"),
-                jump_from=jump_from,
-                system=beacon_system,
-                waypoint=waypoint or beacon_system,
-                distance=int(raw.get("distance", 0) or 0),
-                gates=int(raw.get("gate_count", 0) or 0),
-                ansiblex=int(raw.get("ansiblex_count", 0) or 0),
-                light_years=f"{float(raw.get('bridge_distance_ly', 0.0) or 0.0):.2f}",
-            )
-            self._draw_route_payload(
-                {"steps": [{"from": jump_from, "to": beacon_system, "kind": "bridge"}]},
-                positions, QColor("#ff9f43"), calibration, "bridge",
-                dashed=True, z_value=1.10, color_by_kind=True, animate=True,
-                width_multiplier=2.7, tooltip_override=tooltip,
-            )
-            follow_steps = raw.get("hybrid_steps", raw.get("cyno_steps", []))
-            follow_route = raw.get("hybrid_route", raw.get("cyno_route", []))
-            self._draw_route_payload(
-                {"steps": follow_steps, "systems": follow_route},
-                positions, QColor("#d18cff"), calibration, "gate",
-                dashed=True, z_value=1.08, color_by_kind=True, animate=True,
-                width_multiplier=2.45, tooltip_override=tooltip,
-            )
 
     def _draw_escalation_waypoints(
         self,

@@ -12,7 +12,7 @@ import requests
 ESI_BASE_URL = "https://esi.evetech.net"
 EVE_SCOUT_BASE_URL = "https://api.eve-scout.com"
 ESI_COMPATIBILITY_DATE = "2026-08-08"
-USER_AGENT = "PEARL/0.8.0 (map live-data overlays)"
+USER_AGENT = "PEARL/0.8.2 (map live-data overlays)"
 LOGGER = logging.getLogger(__name__)
 
 # Selectable white-circle overlays. Sovereignty remains in the snapshot as a

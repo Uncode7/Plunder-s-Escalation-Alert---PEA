@@ -263,7 +263,7 @@ def test_cyno_support_route_travels_ahead_by_gates_without_pharolux() -> None:
     assert support.segments[0].black_ops_kind == "jump"
 
 
-def test_cyno_support_uses_bridge_only_for_valid_pharolux_shortcut() -> None:
+def test_cyno_support_prefers_free_gate_when_pharolux_only_ties() -> None:
     from app.navigation import HybridStep, plan_cyno_support_route
 
     systems = dict([
@@ -290,11 +290,12 @@ def test_cyno_support_uses_bridge_only_for_valid_pharolux_shortcut() -> None:
         nearby_step_limit=0,
     )
     assert support.systems == ("UALX-3", "H-HWQR")
-    assert [step.kind for step in support.steps] == ["bridge"]
-    assert support.bridge_count == 1
-    assert support.gate_count == 0
+    # Equal travel length: ordinary gate wins over a paid bridge.
+    assert [step.kind for step in support.steps] == ["gate"]
+    assert support.bridge_count == 0
+    assert support.gate_count == 1
     assert support.available is True
-    assert support.segments[0].role == "pharolux_bridge_then_travel"
+    assert support.segments[0].role == "travel_ahead_to_cyno_waypoint"
 
 
 def test_cyno_support_does_not_use_pharolux_bridge_for_non_bridge_ship() -> None:

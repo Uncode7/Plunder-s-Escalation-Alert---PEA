@@ -379,15 +379,20 @@ def plan_gate_route_with_ansiblex(
                 continue
             wormhole_graph.setdefault(system, []).append(hub)
             wormhole_graph.setdefault(hub, []).append(system)
-    # state cost: total travel steps, ordinary gates, Ansiblex crossings, wormholes
+    # Cost policy: shortest route first.  When the number of travel steps is
+    # tied, prefer free ordinary gates over paid/special shortcuts.  This is
+    # especially important for cyno-support routing: two gates must beat an
+    # equally long Ansiblex/bridge-assisted itinerary so the planner does not
+    # waste fuel/bridge resources or blue-timer budget for no time saving.
+    # tuple = total steps, shortcut crossings, Ansiblex crossings, wormholes
     best: dict[str, tuple[int, int, int, int]] = {start: (0, 0, 0, 0)}
     parent: dict[str, tuple[str, HybridStep] | None] = {start: None}
     frontier: list[tuple[int, int, int, int, str]] = [(0, 0, 0, 0, start)]
 
     while frontier:
-        steps_used, gates_used, ansiblex_used, wormholes_used, current = heapq.heappop(frontier)
+        steps_used, shortcuts_used, ansiblex_used, wormholes_used, current = heapq.heappop(frontier)
         current_cost = best.get(current)
-        if current_cost != (steps_used, gates_used, ansiblex_used, wormholes_used):
+        if current_cost != (steps_used, shortcuts_used, ansiblex_used, wormholes_used):
             continue
         if current == target:
             break
@@ -397,7 +402,7 @@ def plan_gate_route_with_ansiblex(
             transitions.append((
                 neighbor,
                 HybridStep(current, neighbor, "ansiblex", 0.0, link.id),
-                (1, 0, 1, 0),
+                (1, 1, 1, 0),
             ))
         for neighbor in stargates.get(current, ()):
             normalized = str(neighbor).strip().upper()
@@ -405,13 +410,13 @@ def plan_gate_route_with_ansiblex(
                 transitions.append((
                     normalized,
                     HybridStep(current, normalized, "gate"),
-                    (1, 1, 0, 0),
+                    (1, 0, 0, 0),
                 ))
         for neighbor in wormhole_graph.get(current, ()):
             transitions.append((
                 neighbor,
                 HybridStep(current, neighbor, "wormhole"),
-                (1, 0, 0, 1),
+                (1, 1, 0, 1),
             ))
 
         for neighbor, step, delta in transitions:
@@ -605,7 +610,10 @@ def plan_cyno_support_route(
             # Every jump leg may use its own Pharolux. There is deliberately no
             # global bridge-count cap; a shortcut is selected only when it really
             # reduces the cyno pilot's remaining travel for this leg.
-            if chosen_pharolux is not None and len(chosen_pharolux[2]) <= normal_cost:
+            # A Pharolux bridge is a shortcut, not a tie-break winner.  If the
+            # cyno can reach the waypoint in the same number of steps by gates,
+            # keep the free gate route.  Bridge only when it strictly saves travel.
+            if chosen_pharolux is not None and len(chosen_pharolux[2]) < normal_cost:
                 append_segment(
                     "pharolux_bridge_then_travel",
                     step,
@@ -936,7 +944,10 @@ def plan_gate_multi_stop_route(
     final_index = (targets.index(final_name) + 1) if final_name in targets else 0
 
     def score(route: GateTravelRoute) -> tuple[int, int, int]:
-        return route.total_steps, route.gate_count, route.ansiblex_count
+        # Equal-length multi-stop legs prefer fewer paid Ansiblex crossings.
+        # Gate count is only a final deterministic tiebreaker because with the
+        # same total step count, fewer Ansiblex naturally means more gates.
+        return route.total_steps, route.ansiblex_count, route.gate_count
 
     order: tuple[int, ...]
     if preserve_order:

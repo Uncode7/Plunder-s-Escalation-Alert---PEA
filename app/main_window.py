@@ -1112,7 +1112,7 @@ class MainWindow(QMainWindow):
         title_row = QHBoxLayout()
         self.app_title_label = QLabel(APP_TITLE)
         self.app_title_label.setObjectName("appTitle")
-        self.app_subtitle_label = QLabel("EVE Online escalation monitor")
+        self.app_subtitle_label = QLabel(self.tr("app_subtitle"))
         self.app_subtitle_label.setObjectName("appSubtitle")
         title_row.addWidget(self.app_title_label)
         title_row.addWidget(self.app_subtitle_label)
@@ -3692,17 +3692,6 @@ class MainWindow(QMainWindow):
             return override
         return ship.consumption_per_ly if ship.consumption_per_ly > 0 else None
 
-    def _store_ship_consumption(self, ship: JumpShip | None, edit: QLineEdit) -> None:
-        if ship is None:
-            return
-        parsed = self._parse_money_value(edit.text())
-        values = self._fuel_consumption_overrides()
-        if parsed is not None and parsed > 0:
-            values[str(ship.type_id)] = float(parsed)
-        elif str(ship.type_id) in values:
-            values.pop(str(ship.type_id), None)
-        self.config.set("navigation_fuel_consumption_overrides", values)
-
     def reset_fuel_consumption_override(self, scope: str) -> None:
         combo = self.escalation_ship_combo if scope == "escalation" else self.fuel_ship_combo
         ship = self._selected_jump_ship(combo)
@@ -5406,13 +5395,6 @@ class MainWindow(QMainWindow):
         self.config.set("navigation_isotope_prices", prices)
         self.save_settings()
 
-    def _save_escalation_consumption(self) -> None:
-        self._store_ship_consumption(
-            self._selected_jump_ship(self.escalation_ship_combo),
-            self.escalation_consumption_edit,
-        )
-        self.save_settings()
-
     def on_escalation_profile_changed(self, *_args: object) -> None:
         profile_key = self._escalation_profile_key()
         selected = str(self.config.get("escalation_jump_ship", "") or "")
@@ -5464,18 +5446,18 @@ class MainWindow(QMainWindow):
         for edit in self.findChildren(QLineEdit):
             if edit.placeholderText().strip():
                 continue
-            edit.setPlaceholderText("Teste de tela · exemplo de preenchimento")
+            edit.setPlaceholderText(self.tr("ui_demo_line_placeholder"))
         for editor in self.findChildren(QTextEdit):
             if editor.placeholderText().strip():
                 continue
             editor.setPlaceholderText(
-                "Testes de tela\nExemplo de conteúdo para conferir espaço, fonte e rolagem."
+                self.tr("ui_demo_multiline_placeholder")
             )
         for combo in self.findChildren(QComboBox):
             if combo.isEditable() and combo.lineEdit() is not None:
                 line_edit = combo.lineEdit()
                 if line_edit is not None and not line_edit.placeholderText().strip():
-                    line_edit.setPlaceholderText("Teste de tela")
+                    line_edit.setPlaceholderText(self.tr("ui_demo_short_placeholder"))
         # Refresh visual-only rows after all translated headers exist.
         self.populate_intel_history()
         self._render_killfeed_cache()
@@ -5488,10 +5470,10 @@ class MainWindow(QMainWindow):
                 "timestamp": now - 18,
                 "channel": "east.imperium",
                 "systems": ["3L3N-X"],
-                "author": "Teste de tela",
+                "author": self.tr("ui_demo_intel_author"),
                 "state": "trigger",
                 "map_state": "danger",
-                "message": "Testes de tela · neutros em 3L3N-X, possível gate camp.",
+                "message": self.tr("ui_demo_intel_neutrals"),
                 "demo": True,
             },
             {
@@ -5501,7 +5483,7 @@ class MainWindow(QMainWindow):
                 "author": "Scout Example",
                 "state": "clear",
                 "map_state": "clear",
-                "message": "6X7-JO clear · testes de tela.",
+                "message": self.tr("ui_demo_intel_clear"),
                 "demo": True,
             },
             {
@@ -5511,7 +5493,7 @@ class MainWindow(QMainWindow):
                 "author": "Intel Tester",
                 "state": "always",
                 "map_state": "danger",
-                "message": "Testes de tela · frota reportada entre UALX-3 e ABE-M2.",
+                "message": self.tr("ui_demo_intel_fleet"),
                 "demo": True,
             },
             {
@@ -5521,7 +5503,7 @@ class MainWindow(QMainWindow):
                 "author": "Status Bot",
                 "state": "ignore",
                 "map_state": "",
-                "message": "Teste de tela · mensagem ignorada pela regra status.",
+                "message": self.tr("ui_demo_intel_ignored"),
                 "demo": True,
             },
             {
@@ -5531,7 +5513,7 @@ class MainWindow(QMainWindow):
                 "author": "Eveie S'sylistha",
                 "state": "trigger",
                 "map_state": "danger",
-                "message": "G1-0UI LOSER18q · testes de tela com texto mais comprido.",
+                "message": self.tr("ui_demo_intel_long"),
                 "demo": True,
             },
         ]
@@ -5663,6 +5645,8 @@ class MainWindow(QMainWindow):
         self.map_follow_zoom_checkbox.setText(self.tr("map_follow_force_zoom"))
         self.map_reset_detached_button.setText(self.tr("map_detached_reset"))
         self.map_return_attached_button.setText(self.tr("map_attach"))
+        if self._detached_map_window is not None:
+            self._detached_map_window.apply_translations(self.tr)
         self.map_display_settings_close_button.setText(self.tr("close"))
         self.map_feeds_toggle_button.setText(self.tr("map_compact_feeds"))
         self.map_panels_toggle_button.setText(self.tr("map_compact_panels"))
@@ -6867,7 +6851,8 @@ class MainWindow(QMainWindow):
             self.start_windows_checkbox.blockSignals(True)
             self.start_windows_checkbox.setChecked(not enabled)
             self.start_windows_checkbox.blockSignals(False)
-            QMessageBox.warning(self, self.tr("autostart_title"), error)
+            message = self.tr("autostart_windows_only") if error == "unsupported_platform" else error
+            QMessageBox.warning(self, self.tr("autostart_title"), message)
         self.save_settings()
 
     def open_donate_link(self) -> None:
@@ -7679,52 +7664,6 @@ class MainWindow(QMainWindow):
         except ValueError:
             return True
         return datetime.now(timezone.utc) - updated > timedelta(days=maximum_age_days)
-
-    def offer_universe_download_if_missing(self) -> None:
-        if self._universe_prompt_shown or self.universe.ready:
-            return
-        self._universe_prompt_shown = True
-        prompt = QMessageBox(self)
-        prompt.setIcon(QMessageBox.Icon.Information)
-        prompt.setWindowTitle(self.tr("map_download_prompt_title"))
-        prompt.setText(self.tr("map_download_prompt_body", size=SDE_DOWNLOAD_ESTIMATE))
-        download_button = prompt.addButton(
-            self.tr("download_now"),
-            QMessageBox.ButtonRole.AcceptRole,
-        )
-        prompt.addButton(
-            self.tr("not_now"),
-            QMessageBox.ButtonRole.RejectRole,
-        )
-        prompt.setDefaultButton(download_button)
-        prompt.exec()
-        self.tabs.setCurrentIndex(self.planner_tab_index)
-        self.planner_tabs.setCurrentIndex(3)
-        self.market_rules_tabs.setCurrentIndex(0)
-        self.universe_dialog.show()
-        self.universe_dialog.raise_()
-        if prompt.clickedButton() is download_button:
-            self.update_universe()
-        else:
-            self.start_map_attention()
-
-    def start_map_attention(self) -> None:
-        if self.universe.ready:
-            return
-        if self._lite_mode:
-            self.statusBar().showMessage(self.tr("map_download_required_status"), 12000)
-            return
-        self.universe_dialog.show()
-        self.universe_dialog.raise_()
-        self.map_attention_timer.start()
-        self.toggle_map_attention()
-        self.statusBar().showMessage(self.tr("map_download_required_status"), 12000)
-        self.tray.showMessage(
-            self.tr("map_download_required_title"),
-            self.tr("map_download_required_body"),
-            QSystemTrayIcon.MessageIcon.Warning,
-            8000,
-        )
 
     def stop_map_attention(self) -> None:
         self.map_attention_timer.stop()
@@ -8613,22 +8552,6 @@ class MainWindow(QMainWindow):
         self.save_settings()
         self.show_cached_navigation()
 
-    @staticmethod
-    def _character_location_stale(
-        character: dict[str, object],
-        maximum_age_seconds: int = 75,
-    ) -> bool:
-        if not character.get("current_system_name"):
-            return True
-        updated_text = str(character.get("location_updated_at", "") or "")
-        if not updated_text:
-            return True
-        try:
-            updated = datetime.fromisoformat(updated_text)
-        except ValueError:
-            return True
-        return (datetime.now() - updated).total_seconds() > maximum_age_seconds
-
     def on_main_tab_changed(self, index: int) -> None:
         runtime_marker(
             "main_tab_changed",
@@ -9102,8 +9025,20 @@ class MainWindow(QMainWindow):
 
         payload = dict(source)
         next_target = targets[target_position]
+        # A target that is already the conduit/cyno starting system is a real
+        # escalation stop even though it creates no travel edge.  Keep that stop
+        # attached to the sequential slice for display/accounting instead of
+        # silently making the following system look like stop #1.  ESI delivery
+        # still starts with the next travelled leg, so no pointless waypoint is
+        # sent back to the system the pilots are already in.
+        current_start_target = next((
+            target
+            for target, index in zip(targets, indexes)
+            if index == start_index and target == current_system
+        ), "")
         payload.update({
             "targets": [next_target],
+            "current_start_target": current_start_target,
             "route_systems": leg_systems,
             "black_ops_route": leg_systems,
             "steps": leg_steps,
@@ -10948,66 +10883,6 @@ class MainWindow(QMainWindow):
         ]
         self._render_killfeed_losses(losses)
 
-    def _demo_killfeed_losses(self) -> list[RegionalLoss]:
-        """Return non-persistent regional losses for layout calibration."""
-        selected_region = (
-            self.killfeed_region_combo.currentText().strip()
-            if hasattr(self, "killfeed_region_combo") else ""
-        )
-        systems = [
-            (name, int(details.get("id", 0) or 0))
-            for name, details in self.map_tool.data.systems.items()
-            if int(details.get("id", 0) or 0) > 0
-            and (not selected_region or str(details.get("region", "")) == selected_region)
-        ]
-        if not systems:
-            systems = [
-                (name, int(details.get("id", 0) or 0))
-                for name, details in self.map_tool.data.systems.items()
-                if int(details.get("id", 0) or 0) > 0
-            ]
-        fallback = [("UALX-3", 30000001), ("ABE-M2", 30000002), ("IL-YTR", 30000003)]
-        systems = systems[:5] or fallback
-        now = datetime.now(timezone.utc)
-        result: list[RegionalLoss] = []
-        # A dense recent cluster intentionally exercises the mini battle-report
-        # anti-flood row while the UI calibration placeholders are enabled.
-        battle_system_name, battle_system_id = systems[0]
-        for index in range(16):
-            system_name, system_id = battle_system_name, battle_system_id
-            brave = index < 11
-            result.append(RegionalLoss(
-                killmail_id=9_900_000_000 + index,
-                timestamp=(now - timedelta(minutes=index)).isoformat().replace("+00:00", "Z"),
-                solar_system_id=system_id,
-                ship_type_id=17_701 + index,
-                character_id=9_100_000 + index,
-                corporation_id=9_200_000 + index,
-                alliance_id=9_300_001 if brave else 9_300_002,
-                total_value=float((index + 2) * 85_000_000),
-                ship_name=("Ferox" if brave else "Hurricane"),
-                pilot_name=f"Teste de tela {index + 1}",
-                corporation_name=("Brave United" if brave else "Initiative Test Corp"),
-                alliance_name=("Brave Collective" if brave else "The Initiative"),
-            ))
-        for offset, ship in enumerate(("Redeemer", "Ishtar", "Sabre"), start=1):
-            system_name, system_id = systems[(offset + 2) % len(systems)]
-            result.append(RegionalLoss(
-                killmail_id=9_901_000_000 + offset,
-                timestamp=(now - timedelta(minutes=38 + offset * 7)).isoformat().replace("+00:00", "Z"),
-                solar_system_id=system_id,
-                ship_type_id=18_000 + offset,
-                character_id=9_110_000 + offset,
-                corporation_id=9_210_000 + offset,
-                alliance_id=9_310_000 + offset,
-                total_value=float(offset * 420_000_000),
-                ship_name=ship,
-                pilot_name=f"Recent loss {offset}",
-                corporation_name="Example Corp",
-                alliance_name="Neutral Alliance",
-            ))
-        return result
-
     def _loss_is_blue(
         self,
         loss: RegionalLoss,
@@ -11652,20 +11527,6 @@ class MainWindow(QMainWindow):
             return
         self.attach_map()
 
-    def relocate_detached_map(self) -> None:
-        """Recover the detached map without changing opacity/topmost settings."""
-
-        window = self._detached_map_window
-        if window is None:
-            return
-        screen = self.screen() or QApplication.primaryScreen()
-        if screen is None:
-            return
-        window.relocate(screen.availableGeometry(), preserve_size=True)
-        window.raise_()
-        self._queue_detached_map_geometry_save()
-        QTimer.singleShot(0, self.map_tool.fit_map)
-
     def show_map_display_settings(self) -> None:
         # The settings window is independent of PEARL and temporarily topmost
         # whenever the live map is detached, so an overlay can never trap the
@@ -11749,6 +11610,7 @@ class MainWindow(QMainWindow):
             return
         if self._detached_map_window is None:
             self._detached_map_window = DetachedMapWindow(None)
+            self._detached_map_window.apply_translations(self.tr)
             self._detached_map_window.closing.connect(self.attach_map)
             self._detached_map_window.resized.connect(self.map_tool.fit_map)
             self._detached_map_window.geometryChanged.connect(
@@ -13793,6 +13655,9 @@ class MainWindow(QMainWindow):
                         "jump_route": result.get("route_systems", []),
                     },
                     result.get("targets", []),
+                    current_start_target=str(
+                        result.get("current_start_target", "") or ""
+                    ).strip().upper(),
                 )
             )
             self.navigation_multi_cyno_route_text.clear()
@@ -13843,6 +13708,9 @@ class MainWindow(QMainWindow):
                     "jump_route": result.get("route_systems", []),
                 },
                 targets,
+                current_start_target=str(
+                    result.get("current_start_target", "") or ""
+                ).strip().upper(),
             )
         )
         self.navigation_multi_cyno_route_text.setHtml(
@@ -13994,26 +13862,6 @@ class MainWindow(QMainWindow):
         """Compatibility alias retained for older UI/tests."""
         self.send_recommended_black_ops_waypoints()
 
-    def on_route_waypoints_sent(self, result: object) -> None:
-        payload = result if isinstance(result, dict) else {}
-        updated_record = payload.get("character_record")
-        if isinstance(updated_record, dict):
-            characters = self._esi_characters()
-            character_id = int(updated_record.get("character_id", 0) or 0)
-            for index, character in enumerate(characters):
-                if int(character.get("character_id", 0) or 0) == character_id:
-                    characters[index] = dict(updated_record)
-                    break
-            self._save_esi_characters(characters)
-        self.navigation_status_label.setText(
-            self.tr(
-                "navigation_waypoints_sent",
-                character=str(payload.get("character", "")),
-                count=int(payload.get("count", 0) or 0),
-                final=str(payload.get("final", "")),
-            )
-        )
-
     def on_navigation_calculated(self, result: object) -> None:
         if not isinstance(result, dict):
             return
@@ -14131,8 +13979,12 @@ class MainWindow(QMainWindow):
         result: dict[str, object],
         highlight_targets: Iterable[str] = (),
         open_cyno_targets: Iterable[str] = (),
+        current_start_target: str = "",
     ) -> str:
         targets = {str(value).strip().upper() for value in highlight_targets if str(value).strip()}
+        current_stop = str(current_start_target or "").strip().upper()
+        if current_stop:
+            targets.add(current_stop)
         open_cyno = {
             str(value).strip().upper()
             for value in open_cyno_targets
@@ -14168,6 +14020,16 @@ class MainWindow(QMainWindow):
             return f'<span style="color:#edf5f0;font-weight:700;">{escaped}</span>'
 
         rows: list[str] = []
+        if current_stop and current_stop in targets:
+            current_text = html.escape(
+                self.tr("route_current_escalation_stop", system=current_stop)
+            )
+            rows.append(
+                '<div style="margin:3px 0 7px 0;padding:5px 7px;'
+                'background:#2a210d;border-left:3px solid #e4bc55;'
+                'color:#e4bc55;font-weight:900;">'
+                f'{current_text}</div>'
+            )
         for index, step in enumerate(steps, start=1):
             start = str(step.get("from", "") or "").strip().upper()
             target = str(step.get("to", "") or "").strip().upper()
@@ -14199,13 +14061,27 @@ class MainWindow(QMainWindow):
         self, result: dict[str, object], highlight_targets: Iterable[str] = ()
     ) -> str:
         open_cyno_targets = audit_route_payload(result).cyno_light_waypoints
+        target_values = [
+            str(value).strip().upper()
+            for value in highlight_targets
+            if str(value).strip()
+        ]
+        cyno_origin = str(result.get("cyno_origin", "") or "").strip().upper()
+        current_start_target = str(
+            result.get("current_start_target", "") or ""
+        ).strip().upper()
         route_html = self._format_hybrid_steps_html(
             {
                 "steps": result.get("cyno_steps", result.get("gate_steps", [])),
                 "jump_route": result.get("cyno_route", result.get("gate_route", [])),
             },
-            highlight_targets,
+            target_values,
             open_cyno_targets,
+            current_start_target=(
+                current_start_target
+                if current_start_target and current_start_target == cyno_origin
+                else (cyno_origin if target_values and target_values[0] == cyno_origin else "")
+            ),
         )
         if not bool(result.get("cyno_route_available", True)):
             warning = html.escape(self.tr("navigation_cyno_route_unavailable"))
@@ -14214,20 +14090,6 @@ class MainWindow(QMainWindow):
                 f'{warning}</div>'
             )
         return route_html
-
-    def _format_cyno_route_plain(self, result: dict[str, object]) -> str:
-        open_cyno_targets = audit_route_payload(result).cyno_light_waypoints
-        route_text = self._format_hybrid_steps_plain(
-            {
-                "steps": result.get("cyno_steps", result.get("gate_steps", [])),
-                "jump_route": result.get("cyno_route", result.get("gate_route", [])),
-            },
-            open_cyno_targets,
-        )
-        if not bool(result.get("cyno_route_available", True)):
-            warning = self.tr("navigation_cyno_route_unavailable")
-            return f"{route_text}\n\n{warning}" if route_text else warning
-        return route_text
 
     def display_navigation_result(self, result: dict[str, object]) -> None:
         if str(result.get("jump_profile", "")) == "gates":
@@ -14451,48 +14313,6 @@ class MainWindow(QMainWindow):
             )
         )
 
-    def on_destination_sent(self, result: object) -> None:
-        payload = result if isinstance(result, dict) else {}
-        updated_record = payload.get("character_record")
-        if isinstance(updated_record, dict):
-            characters = self._esi_characters()
-            character_id = int(updated_record.get("character_id", 0) or 0)
-            for index, character in enumerate(characters):
-                if int(character.get("character_id", 0) or 0) == character_id:
-                    characters[index] = dict(updated_record)
-                    break
-            self._save_esi_characters(characters)
-        character_name = str(payload.get("character", ""))
-        target_system = str(payload.get("system", "") or "").upper()
-        self._explicit_map_route_source = "esi"
-        if isinstance(updated_record, dict):
-            origin = str(updated_record.get("current_system_name", "") or "").upper()
-            route = (
-                plan_gate_route_with_ansiblex(
-                    self.universe.stargates, self._ansiblex_links(), origin, target_system,
-                    int(updated_record.get("character_id", 0) or 0),
-                    False,
-                )
-                if origin and target_system else None
-            )
-            if route is not None and character_name:
-                self.character_gate_routes[character_name] = {
-                    "systems": list(route.systems),
-                    "steps": [step.to_dict() for step in route.steps],
-                    "gate_count": route.gate_count,
-                    "ansiblex_count": route.ansiblex_count,
-                }
-                self._save_character_gate_routes()
-                if hasattr(self, "map_tool"):
-                    QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
-        self.navigation_status_label.setText(
-            self.tr(
-                "navigation_destination_sent",
-                character=character_name,
-                system=target_system,
-            )
-        )
-
     def on_default_purchase_price_changed(self) -> None:
         if self._loading_my_escalations:
             return
@@ -14508,24 +14328,6 @@ class MainWindow(QMainWindow):
             return
         self.default_purchase_price_edit.setText(self._format_money_value(value))
         self.config.set("default_purchase_price_millions", value)
-
-    def _manual_offer_matcher(self) -> AlertMatcher:
-        faction_profiles = deepcopy(self.collect_faction_profiles())
-        for profile in faction_profiles.values():
-            if isinstance(profile, dict):
-                profile["enabled"] = True
-        return AlertMatcher(
-            self.universe.system_to_region,
-            self.universe.regions,
-            split_lines(self.extra_systems_edit.toPlainText()),
-            [],
-            [],
-            keyword_mode="any",
-            exact_system_match=False,
-            faction_filters=faction_profiles,
-            allow_unknown_faction=True,
-            selected_faction="",
-        )
 
     def _resolve_manual_system_token(self, token: str) -> str:
         normalized = str(token or "").strip().upper()
@@ -15369,11 +15171,11 @@ class MainWindow(QMainWindow):
     def _populate_demo_escalation_rows(self) -> tuple[float, float]:
         """Populate the table only, without writing simulated escalations to config."""
         demos = [
-            ("Concluída", "UALX-3\n4j · 3.82 LY\n3.450 Helium Isotopes", "Tenerifis", "Teste de tela", "2026-08-04 09:20", "18:42", "2026-08-05 04:20", 150.0, 482.0),
-            ("Concluída", "ABE-M2\n2j · rota somente por gates", "Tenerifis", "Seller Example", "2026-08-04 08:41", "23:07", "2026-08-05 03:41", 145.0, 315.0),
-            ("Concluída", "3L3N-X\n6j · 5.12 LY\n4.880 Hydrogen Isotopes", "Tenerifis", "Screen Tester", "2026-08-03 23:02", "16:21", "2026-08-04 18:02", 160.0, 690.0),
-            ("Concluída", "IL-YTR\nAnsiblex + 1 gate normal", "Tenerifis", "Layout Pilot", "2026-08-03 21:45", "20:56", "2026-08-04 16:45", 150.0, 228.0),
-            ("Falhou", "6X7-JO\nTeste de tela · rota cancelada", "Tenerifis", "Demo Seller", "2026-08-03 20:10", "07:14", "2026-08-04 15:10", 120.0, 0.0),
+            (self.tr("my_status_completed"), "UALX-3\n4j · 3.82 LY\n3.450 Helium Isotopes", "Tenerifis", self.tr("ui_demo_seller"), "2026-08-04 09:20", "18:42", "2026-08-05 04:20", 150.0, 482.0),
+            (self.tr("my_status_completed"), self.tr("ui_demo_gate_route", system="ABE-M2"), "Tenerifis", "Seller Example", "2026-08-04 08:41", "23:07", "2026-08-05 03:41", 145.0, 315.0),
+            (self.tr("my_status_completed"), "3L3N-X\n6j · 5.12 LY\n4.880 Hydrogen Isotopes", "Tenerifis", "Screen Tester", "2026-08-03 23:02", "16:21", "2026-08-04 18:02", 160.0, 690.0),
+            (self.tr("my_status_completed"), self.tr("ui_demo_ansiblex_route", system="IL-YTR"), "Tenerifis", "Layout Pilot", "2026-08-03 21:45", "20:56", "2026-08-04 16:45", 150.0, 228.0),
+            (self.tr("my_status_failed"), self.tr("ui_demo_cancelled_route", system="6X7-JO"), "Tenerifis", "Demo Seller", "2026-08-03 20:10", "07:14", "2026-08-04 15:10", 120.0, 0.0),
         ]
         total_paid = 0.0
         total_loot = 0.0
@@ -15391,7 +15193,7 @@ class MainWindow(QMainWindow):
             for column, value in values.items():
                 item = QTableWidgetItem(str(value))
                 item.setData(Qt.ItemDataRole.UserRole + 5, True)
-                item.setToolTip("Testes de tela · linha simulada e não persistente.")
+                item.setToolTip(self.tr("ui_demo_row_tooltip"))
                 font = item.font()
                 font.setItalic(True)
                 item.setFont(font)
@@ -15402,9 +15204,9 @@ class MainWindow(QMainWindow):
                 editor = QLineEdit(f"{number:.1f}")
                 editor.setAlignment(Qt.AlignmentFlag.AlignRight)
                 editor.setEnabled(False)
-                editor.setToolTip("Teste de tela")
+                editor.setToolTip(self.tr("ui_demo_short_placeholder"))
                 self.my_escalations_table.setCellWidget(row, column, editor)
-            remove_button = QPushButton("Teste")
+            remove_button = QPushButton(self.tr("test"))
             remove_button.setEnabled(False)
             self.my_escalations_table.setCellWidget(row, 10, remove_button)
             total_paid += paid

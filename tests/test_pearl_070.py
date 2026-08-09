@@ -39,11 +39,11 @@ def sample_snapshot() -> dict[str, object]:
 
 
 def test_release_identity_is_070() -> None:
-    assert '__version__ = "0.8.0"' in source("app/__init__.py")
-    assert "PEARL/0.8.0" in source("app/universe.py")
-    assert "PEARL/0.8.0" in source("app/killfeed.py")
-    assert "PEARL/0.8.0" in source("app/map_live_data.py")
-    assert "PEARL 0.8.0" in source("build_exe.bat")
+    assert '__version__ = "0.8.2"' in source("app/__init__.py")
+    assert "PEARL/0.8.2" in source("app/universe.py")
+    assert "PEARL/0.8.2" in source("app/killfeed.py")
+    assert "PEARL/0.8.2" in source("app/map_live_data.py")
+    assert "PEARL 0.8.2" in source("build_exe.bat")
 
 
 def test_pathfinder_snapshot_normalizes_only_wormholes() -> None:

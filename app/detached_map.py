@@ -22,7 +22,7 @@ class DragAnchor(QWidget):
         self.resize(240, 30)
         self.setMinimumWidth(160)
         self.setCursor(Qt.CursorShape.SizeAllCursor)
-        self.setToolTip("Segure e arraste esta barra para mover o mapa destacado")
+        self.setToolTip("")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._offset = QPoint()
         self._dragging = False
@@ -36,7 +36,7 @@ class DragAnchor(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 0, 8, 0)
         layout.setSpacing(4)
-        self.label = QLabel("•••  MOVER MAPA  •••", self)
+        self.label = QLabel("", self)
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.label, 1)
@@ -100,7 +100,7 @@ class ResizeAnchor(QWidget):
         super().__init__(parent)
         self.setFixedSize(20, 20)
         self.setCursor(Qt.CursorShape.SizeFDiagCursor)
-        self.setToolTip("Arraste para redimensionar o mapa destacado")
+        self.setToolTip("")
         self._resizing = False
         self._start_global = QPoint()
         self._start_geometry = QRect()
@@ -162,7 +162,7 @@ class DetachedMapWindow(QWidget):
         # No owner is intentional. An owned top-level Tool window can raise the
         # PEARL main window whenever the detached map is clicked on Windows.
         super().__init__(None)
-        self.setWindowTitle("PEARL Map")
+        self.setWindowTitle("PEARL")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAutoFillBackground(False)
         self.setStyleSheet("QWidget { background: transparent; }")
@@ -193,6 +193,13 @@ class DetachedMapWindow(QWidget):
         self.resize_anchor = ResizeAnchor(self)
         self.set_handles_visible(False)
         self._apply_flags()
+
+    def apply_translations(self, translator) -> None:  # type: ignore[no-untyped-def]
+        """Refresh text owned by the detached native map window."""
+        self.setWindowTitle(translator("map_detached_window_title"))
+        self.anchor.label.setText(translator("map_detached_move"))
+        self.anchor.setToolTip(translator("map_detached_move_tooltip"))
+        self.resize_anchor.setToolTip(translator("map_detached_resize_tooltip"))
 
     def _apply_flags(self) -> None:
         # Recreating a visible native window with setWindowFlags() can reset its
@@ -288,9 +295,6 @@ class DetachedMapWindow(QWidget):
         self._surface = requested
         if target is not None:
             self.map_holder.setCurrentWidget(target)
-
-    def current_surface(self) -> str:
-        return self._surface
 
     def relocate(self, available: QRect, *, preserve_size: bool = True) -> None:
         """Place the map safely on a visible monitor without changing options."""

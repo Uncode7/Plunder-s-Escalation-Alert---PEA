@@ -11,11 +11,11 @@ def source(relative: str) -> str:
 
 
 def test_version_is_080_everywhere_that_identifies_current_build() -> None:
-    assert '__version__ = "0.8.0"' in source("app/__init__.py")
-    assert "PEARL/0.8.0" in source("app/universe.py")
-    assert "PEARL/0.8.0" in source("app/killfeed.py")
-    assert "PEARL/0.8.0" in source("app/map_live_data.py")
-    assert "PEARL 0.8.0" in source("build_exe.bat")
+    assert '__version__ = "0.8.2"' in source("app/__init__.py")
+    assert "PEARL/0.8.2" in source("app/universe.py")
+    assert "PEARL/0.8.2" in source("app/killfeed.py")
+    assert "PEARL/0.8.2" in source("app/map_live_data.py")
+    assert "PEARL 0.8.2" in source("build_exe.bat")
 
 
 def test_splash_is_translucent_but_content_is_full_opacity_for_three_seconds() -> None:

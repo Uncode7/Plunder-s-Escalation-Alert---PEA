@@ -44,7 +44,9 @@ from app.app_paths import log_path
 from app.crash_diagnostics import install_crash_diagnostics, runtime_marker
 from app.update_manager import redirect_to_newer_local_build
 from app.main_window import MainWindow
-from app.splash import PearlSplash
+from app.splash import PearlSplash, SLAZANGER_SMT_URL
+from app.config import ConfigStore
+from app.translations import translate
 
 
 SINGLE_INSTANCE_NAME = "PEARL-Plunders-Escalation-Alerts-Routes-Locals"
@@ -123,7 +125,13 @@ def main() -> int:
     splash: PearlSplash | None = None
     splash_started_at = 0.0
     if not args.minimized:
-        splash = PearlSplash()
+        splash_language = str(ConfigStore().get("language", "en") or "en")
+        splash_credit = translate(
+            splash_language,
+            "splash_credit",
+            url=SLAZANGER_SMT_URL,
+        )
+        splash = PearlSplash(splash_credit)
         splash_started_at = time.monotonic()
         runtime_marker("splash_show")
         splash.show_centered(app)

@@ -30,10 +30,9 @@ def test_detached_map_uses_native_windows_move_resize_without_resetting_options(
     assert "self.anchor = DragAnchor(self)" in detached
     assert "self.resize_anchor = ResizeAnchor(self)" in detached
     assert "WM_NCLBUTTONDOWN" in preview
-    relocate = main.split("def relocate_detached_map", 1)[1].split("def show_map_display_settings", 1)[0]
-    assert "map_opacity_slider.setValue" not in relocate
-    assert "map_always_top_checkbox.setChecked" not in relocate
-    assert "map_handles_checkbox.setChecked" not in relocate
+    assert "def relocate_detached_map" not in main
+    reset = main.split("def reset_detached_map_geometry", 1)[1].split("def detach_map", 1)[0]
+    assert "window.relocate(screen.availableGeometry(), preserve_size=True)" in reset
 
 
 def test_active_client_focus_is_separate_from_route_origin() -> None:
@@ -42,8 +41,8 @@ def test_active_client_focus_is_separate_from_route_origin() -> None:
     preview = source("app/preview_tool.py")
     assert "active_or_last_eve_character" in main
     assert "active_or_last_eve_character" in preview
-    focus_origin = widget.split("def _focus_origin_system", 1)[1].split("def _market_map_events", 1)[0]
-    assert "active_character_provider" not in focus_origin
+    assert "def _focus_origin_system" not in widget
+    assert "def focus_active_character_region" in widget
 
 
 def test_esi_partial_authorization_remains_connected_and_reconnectable() -> None:

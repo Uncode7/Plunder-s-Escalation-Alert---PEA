@@ -141,15 +141,6 @@ class EveClient:
     profile_key: str = ""
 
 
-@dataclass(frozen=True)
-class ParsedHotkey:
-    text: str
-    key: str
-    ctrl: bool = False
-    alt: bool = False
-    shift: bool = False
-    win: bool = False
-
 
 _KEY_ALIASES = {
     "ESC": "Escape",
@@ -251,21 +242,6 @@ def normalize_hotkey(text: str) -> str:
     return "+".join((*ordered, key))
 
 
-def parse_hotkey(text: str) -> ParsedHotkey | None:
-    normalized = normalize_hotkey(text)
-    if not normalized:
-        return None
-    parts = normalized.split("+")
-    key = parts[-1]
-    return ParsedHotkey(
-        text=normalized,
-        key=key,
-        ctrl="Ctrl" in parts[:-1],
-        alt="Alt" in parts[:-1],
-        shift="Shift" in parts[:-1],
-        win="Win" in parts[:-1],
-    )
-
 
 def _event_key_name(event: QKeyEvent) -> str:
     key = event.key()
@@ -318,15 +294,24 @@ class HotkeyCaptureEdit(QLineEdit):
     def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._capture_prompt = "Press the desired hotkey"
+        self._idle_placeholder = "Click and press a key"
+        self._idle_tooltip = "Click here, then press the desired hotkey. Delete/Backspace clears it."
         self._capturing = False
         self._previous_text = ""
         self.setReadOnly(True)
         self.setText(normalize_hotkey(text))
-        self.setPlaceholderText("Click and press a key")
-        self.setToolTip("Click here, then press the desired hotkey. Delete/Backspace clears it.")
+        self.setPlaceholderText(self._idle_placeholder)
+        self.setToolTip(self._idle_tooltip)
 
     def setCapturePrompt(self, text: str) -> None:
-        self._capture_prompt = str(text or "Press the desired hotkey")
+        self._capture_prompt = str(text or self._capture_prompt)
+
+    def setIdleText(self, placeholder: str, tooltip: str) -> None:
+        self._idle_placeholder = str(placeholder or self._idle_placeholder)
+        self._idle_tooltip = str(tooltip or self._idle_tooltip)
+        if not self._capturing:
+            self.setPlaceholderText(self._idle_placeholder)
+        self.setToolTip(self._idle_tooltip)
 
     def _begin_capture(self) -> None:
         if not self._capturing:
@@ -340,7 +325,7 @@ class HotkeyCaptureEdit(QLineEdit):
     def _finish_capture(self) -> None:
         self._capturing = False
         self.setStyleSheet("")
-        self.setPlaceholderText("Click and press a key")
+        self.setPlaceholderText(self._idle_placeholder)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         super().mousePressEvent(event)
@@ -929,20 +914,6 @@ class WindowsApi:
         if not user32.ClientToScreen(hwnd, ctypes.byref(point)):
             return (0, 0)
         return (int(point.x), int(point.y))
-
-    @staticmethod
-    def window_rect(hwnd: int) -> tuple[int, int, int, int]:
-        if not IS_WINDOWS or not hwnd:
-            return (0, 0, 0, 0)
-        rect = RECT()
-        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
-            return (0, 0, 0, 0)
-        return (
-            int(rect.left),
-            int(rect.top),
-            max(0, int(rect.right - rect.left)),
-            max(0, int(rect.bottom - rect.top)),
-        )
 
 
 class DwmThumbnail:
@@ -3020,10 +2991,6 @@ class PreviewManager(QWidget):
             display.apply_profile()
         self.save()
 
-    def apply_global_to_all(self) -> None:
-        self.apply_global_size_to_all()
-        self.apply_global_opacity_to_all()
-
     def delete_profile(self, name: str) -> bool:
         if self.is_custom_profile(name):
             return self.remove_custom_window(name)
@@ -3321,6 +3288,9 @@ class PreviewToolWidget(QWidget):
         self.snap_distance.setSuffix(self.tr("preview_px_suffix"))
         self.active_border_width.setSuffix(self.tr("preview_px_suffix"))
         for edit in (self.profile_hotkey, self.cycle_next_hotkey, self.cycle_previous_hotkey, self.cycle_last_hotkey, self.toggle_previews_hotkey):
+            if isinstance(edit, HotkeyCaptureEdit):
+                edit.setCapturePrompt(self.tr("preview_hotkey_capture_prompt"))
+                edit.setIdleText(self.tr("preview_hotkey_placeholder"), self.tr("preview_hotkey_tooltip"))
             if not edit.text().strip():
                 edit.setPlaceholderText(self.tr("preview_hotkey_placeholder"))
             edit.setToolTip(self.tr("preview_hotkey_tooltip"))
@@ -3381,9 +3351,11 @@ class PreviewToolWidget(QWidget):
 
         self.clients_tabs = QTabWidget()
         self.client_table = QTableWidget(0, 6)
-        self.client_table.setHorizontalHeaderLabels(
-            ["Preview", "Character / source", "Window", "Hotkey", "Crop", "Actions"]
-        )
+        self.client_table.setHorizontalHeaderLabels([
+            self.tr("preview_column_preview"), self.tr("preview_column_character"),
+            self.tr("preview_column_window"), self.tr("preview_column_hotkey"),
+            self.tr("preview_column_crop"), self.tr("preview_column_actions"),
+        ])
         self.client_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.client_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.client_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -3399,7 +3371,7 @@ class PreviewToolWidget(QWidget):
         self.client_table.setColumnWidth(5, 96)
         self.client_table.itemSelectionChanged.connect(self._on_table_selection_changed)
         self.client_table.cellDoubleClicked.connect(self._edit_client_hotkey_from_table)
-        self.clients_tabs.addTab(self.client_table, "Clients")
+        self.clients_tabs.addTab(self.client_table, "")
 
         self.hotswap_table = QTableWidget(0, 2)
         self.hotswap_table.setSelectionBehavior(
@@ -3412,7 +3384,7 @@ class PreviewToolWidget(QWidget):
         hotswap_header = self.hotswap_table.horizontalHeader()
         hotswap_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         hotswap_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.clients_tabs.addTab(self.hotswap_table, "Hotswap")
+        self.clients_tabs.addTab(self.hotswap_table, "")
         clients_layout.addWidget(self.clients_tabs)
 
         self.other_windows_toggle = QToolButton()
@@ -3852,7 +3824,7 @@ class PreviewToolWidget(QWidget):
             hotswap_name.setData(Qt.ItemDataRole.UserRole, key)
             self.hotswap_table.setItem(row, 1, hotswap_name)
             if client is not None:
-                kind = "EVE" if client.is_eve else (client.executable or "Window")
+                kind = "EVE" if client.is_eve else (client.executable or self.tr("preview_column_window"))
                 window_text = f"{kind} · {client.title}"
             else:
                 window_text = self.tr("preview_offline_saved")
@@ -3970,7 +3942,7 @@ class PreviewToolWidget(QWidget):
         self._other_window_items = self.manager.available_windows()
         self.other_window_combo.clear()
         for item in self._other_window_items:
-            label = f"{item.executable or 'Window'} · {item.title}"
+            label = f"{item.executable or self.tr('preview_column_window')} · {item.title}"
             self.other_window_combo.addItem(label)
         self.other_window_combo.setEnabled(bool(self._other_window_items))
 

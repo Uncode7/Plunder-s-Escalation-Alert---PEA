@@ -24,14 +24,6 @@ class AnsiblexLink:
     state: str = "active"
     disabled_until: float = 0.0
 
-    def other_end(self, system: str) -> str:
-        normalized = system.strip().upper()
-        if normalized == self.from_system:
-            return self.to_system
-        if normalized == self.to_system:
-            return self.from_system
-        return ""
-
     def available_for(self, character_id: int | None = None) -> bool:
         if not self.enabled or self.state == "disabled":
             return False
@@ -192,13 +184,6 @@ def merge_ansiblex_links(
         add(item)
     return result
 
-
-def links_for_system(links: Iterable[AnsiblexLink], system: str) -> list[AnsiblexLink]:
-    normalized = str(system or "").strip().upper()
-    return [
-        link for link in links
-        if normalized in {link.from_system, link.to_system}
-    ]
 
 
 def remove_links_for_system(

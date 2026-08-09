@@ -27,7 +27,7 @@ class DetachedTimerWindow(QWidget):
         self._background_opacity = 0
         self._applying_flags = False
 
-        self.setWindowTitle("PEARL Timer")
+        self.setWindowTitle(self.source.text("timers_overlay_window_title"))
         self.setObjectName("detachedTimerWindow")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet(
@@ -74,9 +74,10 @@ class DetachedTimerWindow(QWidget):
         self.root_layout.addWidget(self.content, 1)
 
         self.anchor = DragAnchor(self)
-        self.anchor.label.setText("•••  MOVER TIMER  •••")
-        self.anchor.setToolTip("Segure e arraste esta barra para mover o timer destacado")
+        self.anchor.label.setText(self.source.text("timers_overlay_move"))
+        self.anchor.setToolTip(self.source.text("timers_overlay_move_tooltip"))
         self.resize_anchor = ResizeAnchor(self)
+        self.resize_anchor.setToolTip(self.source.text("timers_overlay_resize_tooltip"))
 
         self.refresh_timer = QTimer(self)
         self.refresh_timer.setInterval(100)
@@ -173,6 +174,10 @@ class DetachedTimerWindow(QWidget):
         self.refresh_from_source()
 
     def refresh_from_source(self) -> None:
+        self.setWindowTitle(self.source.text("timers_overlay_window_title"))
+        self.anchor.label.setText(self.source.text("timers_overlay_move"))
+        self.anchor.setToolTip(self.source.text("timers_overlay_move_tooltip"))
+        self.resize_anchor.setToolTip(self.source.text("timers_overlay_resize_tooltip"))
         self.clock_label.setText(self.source.clock_label.text())
         if self.source._running:
             self.toggle_button.setText(self.source.text("timers_pause"))

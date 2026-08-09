@@ -355,6 +355,78 @@ class TeamworkLedgerStore:
         return [run for run in self.runs() if not bool(run.get("settled", False))]
 
     @staticmethod
+    def credit_history_rows(runs: Iterable[dict[str, object]]) -> list[dict[str, object]]:
+        """Flatten immutable per-run member credits for audit/display.
+
+        The loot sold after a fleet session is physically pooled, but the weight
+        that earns each pilot a share is created run by run.  Keep those original
+        credits visible so the final pooled payment can always be explained.
+        """
+        rows: list[dict[str, object]] = []
+        for run in runs:
+            if not isinstance(run, dict):
+                continue
+            run_id = str(run.get("id", "") or "")
+            run_name = str(run.get("name", "") or "")
+            closed_at = str(run.get("closed_at", "") or "")
+            settled = bool(run.get("settled", False))
+            settlement_id = str(run.get("settlement_id", "") or "")
+            escalations = run.get("escalations", [])
+            escalation_count = len(escalations) if isinstance(escalations, list) else 0
+            members = run.get("members", [])
+            if not isinstance(members, list):
+                continue
+            for member in members:
+                if not isinstance(member, dict):
+                    continue
+                name = str(member.get("name", "") or "").strip()
+                member_id = str(member.get("member_id", "") or "").strip()
+                if not name and not member_id:
+                    continue
+                loot_credit = _safe_float(member.get("estimated_loot_share_millions"))
+                profit_credit = _safe_float(member.get("estimated_profit_millions"))
+                investment_credit = _safe_float(member.get("investment_share_millions"))
+                if (
+                    abs(loot_credit) <= 1e-9
+                    and abs(profit_credit) <= 1e-9
+                    and abs(investment_credit) <= 1e-9
+                ):
+                    continue
+                rows.append({
+                    "run_id": run_id,
+                    "run_name": run_name,
+                    "closed_at": closed_at,
+                    "settled": settled,
+                    "settlement_id": settlement_id,
+                    "escalation_count": escalation_count,
+                    "member_id": member_id,
+                    "name": name or member_id,
+                    "estimated_loot_millions": loot_credit,
+                    "estimated_profit_millions": profit_credit,
+                    "investment_share_millions": investment_credit,
+                })
+        rows.sort(key=lambda row: (str(row.get("closed_at", "")), str(row.get("run_name", "")), str(row.get("name", "")).casefold()), reverse=True)
+        return rows
+
+    def outstanding_credit_history(self) -> list[dict[str, object]]:
+        return self.credit_history_rows(self.unsettled_runs())
+
+    def outstanding_payout_preview(self, net_sale_isk: int) -> list[dict[str, object]]:
+        """Return one global credit balance per pilot across every unpaid run."""
+        return self.payout_preview(self.unsettled_runs(), net_sale_isk)
+
+    def settle_outstanding_runs(
+        self, *, net_sale_isk: int, note: str = ""
+    ) -> dict[str, object]:
+        """Settle the complete unpaid pool as one real-sale accounting event."""
+        runs = self.unsettled_runs()
+        return self.settle_runs(
+            [str(run.get("id", "") or "") for run in runs],
+            net_sale_isk=net_sale_isk,
+            note=note,
+        )
+
+    @staticmethod
     def aggregate_member_weights(runs: Iterable[dict[str, object]]) -> list[dict[str, object]]:
         rows: dict[str, dict[str, object]] = {}
         for run in runs:

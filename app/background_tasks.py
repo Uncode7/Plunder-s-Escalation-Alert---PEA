@@ -52,9 +52,6 @@ class BackgroundTaskHub:
     def is_active(self, key: str, *, include_queued: bool = True) -> bool:
         return key in self._active or (include_queued and key in self._queued_keys)
 
-    def is_group_active(self, group: str) -> bool:
-        return bool(group and (group in self._active_groups or self._pending_groups.get(group)))
-
     def active_keys(self) -> tuple[str, ...]:
         return tuple(self._active)
 

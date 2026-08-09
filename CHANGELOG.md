@@ -1,3 +1,26 @@
+## PEARL 0.8.2
+
+- Completes a full eight-language UI catalog audit across pt-BR, English, Spanish, French, German, Italian, Russian and Simplified Chinese. Every catalog now carries the same 1,209 keys and the audit validates formatting placeholders in every language.
+- Replaces the remaining silent English fallbacks in legacy and dynamically reached labels, including Preview crop presets, Intel state/filter labels, map kill labels, route hints, Teamwork history labels and other older UI paths.
+- Moves remaining user-visible hard-coded Portuguese/English strings into the translation catalog, including detached-map/timer chrome, demo/calibration content, Preview headers/placeholders and startup copy.
+- Polishes awkward interface copy, including the Pathfinder loading message, and removes Portuguese leakage found in French route/ship wording.
+- Adds `tools/audit_i18n.py`, which audits the entire catalog rather than only known call sites, checks placeholder parity, detects Portuguese leakage and flags user-visible prose that bypasses i18n, including f-string UI literals.
+- Audits runtime source paths and removes 24 high-confidence unused function/method definitions plus one unused class while retaining documented Qt callbacks, HTTP overrides, public/tested helpers and compatibility aliases.
+- Adds `tools/audit_source_paths.py` so new zero-reference runtime definitions must be classified instead of silently accumulating.
+- Preserves the 0.8.1 pooled Teamwork settlement and route-cost logic, the 0.8.0 integration pass, Pathfinder privacy boundary and all existing updater behavior.
+- No authenticated PEARL ESI scope changed.
+
+## PEARL 0.8.1
+
+- Reworks Teamwork real-sale accounting into one pooled unpaid credit ledger: every archived unpaid run contributes its original per-player loot credit, while the actual net sale is distributed once across the combined balance of all unpaid runs.
+- Keeps immutable per-run/per-player credit rows in the upper Teamwork history while the lower settlement table aggregates the total credit, percentage, actual payout and actual profit owed to each member across the complete unpaid pool.
+- Prevents selecting individual historical runs from splitting a real-sale settlement into separate batches; settling the sale closes every run represented by the current unpaid pool in one accounting event.
+- Fixes shortest-route presentation when an escalation is already in the system where the conduit/cyno route starts. The zero-travel escalation remains the first stop for route accounting/display while ESI correctly sends only the next travelled leg.
+- Changes equal-step gate routing to prefer free ordinary gates over Ansiblex/wormhole shortcuts. Multi-stop gate routes inherit the same lower-shortcut-cost tiebreak.
+- Changes Pharolux cyno support so a bridge is selected only when it strictly reduces the number of cyno travel steps; an equal-length all-gate route wins to avoid unnecessary fuel/bridge use and jump-timer impact.
+- Preserves the 0.8.0 Teamwork/map integration, ADM display, Pathfinder WebView2 integration, sequential route delivery and 0.7.9 route-integrity contract.
+- No authenticated PEARL ESI scope changed.
+
 ## PEARL 0.8.0
 
 - Presents the startup splash as image + credit only and keeps it visible for at least three seconds so the main-window construction does not flash through startup.

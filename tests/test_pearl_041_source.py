@@ -9,9 +9,9 @@ def source(relative: str) -> str:
 
 
 def test_version_is_043() -> None:
-    assert '__version__ = "0.8.0"' in source("app/__init__.py")
-    assert "PEARL/0.8.0" in source("app/universe.py")
-    assert "PEARL/0.8.0" in source("app/killfeed.py")
+    assert '__version__ = "0.8.2"' in source("app/__init__.py")
+    assert "PEARL/0.8.2" in source("app/universe.py")
+    assert "PEARL/0.8.2" in source("app/killfeed.py")
 
 
 def test_all_dense_tabs_have_scroll_fallbacks() -> None:
@@ -35,7 +35,7 @@ def test_temporary_demo_content_is_disabled_for_existing_and_new_configs() -> No
     assert 'self.data["ui_demo_placeholders"] = False' in config
     assert 'self._demo_ui = False' in main
     assert 'self._demo_ui = False' in timers
-    assert 'setPlaceholderText("Nome da atividade")' in timers
+    assert 'setPlaceholderText(self.text("timers_activity_placeholder"))' in timers
 
 
 def test_map_and_feed_use_splitters_instead_of_crushing() -> None:
