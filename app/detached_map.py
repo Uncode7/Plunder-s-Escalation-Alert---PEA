@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QCloseEvent, QMouseEvent, QMoveEvent, QResizeEvent, QShowEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QStackedLayout, QVBoxLayout, QWidget
 
 from .preview_tool import IS_WINDOWS, WindowsApi
 
@@ -22,7 +22,7 @@ class DragAnchor(QWidget):
         self.resize(240, 30)
         self.setMinimumWidth(160)
         self.setCursor(Qt.CursorShape.SizeAllCursor)
-        self.setToolTip("Segure e arraste esta barra para mover o mapa destacado")
+        self.setToolTip("")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._offset = QPoint()
         self._dragging = False
@@ -36,7 +36,7 @@ class DragAnchor(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 0, 8, 0)
         layout.setSpacing(4)
-        self.label = QLabel("•••  MOVER MAPA  •••", self)
+        self.label = QLabel("", self)
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.label, 1)
@@ -100,7 +100,7 @@ class ResizeAnchor(QWidget):
         super().__init__(parent)
         self.setFixedSize(20, 20)
         self.setCursor(Qt.CursorShape.SizeFDiagCursor)
-        self.setToolTip("Arraste para redimensionar o mapa destacado")
+        self.setToolTip("")
         self._resizing = False
         self._start_global = QPoint()
         self._start_geometry = QRect()
@@ -162,7 +162,7 @@ class DetachedMapWindow(QWidget):
         # No owner is intentional. An owned top-level Tool window can raise the
         # PEARL main window whenever the detached map is clicked on Windows.
         super().__init__(None)
-        self.setWindowTitle("PEARL Map")
+        self.setWindowTitle("PEARL")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAutoFillBackground(False)
         self.setStyleSheet("QWidget { background: transparent; }")
@@ -179,9 +179,12 @@ class DetachedMapWindow(QWidget):
         root.setSpacing(0)
 
         self.map_host = QWidget(self)
-        self.map_holder = QVBoxLayout(self.map_host)
+        self.map_holder = QStackedLayout(self.map_host)
         self.map_holder.setContentsMargins(0, 0, 0, 0)
-        self.map_holder.setSpacing(0)
+        self.map_holder.setStackingMode(QStackedLayout.StackingMode.StackOne)
+        self._map_widget: QWidget | None = None
+        self._pathfinder_widget: QWidget | None = None
+        self._surface = "map"
         root.addWidget(self.map_host, 1)
 
         # The handles float above the live map instead of occupying layout rows.
@@ -190,6 +193,13 @@ class DetachedMapWindow(QWidget):
         self.resize_anchor = ResizeAnchor(self)
         self.set_handles_visible(False)
         self._apply_flags()
+
+    def apply_translations(self, translator) -> None:  # type: ignore[no-untyped-def]
+        """Refresh text owned by the detached native map window."""
+        self.setWindowTitle(translator("map_detached_window_title"))
+        self.anchor.label.setText(translator("map_detached_move"))
+        self.anchor.setToolTip(translator("map_detached_move_tooltip"))
+        self.resize_anchor.setToolTip(translator("map_detached_resize_tooltip"))
 
     def _apply_flags(self) -> None:
         # Recreating a visible native window with setWindowFlags() can reset its
@@ -245,8 +255,46 @@ class DetachedMapWindow(QWidget):
             self._position_handles()
 
     def set_map_widget(self, widget: QWidget) -> None:
+        self._map_widget = widget
         if self.map_holder.indexOf(widget) < 0:
             self.map_holder.addWidget(widget)
+        if self._surface == "map":
+            self.map_holder.setCurrentWidget(widget)
+
+    def release_map_widget(self, widget: QWidget | None = None) -> QWidget | None:
+        """Detach the live map cleanly before it returns to PEARL's splitter.
+
+        QStackedLayout may keep a reparented current widget hidden.  Explicitly
+        removing it from the detached layout prevents the map from becoming an
+        invisible child after the first detach/attach cycle on Windows.
+        """
+        target = widget if widget is not None else self._map_widget
+        if target is None:
+            return None
+        if self.map_holder.indexOf(target) >= 0:
+            self.map_holder.removeWidget(target)
+        if target is self._map_widget:
+            self._map_widget = None
+        return target
+
+    def set_pathfinder_widget(self, widget: QWidget | None) -> None:
+        if widget is None:
+            return
+        self._pathfinder_widget = widget
+        if self.map_holder.indexOf(widget) < 0:
+            self.map_holder.addWidget(widget)
+        if self._surface == "pathfinder":
+            self.map_holder.setCurrentWidget(widget)
+
+    def show_surface(self, surface: str) -> None:
+        requested = "pathfinder" if str(surface).casefold() == "pathfinder" else "map"
+        target = self._pathfinder_widget if requested == "pathfinder" else self._map_widget
+        if target is None:
+            requested = "map"
+            target = self._map_widget
+        self._surface = requested
+        if target is not None:
+            self.map_holder.setCurrentWidget(target)
 
     def relocate(self, available: QRect, *, preserve_size: bool = True) -> None:
         """Place the map safely on a visible monitor without changing options."""

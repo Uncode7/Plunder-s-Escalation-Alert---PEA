@@ -6,7 +6,7 @@ def source(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 def test_version_0410():
-    assert '__version__ = "0.6.2"' in source("app/__init__.py")
+    assert '__version__ = "0.8.6"' in source("app/__init__.py")
 
 def test_recommend_button_and_shortest_route_placeholder_are_present():
     main = source("app/main_window.py")
@@ -16,7 +16,7 @@ def test_recommend_button_and_shortest_route_placeholder_are_present():
 def test_detached_primary_button_returns_map_and_handles_are_overlay_widgets():
     main = source("app/main_window.py")
     detached = source("app/detached_map.py")
-    assert 'self.attach_map()' in main[main.index('def toggle_detached_map'):main.index('def relocate_detached_map')]
+    assert 'self.attach_map()' in main[main.index('def toggle_detached_map'):main.index('def show_map_display_settings')]
     assert 'self.anchor = DragAnchor(self)' in detached
     assert 'self.resize_anchor = ResizeAnchor(self)' in detached
     assert 'WindowsApi.begin_window_move' in detached

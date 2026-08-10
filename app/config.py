@@ -8,6 +8,7 @@ from typing import Any
 from .app_paths import config_path, legacy_config_path
 from .esi_settings import DEFAULT_ESI_CLIENT_ID, DEFAULT_REDIRECT_URI
 from .fuel import DEFAULT_ISOTOPE_PRICES
+from .teamwork_receipts import EVE_MAIL_COLORS, safe_eve_color
 
 DEFAULT_FACTION_FILTERS: dict[str, dict[str, Any]] = {
     "angel": {
@@ -66,6 +67,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "minimize_to_tray": True,
     "start_with_windows": False,
     "check_updates_automatically": True,
+    "build_python_warning_dismissed_recommendation": "",
     "update_last_check_at": 0.0,
     "update_latest_version": "",
     "update_latest_release_url": "",
@@ -91,8 +93,25 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "preview_profile_schema_version": 0,
     "preview_keep_pea_on_top": True,
     "map_settings": {},
+    "map_live_metric": "",
+    "map_live_metric_scale": 100,
+    "map_live_metric_updated_at": 0.0,
+    "wormhole_connections_cache": [],
+    "wormhole_connections_updated_at": 0.0,
+    "pathfinder_url": "https://pathfinder.eve-linknet.com",
+    "pathfinder_integration_enabled": True,
+    "pathfinder_auto_detached_map": True,
+    "route_use_pathfinder_wormholes": False,
+    "pathfinder_connections_cache": [],
+    "pathfinder_snapshot_updated_at": 0.0,
+    "wormhole_seen_keys": [],
+    "wormhole_alert_enabled": True,
+    "wormhole_alert_sound_preset": "siren",
+    "wormhole_alert_custom_path": "",
+    "wormhole_alert_volume": 100,  # legacy; Thera/Turnur now follows intel_alert_volume
     "map_follow_active_force_zoom": True,
     "show_full_escalation_route": False,
+    "quick_route_auto_show_map": True,
     "prioritize_expiring_escalations": False,
     "map_intel_events": [],
     "intel_channel_patterns": ["int", "intel"],
@@ -121,6 +140,19 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "teamwork_escalations": [],
     "teamwork_minimum_loot_millions": 220.0,
     "teamwork_default_payer_member_id": "",
+    "teamwork_receipt_auto_send": False,
+    "teamwork_receipt_sender_character_id": 0,
+    "teamwork_receipt_include_paid_members": True,
+    "teamwork_receipt_extra_recipients": "",
+    # Empty subject/footer means "use the localized built-in default". This
+    # lets the automatic receipt follow the active PEARL language while still
+    # allowing a user to type a custom override.
+    "teamwork_receipt_subject": "",
+    "teamwork_receipt_intro": "",
+    "teamwork_receipt_footer": "",
+    "teamwork_receipt_color_tax": EVE_MAIL_COLORS["red"],
+    "teamwork_receipt_color_net": EVE_MAIL_COLORS["green"],
+    "teamwork_receipt_color_total": EVE_MAIL_COLORS["yellow"],
     "escalation_alarm_enabled": True,
     "escalation_alarm_warning_minutes": 60,
     "escalation_alarm_urgent_minutes": 30,
@@ -168,6 +200,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Ansiblex, hybrid gate legs or Pharolux independently and the choice is
     # persisted for the next launch.
     "route_gate_use_ansiblex": False,
+    "route_persist_on_close": False,
+    "lite_mode": False,
     "escalation_gate_use_ansiblex": False,
     "route_jump_hybrid_use_ansiblex": False,
     "route_jump_hybrid_max_normal_gates": 0,
@@ -194,6 +228,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "hybrid_route_warning_enabled": True,
     "pharolux_cache": {},
     "pharolux_global_cache": {"updated_at": 0.0, "structures": []},
+    "pharolux_allowed_alliance_names": ["Brave Collective"],
+    "pharolux_alliance_policy_v078": False,
     "ansiblex_cache_updated_at": 0.0,
     "structure_cache_refresh_seconds": 7200,
     # Maximum gate/Ansiblex distance from a Pharolux to each cyno waypoint.
@@ -258,8 +294,10 @@ class ConfigStore:
         self._migrate_faction_filters()
         self._migrate_esi_settings()
         self._migrate_navigation_settings()
+        self._migrate_pharolux_access_policy()
         self._migrate_intel_channel_patterns()
         self._migrate_sound_defaults()
+        self._migrate_teamwork_receipt_settings()
 
     def _migrate_legacy_channel(self) -> None:
         profiles = self.data.get("channel_profiles")
@@ -320,6 +358,27 @@ class ConfigStore:
         self.data["esi_redirect_uri"] = DEFAULT_REDIRECT_URI
 
 
+    def _migrate_pharolux_access_policy(self) -> None:
+        """Invalidate old standing-wide Pharolux caches once for 0.7.8.
+
+        Earlier builds treated any structure returned by ESI's accessible
+        structure search as a usable Pharolux.  In practice positive standing
+        alone does not grant beacon use.  0.7.8 limits the cache to the active
+        character's own alliance plus explicitly trusted alliance names
+        (BRAVE by default), so stale broader caches must not survive upgrade.
+        """
+        raw_names = self.data.get("pharolux_allowed_alliance_names", ["Brave Collective"])
+        if not isinstance(raw_names, list):
+            raw_names = ["Brave Collective"]
+        names = [str(value).strip() for value in raw_names if str(value).strip()]
+        if "Brave Collective" not in names:
+            names.insert(0, "Brave Collective")
+        self.data["pharolux_allowed_alliance_names"] = list(dict.fromkeys(names))
+        if not bool(self.data.get("pharolux_alliance_policy_v078", False)):
+            self.data["pharolux_cache"] = {}
+            self.data["pharolux_global_cache"] = {"updated_at": 0.0, "structures": []}
+            self.data["pharolux_alliance_policy_v078"] = True
+
     def _migrate_intel_channel_patterns(self) -> None:
         """Keep PEARL's first-run Intel filters without overwriting user edits."""
         raw = self.data.get("intel_channel_patterns", ["int", "intel"])
@@ -348,6 +407,20 @@ class ConfigStore:
         self.data["market_default_sound_preset"] = "coin_insert"
         self.data["market_coin_default_migrated"] = True
 
+    def _migrate_teamwork_receipt_settings(self) -> None:
+        """Normalize 0.8.5 receipt defaults to the EVE Mail-safe 0.8.6 contract."""
+        legacy_footer = "Não responda este e-mail automático, dúvidas DM no Discord do Plunder."
+        if str(self.data.get("teamwork_receipt_footer", "") or "").strip() == legacy_footer:
+            self.data["teamwork_receipt_footer"] = ""
+        if str(self.data.get("teamwork_receipt_subject", "") or "").strip() == "Recibo Leeroy 10-10":
+            self.data["teamwork_receipt_subject"] = ""
+        for key, fallback in (
+            ("teamwork_receipt_color_tax", EVE_MAIL_COLORS["red"]),
+            ("teamwork_receipt_color_net", EVE_MAIL_COLORS["green"]),
+            ("teamwork_receipt_color_total", EVE_MAIL_COLORS["yellow"]),
+        ):
+            self.data[key] = safe_eve_color(self.data.get(key, fallback), fallback)
+
     def _migrate_navigation_settings(self) -> None:
         try:
             legacy_passengers = int(
@@ -375,6 +448,9 @@ class ConfigStore:
         # versions shared one checkbox, which made enabling Ansiblex for a
         # stargate route unexpectedly enable hybrid jump shortcuts as well.
         self.data.setdefault("route_gate_use_ansiblex", False)
+        self.data.setdefault("route_persist_on_close", False)
+        self.data.setdefault("route_use_pathfinder_wormholes", False)
+        self.data.setdefault("lite_mode", False)
         self.data.setdefault("escalation_gate_use_ansiblex", False)
         self.data.setdefault("route_jump_hybrid_use_ansiblex", False)
         self.data.setdefault("route_jump_hybrid_max_normal_gates", 0)

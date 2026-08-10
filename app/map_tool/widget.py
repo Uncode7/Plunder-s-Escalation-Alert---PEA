@@ -488,9 +488,6 @@ class InteractiveMapView(QGraphicsView):
             else (self.property("label_add_escalation_monitor") or "Add to escalation monitoring")
         )
         favorite = menu.addAction(self.property("label_add_favorite") or "Add to favorites")
-        escalation = menu.addAction(
-            self.property("label_select_escalation") or "Select escalation here"
-        )
         complete_actions: dict[object, str] = {}
         active_escalations = self._context_escalations.get(name.strip().upper(), [])
         if active_escalations:
@@ -562,8 +559,6 @@ class InteractiveMapView(QGraphicsView):
             self.toggleEscalationMonitoringRequested.emit(name)
         elif chosen is favorite:
             self.addFavoriteRequested.emit(name)
-        elif chosen is escalation:
-            self.selectEscalationRequested.emit(name)
         elif chosen in complete_actions:
             entry_id = complete_actions[chosen]
             if entry_id:
@@ -604,6 +599,9 @@ class MapToolWidget(QWidget):
         "region_font": 20.5,
         "region_label_x": -53.0,
         "region_label_y": -21.0,
+        "adm_font": 8.5,
+        "adm_label_x": 9.0,
+        "adm_label_y": 10.0,
         "gate_width": 1.8,
         "marker_scale": 1.0,
         "label_min_zoom": 0.0,
@@ -641,13 +639,23 @@ class MapToolWidget(QWidget):
         self._animated_intel_markers: list[dict[str, object]] = []
         self._animated_market_markers: list[dict[str, object]] = []
         self._animated_pharolux_markers: list[dict[str, object]] = []
+        self._animated_wormhole_markers: list[dict[str, object]] = []
         self._animated_route_items: list[dict[str, object]] = []
         self._jump_range_simulations: list[dict[str, object]] = []
         self._loading_route_visibility = False
         self._loading = True
+        self._lite_mode = bool(self.config.get("lite_mode", False))
         self._last_render_duration_ms = 0.0
         self._hover_highlight_items: list[QGraphicsEllipseItem] = []
         self._detached_mode = False
+        self._live_metric_key = ""
+        self._live_metric_scale = 100
+        self._live_metric_data: dict[str, dict[str, object]] = {}
+        self._adm_data: dict[str, dict[str, object]] = {}
+        self._sovereignty_data: dict[str, dict[str, object]] = {}
+        self._blue_sovereignty_alliance_ids: set[int] = set()
+        self._wormhole_connections: list[dict[str, object]] = []
+        self._pathfinder_connections: list[dict[str, object]] = []
 
         self._build_ui()
         self._restore_settings()
@@ -659,7 +667,7 @@ class MapToolWidget(QWidget):
         # Low-frequency, visible-only sync prevents the former periodic UI hitch.
         self.refresh_timer = QTimer(self)
         self.refresh_timer.setTimerType(Qt.TimerType.VeryCoarseTimer)
-        self.refresh_timer.setInterval(30_000)
+        self.refresh_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.refresh_timer.timeout.connect(self.sync_dynamic_state)
         self.refresh_timer.start()
 
@@ -669,7 +677,18 @@ class MapToolWidget(QWidget):
         self.animation_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.animation_timer.setInterval(16)
         self.animation_timer.timeout.connect(self._update_animated_markers)
-        self.animation_timer.start()
+        if not self._lite_mode:
+            self.animation_timer.start()
+
+    def set_lite_mode(self, enabled: bool) -> None:
+        self._lite_mode = bool(enabled)
+        self.refresh_timer.setInterval(90_000 if self._lite_mode else 30_000)
+        if self._lite_mode:
+            self.animation_timer.stop()
+            # Redraw once in a stable phase so pulsing/dashed items stop moving.
+            self.render_map(fit=False)
+        elif not self.animation_timer.isActive():
+            self.animation_timer.start()
 
     def set_detached_background_opacity(self, value: int) -> None:
         self.view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -711,6 +730,135 @@ class MapToolWidget(QWidget):
     def text(self, key: str, **values: object) -> str:
         return self.translate(key, **values)
 
+    def set_live_metric_overlay(
+        self,
+        metric_key: str,
+        data: dict[str, dict[str, object]] | None,
+        scale: int,
+    ) -> None:
+        """Update the optional public-data metric layer without changing map layout."""
+        key = str(metric_key or "").strip()
+        normalized = {
+            str(system).strip().upper(): dict(value)
+            for system, value in (data or {}).items()
+            if str(system).strip() and isinstance(value, dict)
+        }
+        new_scale = max(25, min(250, int(scale)))
+        if (key, normalized, new_scale) == (self._live_metric_key, self._live_metric_data, self._live_metric_scale):
+            return
+        self._live_metric_key = key
+        self._live_metric_data = normalized
+        self._live_metric_scale = new_scale
+        self.render_map(fit=False)
+
+    def set_adm_details(self, data: dict[str, dict[str, object]] | None) -> None:
+        normalized = {
+            str(system).strip().upper(): dict(value)
+            for system, value in (data or {}).items()
+            if str(system).strip() and isinstance(value, dict)
+        }
+        if normalized == self._adm_data:
+            return
+        self._adm_data = normalized
+        self.render_map(fit=False)
+
+    @staticmethod
+    def _format_adm_component(value: object) -> str:
+        try:
+            return f"{float(value):.1f}"
+        except (TypeError, ValueError):
+            return "--"
+
+    def _adm_tooltip(self, system: str, entry: dict[str, object]) -> str:
+        indexes = entry.get("indexes", {})
+        indexes = indexes if isinstance(indexes, dict) else {}
+        return self.text(
+            "map_metric_adm_tooltip",
+            system=system,
+            adm=self._format_adm_component(entry.get("adm", entry.get("value"))),
+            military=self._format_adm_component(indexes.get("military")),
+            industry=self._format_adm_component(indexes.get("industry")),
+            strategic=self._format_adm_component(indexes.get("strategic")),
+        )
+
+    def set_sovereignty_overlay(
+        self,
+        data: dict[str, dict[str, object]] | None,
+        blue_alliance_ids: set[int] | None = None,
+    ) -> None:
+        normalized = {
+            str(system).strip().upper(): dict(value)
+            for system, value in (data or {}).items()
+            if str(system).strip() and isinstance(value, dict)
+        }
+        blue_ids = {int(value) for value in (blue_alliance_ids or set()) if int(value) > 0}
+        if normalized == self._sovereignty_data and blue_ids == self._blue_sovereignty_alliance_ids:
+            return
+        self._sovereignty_data = normalized
+        self._blue_sovereignty_alliance_ids = blue_ids
+        self.render_map(fit=False)
+
+    def set_wormhole_connections(self, connections: list[dict[str, object]] | None) -> None:
+        normalized = [dict(item) for item in (connections or []) if isinstance(item, dict)]
+        if normalized == self._wormhole_connections:
+            return
+        self._wormhole_connections = normalized
+        self.render_map(fit=False)
+
+    def set_pathfinder_connections(self, connections: list[dict[str, object]] | None) -> None:
+        normalized = [dict(item) for item in (connections or []) if isinstance(item, dict)]
+        if normalized == self._pathfinder_connections:
+            return
+        self._pathfinder_connections = normalized
+        self.render_map(fit=False)
+
+    @staticmethod
+    def _duration_text(seconds: float) -> str:
+        value = max(0, int(seconds))
+        hours, remainder = divmod(value, 3600)
+        minutes = remainder // 60
+        return f"{hours}h {minutes:02d}m" if hours else f"{minutes}m"
+
+    def _live_metric_tooltip(self, system: str, entry: dict[str, object]) -> str:
+        key = self._live_metric_key
+        count = int(float(entry.get("count", entry.get("value", 0)) or 0))
+        if key == "npc_kills":
+            return self.text("map_metric_npc_tooltip", system=system, count=count)
+        if key == "ship_jumps":
+            return self.text("map_metric_jumps_tooltip", system=system, count=count)
+        if key == "ship_kills":
+            return self.text("map_metric_ship_kills_tooltip", system=system, count=count)
+        if key == "pod_kills":
+            return self.text("map_metric_pod_kills_tooltip", system=system, count=count)
+        if key == "adm":
+            return self._adm_tooltip(system, entry)
+        if key == "skyhooks":
+            now = time.time()
+            rows = entry.get("skyhooks", [])
+            rows = rows if isinstance(rows, list) else []
+            details = []
+            for row in rows[:8]:
+                if not isinstance(row, dict):
+                    continue
+                start = row.get("start")
+                end = row.get("end")
+                try:
+                    start_value = float(start) if start is not None else None
+                    end_value = float(end) if end is not None else None
+                except (TypeError, ValueError):
+                    start_value = end_value = None
+                if start_value is not None and start_value > now:
+                    status = self.text("map_metric_skyhook_in", duration=self._duration_text(start_value - now))
+                elif end_value is not None and end_value > now:
+                    status = self.text("map_metric_skyhook_for", duration=self._duration_text(end_value - now))
+                else:
+                    status = self.text("map_metric_skyhook_now")
+                details.append(status)
+            return self.text(
+                "map_metric_skyhooks_tooltip", system=system, count=count, details="; ".join(details)
+            )
+        return system
+
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(8, 8, 8, 8)
@@ -719,11 +867,15 @@ class MapToolWidget(QWidget):
         self.toolbar_widget = QWidget(self)
         toolbar = QHBoxLayout(self.toolbar_widget)
         toolbar.setContentsMargins(0, 0, 0, 0)
+        self.universe_button = QToolButton()
+        self.universe_button.setText("🌌")
+        self.universe_button.setCheckable(True)
+        self.universe_button.setFixedSize(30, 26)
+        self.universe_button.setAutoRaise(False)
         self.region_label = QLabel()
         self.region_combo = NoWheelComboBox()
         self.region_combo.setMinimumWidth(92)
         self.region_combo.setMaximumWidth(155)
-        self.region_combo.addItem("Universe", "__universe__")
         for region in self.data.region_names():
             self.region_combo.addItem(region, region)
         self.search_edit = QLineEdit()
@@ -739,6 +891,7 @@ class MapToolWidget(QWidget):
         self.calibration_toggle = QToolButton()
         self.calibration_toggle.setCheckable(True)
         self.calibration_toggle.setArrowType(Qt.ArrowType.RightArrow)
+        toolbar.addWidget(self.universe_button)
         toolbar.addWidget(self.region_label)
         toolbar.addWidget(self.region_combo)
         toolbar.addWidget(self.search_edit)
@@ -760,6 +913,9 @@ class MapToolWidget(QWidget):
             ("region_font", 5.0, 36.0, 0.5),
             ("region_label_x", -100.0, 100.0, 1.0),
             ("region_label_y", -100.0, 100.0, 1.0),
+            ("adm_font", 5.0, 24.0, 0.5),
+            ("adm_label_x", -100.0, 100.0, 1.0),
+            ("adm_label_y", -100.0, 100.0, 1.0),
             ("gate_width", 0.2, 8.0, 0.1),
             ("marker_scale", 0.4, 4.0, 0.1),
             ("label_min_zoom", 0.0, 5.0, 0.05),
@@ -815,6 +971,7 @@ class MapToolWidget(QWidget):
         self.show_gates = QCheckBox()
         self.show_labels = QCheckBox()
         self.show_security = QCheckBox()
+        self.show_sovereignty = QCheckBox()
         self.show_characters = QCheckBox()
         self.show_escalations = QCheckBox()
         self.show_route = QCheckBox()
@@ -831,6 +988,7 @@ class MapToolWidget(QWidget):
             self.show_gates,
             self.show_labels,
             self.show_security,
+            self.show_sovereignty,
             self.show_characters,
             self.show_escalations,
             self.show_route,
@@ -993,6 +1151,7 @@ class MapToolWidget(QWidget):
         self.refreshAllRequested.emit()
 
     def _connect_signals(self) -> None:
+        self.universe_button.clicked.connect(self._show_universe_from_user)
         self.region_combo.currentIndexChanged.connect(self._on_region_changed)
         self.region_combo.activated.connect(lambda _index: self.manualRegionSelected.emit())
         self.search_button.clicked.connect(self.search_system)
@@ -1045,6 +1204,7 @@ class MapToolWidget(QWidget):
             self.show_gates,
             self.show_labels,
             self.show_security,
+            self.show_sovereignty,
             self.show_characters,
             self.show_escalations,
             self.show_route,
@@ -1112,12 +1272,18 @@ class MapToolWidget(QWidget):
     def _restore_settings(self) -> None:
         settings = self._settings()
         region = str(settings.get("region", "__universe__"))
-        index = self.region_combo.findData(region)
-        self.region_combo.setCurrentIndex(max(0, index))
+        if region == "__universe__":
+            self.region_combo.setCurrentIndex(-1)
+            self.universe_button.setChecked(True)
+        else:
+            index = self.region_combo.findData(region)
+            self.region_combo.setCurrentIndex(index if index >= 0 else -1)
+            self.universe_button.setChecked(index < 0)
         defaults = {
             self.show_gates: True,
             self.show_labels: True,
             self.show_security: True,
+            self.show_sovereignty: False,
             self.show_characters: True,
             self.show_escalations: True,
             self.show_route: True,
@@ -1134,6 +1300,7 @@ class MapToolWidget(QWidget):
             self.show_gates: "gates",
             self.show_labels: "labels",
             self.show_security: "security",
+            self.show_sovereignty: "sovereignty",
             self.show_characters: "characters",
             self.show_escalations: "escalations",
             self.show_route: "route",
@@ -1183,6 +1350,7 @@ class MapToolWidget(QWidget):
                 "gates": self.show_gates.isChecked(),
                 "labels": self.show_labels.isChecked(),
                 "security": self.show_security.isChecked(),
+                "sovereignty": self.show_sovereignty.isChecked(),
                 "characters": self.show_characters.isChecked(),
                 "escalations": self.show_escalations.isChecked(),
                 "route": self.show_route.isChecked(),
@@ -1209,6 +1377,7 @@ class MapToolWidget(QWidget):
 
     def apply_translations(self) -> None:
         self.region_label.setText(self.text("map_region"))
+        self.universe_button.setToolTip(self.text("map_universe_tooltip"))
         self.search_edit.setPlaceholderText(self.text("map_search_placeholder"))
         self.search_button.setText(self.text("map_search"))
         self.fit_button.setText(self.text("map_fit"))
@@ -1225,6 +1394,9 @@ class MapToolWidget(QWidget):
             "region_font": "map_cal_region_font",
             "region_label_x": "map_cal_region_offset_x",
             "region_label_y": "map_cal_region_offset_y",
+            "adm_font": "map_cal_adm_font",
+            "adm_label_x": "map_cal_adm_offset_x",
+            "adm_label_y": "map_cal_adm_offset_y",
             "gate_width": "map_cal_gate_width",
             "marker_scale": "map_cal_marker_scale",
             "label_min_zoom": "map_cal_label_min_zoom",
@@ -1238,6 +1410,7 @@ class MapToolWidget(QWidget):
         self.show_gates.setText(self.text("map_layer_gates"))
         self.show_labels.setText(self.text("map_layer_labels"))
         self.show_security.setText(self.text("map_layer_security"))
+        self.show_sovereignty.setText(self.text("map_layer_sovereignty"))
         self.show_characters.setText(self.text("map_layer_characters"))
         self.show_escalations.setText(self.text("map_layer_escalations"))
         self.show_route.setText(self.text("map_layer_route"))
@@ -1249,7 +1422,6 @@ class MapToolWidget(QWidget):
         self.accumulate_jump_ranges.setText(self.text("map_accumulate_jump_ranges"))
         self.clear_jump_ranges_button.setText(self.text("map_clear_jump_ranges"))
         self.follow_active_character.setText(self.text("map_follow_active"))
-        self.region_combo.setItemText(0, self.text("map_universe"))
         self.expansion_group.setTitle(self.text("map_expansion_group"))
         self.external_depth_spin.setPrefix(self.text("map_external_depth_prefix"))
         self.external_depth_spin.setSuffix(self.text("map_jumps_suffix"))
@@ -1388,6 +1560,10 @@ class MapToolWidget(QWidget):
             signal.emit(self.selected_system)
 
     def _on_region_changed(self, *_args: object) -> None:
+        if self.region_combo.currentIndex() >= 0:
+            self.universe_button.blockSignals(True)
+            self.universe_button.setChecked(False)
+            self.universe_button.blockSignals(False)
         if not self._loading:
             self.save_settings()
             self.render_map(fit=True)
@@ -1465,12 +1641,22 @@ class MapToolWidget(QWidget):
         self.manualRegionSelected.emit()
         self.show_region(region)
 
+    def _show_universe_from_user(self) -> None:
+        self.manualRegionSelected.emit()
+        self.region_combo.blockSignals(True)
+        self.region_combo.setCurrentIndex(-1)
+        self.region_combo.blockSignals(False)
+        self.universe_button.setChecked(True)
+        self.save_settings()
+        self.render_map(fit=True)
+
     def show_region(self, region: str) -> None:
         canonical = self.data.canonical_region(region)
         if not canonical:
             return
         index = self.region_combo.findData(canonical)
         if index >= 0:
+            self.universe_button.setChecked(False)
             self.region_combo.setCurrentIndex(index)
 
     def search_system(self) -> None:
@@ -1552,32 +1738,6 @@ class MapToolWidget(QWidget):
         jumps = int(self.config.get("intel_danger_jumps", 4) or 4)
         return self.data.combined_danger_coverage(self._danger_origins(), jumps)
 
-    def _focus_origin_system(self) -> str:
-        navigation_origin = str(self.config.get("navigation_origin", "manual") or "manual")
-        if navigation_origin == "manual":
-            manual = str(self.config.get("navigation_manual_system", "") or "").upper()
-            if manual:
-                return manual
-        try:
-            configured_id = int(
-                navigation_origin.split(":", 1)[1]
-                if navigation_origin.startswith("character:")
-                else self.config.get("intel_jump_range_character_id", 0) or 0
-            )
-        except (TypeError, ValueError):
-            configured_id = 0
-        for character in self.characters_provider():
-            try:
-                character_id = int(character.get("character_id", 0) or 0)
-            except (TypeError, ValueError):
-                continue
-            system = str(character.get("current_system_name", "") or "").upper()
-            if character_id == configured_id and system:
-                return system
-        # Following the active client changes only the visible region. It must
-        # never silently become the origin for route or jump-range calculations.
-        return self.selected_system
-
     def _market_map_events(self) -> list[dict[str, object]]:
         raw = self.config.get("map_market_events", [])
         if not isinstance(raw, list):
@@ -1604,10 +1764,13 @@ class MapToolWidget(QWidget):
         return result
 
     def _update_animated_markers(self) -> None:
+        if self._lite_mode:
+            return
         if not (self.isVisible() or self.view.isVisible()) or not (
             self._animated_intel_markers
             or self._animated_market_markers
             or self._animated_pharolux_markers
+            or self._animated_wormhole_markers
             or self._animated_route_items
         ):
             return
@@ -1631,7 +1794,10 @@ class MapToolWidget(QWidget):
             radius = base_radius * state.radius_factor
             item.setRect(point.x() - radius, point.y() - radius, radius * 2.0, radius * 2.0)
             fill = self._marker_color(color, state.opacity)
-            edge = self._marker_color(color.lighter(145), min(1.0, state.opacity + 0.18))
+            edge_source = marker.get("edge_color")
+            if not isinstance(edge_source, QColor):
+                edge_source = color.lighter(145)
+            edge = self._marker_color(edge_source, min(1.0, state.opacity + 0.18))
             item.setBrush(QBrush(fill))
             item.setPen(QPen(edge, max(1.5, base_radius * 0.22)))
 
@@ -1691,13 +1857,39 @@ class MapToolWidget(QWidget):
             outer.setPen(QPen(cyan, max(1.8, base_radius * (0.26 if highlighted else 0.18))))
             inner.setPen(QPen(inner_cyan, max(1.4, base_radius * (0.20 if highlighted else 0.14))))
 
+        for marker in self._animated_wormhole_markers:
+            outer = marker.get("outer")
+            stripe = marker.get("stripe")
+            if not isinstance(outer, QGraphicsEllipseItem) or not isinstance(stripe, QGraphicsEllipseItem):
+                continue
+            pen = stripe.pen()
+            try:
+                speed = float(marker.get("speed", 4.0) or 4.0)
+            except (TypeError, ValueError):
+                speed = 4.0
+            pen.setDashOffset(-(now * speed))
+            stripe.setPen(pen)
+            # The rotating hazard stripe now also breathes/blinks. Keep the
+            # minimum opacity high enough that the connection never disappears
+            # completely and remains readable on the dark map.
+            phase_offset = 0.0 if str(marker.get("hub", "")) == "Thera" else math.pi * 0.58
+            blink = (math.sin(now * 4.8 + phase_offset) + 1.0) * 0.5
+            outer.setOpacity(0.42 + blink * 0.48)
+            stripe.setOpacity(0.62 + blink * 0.38)
+
         for marker in self._animated_route_items:
             try:
                 speed = float(marker.get("speed", 10.0) or 10.0)
                 pulse_speed = float(marker.get("pulse_speed", 5.0) or 5.0)
             except (TypeError, ValueError):
                 speed, pulse_speed = 10.0, 5.0
-            route_pulse = 0.76 + ((math.sin(now * pulse_speed) + 1.0) * 0.12)
+            try:
+                pulse_min = float(marker.get("pulse_min", 0.76) or 0.0)
+                pulse_span = float(marker.get("pulse_span", 0.24) or 0.0)
+            except (TypeError, ValueError):
+                pulse_min, pulse_span = 0.76, 0.24
+            pulse_phase = (math.sin(now * pulse_speed) + 1.0) * 0.5
+            route_pulse = max(0.0, min(1.0, pulse_min + pulse_phase * pulse_span))
             dash_offset = -(now * speed)
             item = marker.get("item")
             base_pen = marker.get("pen")
@@ -1795,13 +1987,25 @@ class MapToolWidget(QWidget):
         if not active_system:
             return False
         active_region = self.data.system_region(active_system)
+        region_changed = False
         if active_region:
             index = self.region_combo.findData(active_region)
             if index >= 0 and self.region_combo.currentIndex() != index:
                 self.region_combo.setCurrentIndex(index)
+                region_changed = True
         self.selected_system = active_system
-        if fit:
-            self.render_map(fit=True)
+        # Focusing a client means focusing its system, not fitting the complete
+        # region. A full-region fit made the active client appear tiny/far away.
+        self.render_map(fit=False)
+        item = self._node_items.get(active_system)
+        if item is not None:
+            if fit or region_changed:
+                current_scale = float(self.view.transform().m11() or 0.0)
+                if current_scale < 1.20:
+                    self.view.resetTransform()
+                    self.view.scale(1.45, 1.45)
+            self.view.centerOn(item)
+        self._refresh_selection_details()
         return True
 
     def sync_dynamic_state(self, force: bool = False) -> None:
@@ -1857,6 +2061,7 @@ class MapToolWidget(QWidget):
             self._animated_intel_markers.clear()
             self._animated_market_markers.clear()
             self._animated_pharolux_markers.clear()
+            self._animated_wormhole_markers.clear()
             self._animated_route_items.clear()
             current = str(self.region_combo.currentData() or "__universe__")
             danger, danger_owners = self.danger_coverage()
@@ -1878,6 +2083,7 @@ class MapToolWidget(QWidget):
             self._animated_intel_markers.clear()
             self._animated_market_markers.clear()
             self._animated_pharolux_markers.clear()
+            self._animated_wormhole_markers.clear()
             self._animated_route_items.clear()
             self.status_label.setText(self.text("map_render_error", error=str(error)))
         finally:
@@ -1901,6 +2107,64 @@ class MapToolWidget(QWidget):
         font.setBold(bold)
         return font
 
+    def _wormhole_rows_tooltip(
+        self, hub: str, system: str, rows: list[dict[str, object]]
+    ) -> str:
+        details: list[str] = []
+        now_wormhole = time.time()
+        for row in rows:
+            signature = str(row.get("signature", "") or "").strip()
+            status = str(row.get("status", "active") or "active")
+            try:
+                expires = float(row.get("expires")) if row.get("expires") is not None else None
+            except (TypeError, ValueError):
+                expires = None
+            remaining = (
+                self._duration_text(expires - now_wormhole)
+                if expires is not None and expires > now_wormhole
+                else self.text("wormhole_time_unknown")
+            )
+            details.append(
+                self.text(
+                    "wormhole_map_detail",
+                    signature=signature or "?",
+                    status=status,
+                    remaining=remaining,
+                )
+            )
+        return self.text(
+            "wormhole_map_tooltip", hub=hub, system=system, details="\n".join(details)
+        )
+
+    def _draw_wormhole_ring(
+        self, point: QPointF, ring_radius: float, hub: str, tooltip: str, z_value: float
+    ) -> None:
+        accent = QColor("#f4d35e") if hub == "Thera" else QColor("#e5383b")
+        base_ring = self.scene.addEllipse(
+            point.x() - ring_radius, point.y() - ring_radius,
+            ring_radius * 2.0, ring_radius * 2.0,
+            QPen(QColor("#080808"), max(4.0, ring_radius * 0.20)),
+            QBrush(Qt.BrushStyle.NoBrush),
+        )
+        stripe_pen = QPen(accent, max(3.0, ring_radius * 0.14))
+        stripe_pen.setStyle(Qt.PenStyle.CustomDashLine)
+        stripe_pen.setDashPattern([2.2, 2.2])
+        stripe = self.scene.addEllipse(
+            point.x() - ring_radius, point.y() - ring_radius,
+            ring_radius * 2.0, ring_radius * 2.0,
+            stripe_pen, QBrush(Qt.BrushStyle.NoBrush),
+        )
+        base_ring.setToolTip(tooltip)
+        stripe.setToolTip(tooltip)
+        base_ring.setZValue(z_value)
+        stripe.setZValue(z_value + 0.01)
+        self._animated_wormhole_markers.append({
+            "outer": base_ring,
+            "stripe": stripe,
+            "speed": 3.6 if hub == "Thera" else 5.0,
+            "hub": hub,
+        })
+
     def _render_universe(self, danger: dict[str, int]) -> None:
         calibration = self._calibration_values()
         regions = {
@@ -1914,6 +2178,24 @@ class MapToolWidget(QWidget):
             if isinstance(raw, list) and len(raw) == 2:
                 positions[name] = QPointF(float(raw[0]), float(raw[1]))
         danger_regions = {self.data.system_region(system) for system in danger}
+        wormhole_regions: dict[str, dict[str, list[dict[str, object]]]] = {}
+        pathfinder_regions: dict[str, list[dict[str, object]]] = {}
+        for row in self._pathfinder_connections:
+            if not isinstance(row, dict):
+                continue
+            for side in ("source", "target"):
+                system = str(row.get(side, "") or "").strip().upper()
+                region = self.data.system_region(system)
+                if region in positions:
+                    pathfinder_regions.setdefault(region, []).append(row)
+        for row in self._wormhole_connections:
+            if not isinstance(row, dict):
+                continue
+            system = str(row.get("system", "") or "").strip().upper()
+            hub = str(row.get("hub", "") or "").strip().title()
+            region = self.data.system_region(system)
+            if region in positions and hub in {"Thera", "Turnur"}:
+                wormhole_regions.setdefault(region, {}).setdefault(hub, []).append(row)
         if self.show_gates.isChecked():
             drawn: set[tuple[str, str]] = set()
             for name, details in regions.items():
@@ -1931,6 +2213,45 @@ class MapToolWidget(QWidget):
                     line.setZValue(-10)
         radius = calibration["region_radius"]
         for name, point in positions.items():
+            by_hub = wormhole_regions.get(name, {})
+            for hub_index, hub in enumerate(("Thera", "Turnur")):
+                rows = by_hub.get(hub, [])
+                if not rows:
+                    continue
+                systems = sorted({str(row.get("system", "") or "").strip().upper() for row in rows if str(row.get("system", "") or "").strip()})
+                tooltip = self.text(
+                    "wormhole_universe_tooltip",
+                    hub=hub,
+                    region=name,
+                    systems=", ".join(systems),
+                )
+                self._draw_wormhole_ring(
+                    point,
+                    radius * (1.55 + hub_index * 0.34),
+                    hub,
+                    tooltip,
+                    -1.7 + hub_index * 0.03,
+                )
+            pf_region_rows = pathfinder_regions.get(name, [])
+            if pf_region_rows:
+                destinations = sorted({
+                    str(row.get("source", "") or "").strip().upper()
+                    for row in pf_region_rows
+                    if str(row.get("source", "") or "").strip()
+                } | {
+                    str(row.get("target", "") or "").strip().upper()
+                    for row in pf_region_rows
+                    if str(row.get("target", "") or "").strip()
+                })
+                pf_ring = self.scene.addEllipse(
+                    point.x() - radius * 1.98, point.y() - radius * 1.98,
+                    radius * 3.96, radius * 3.96,
+                    QPen(QColor("#35d7ff"), 2.4), QBrush(Qt.BrushStyle.NoBrush),
+                )
+                pf_ring.setToolTip(self.text(
+                    "pathfinder_universe_tooltip", region=name, systems=", ".join(destinations)
+                ))
+                pf_ring.setZValue(-1.55)
             if self.show_danger.isChecked() and name in danger_regions:
                 halo = self.scene.addEllipse(
                     point.x() - radius * 1.8,
@@ -2019,6 +2340,10 @@ class MapToolWidget(QWidget):
         z_value: float = -5.0,
         animate: bool = False,
         tooltip: str = "",
+        animation_speed: float | None = None,
+        pulse_speed: float | None = None,
+        pulse_min: float = 0.76,
+        pulse_span: float = 0.24,
     ) -> None:
         start = start.strip().upper()
         end = end.strip().upper()
@@ -2079,8 +2404,22 @@ class MapToolWidget(QWidget):
                 "pen": animated_pen,
                 "outline_item": outline_item,
                 "outline_pen": outline_pen,
-                "speed": 18.0 if kind == "bridge" else (7.0 if kind == "gate" else (9.0 if kind == "ansiblex" else 11.0)),
-                "pulse_speed": 7.0 if kind == "bridge" else 5.0,
+                "speed": (
+                    float(animation_speed)
+                    if animation_speed is not None
+                    else 18.0 if kind == "bridge"
+                    else 7.0 if kind == "gate"
+                    else 9.0 if kind == "ansiblex"
+                    else 13.0 if kind == "wormhole"
+                    else 11.0
+                ),
+                "pulse_speed": (
+                    float(pulse_speed)
+                    if pulse_speed is not None
+                    else 7.0 if kind == "bridge" else 5.0
+                ),
+                "pulse_min": max(0.0, min(1.0, float(pulse_min))),
+                "pulse_span": max(0.0, min(1.0, float(pulse_span))),
             })
         if end not in positions:
             direction = QPointF(end_point.x() - start_point.x(), end_point.y() - start_point.y())
@@ -2154,36 +2493,105 @@ class MapToolWidget(QWidget):
         width_multiplier: float = 2.0,
         bridge_tooltips: bool = False,
         tooltip_override: str = "",
+        route_role: str = "normal",
     ) -> None:
+        role = str(route_role or "normal").casefold()
+        normal_colors = {
+            "bridge": QColor("#e9a55a"),
+            "ansiblex": QColor("#8bd5a8"),
+            "gate": QColor("#cbd8d1"),
+            "wormhole": QColor("#e3d18b"),
+        }
+        conduit_speeds = {
+            "jump": 25.0, "gate": 34.0, "ansiblex": 38.0,
+            "bridge": 29.0, "wormhole": 31.0,
+        }
+        cyno_speeds = {
+            "jump": 3.0, "gate": 3.5, "ansiblex": 4.2,
+            "bridge": 2.7, "wormhole": 3.8,
+        }
+        normal_speeds = {
+            "jump": 11.0, "gate": 7.5, "ansiblex": 9.5,
+            "bridge": 17.0, "wormhole": 13.0,
+        }
         for step in self._route_steps(payload, default_kind):
             start = str(step.get("from", "") or "").upper()
             end = str(step.get("to", "") or "").upper()
             kind = str(step.get("kind", default_kind) or default_kind).casefold()
             color = QColor(base_color)
-            if color_by_kind and kind == "bridge":
-                color = QColor("#ff9f43")
-            elif color_by_kind and kind == "ansiblex":
-                color = QColor("#42ff9b")
-            elif color_by_kind and kind == "gate":
-                color = QColor("#e5eee8")
-            pen = QPen(color, max(2.0, calibration["gate_width"] * width_multiplier))
+            effective_width = width_multiplier
+            animation_speed = normal_speeds.get(kind, 10.0)
+            route_pulse_speed = 5.0
+            pulse_min = 0.72
+            pulse_span = 0.26
+
+            if role == "conduit":
+                # A conduit fleet is intentionally thin, fast and above the
+                # slower cyno support route. Gate/Ansiblex travel is the risky
+                # part, so it receives an intense cyan warning blink.
+                effective_width = min(width_multiplier, 1.45)
+                animation_speed = conduit_speeds.get(kind, 30.0)
+                if kind in {"gate", "ansiblex"}:
+                    color = QColor("#22e6ff")
+                    route_pulse_speed = 11.5
+                    pulse_min = 0.25
+                    pulse_span = 0.75
+                else:
+                    color = QColor("#78d8e5")
+                    route_pulse_speed = 7.5
+                    pulse_min = 0.62
+                    pulse_span = 0.36
+            elif role == "cyno":
+                # Cyno support is deliberately heavier and slower so it remains
+                # visually distinct under the conduit route.
+                effective_width = max(width_multiplier, 3.35)
+                animation_speed = cyno_speeds.get(kind, 3.2)
+                route_pulse_speed = 2.4
+                pulse_min = 0.72
+                pulse_span = 0.24
+                if kind == "bridge":
+                    color = QColor("#ff82bd")
+                elif kind == "ansiblex":
+                    color = QColor("#d7a6ff")
+                elif kind == "gate":
+                    color = QColor("#c59be6")
+                elif kind == "wormhole":
+                    color = QColor("#e5b4ff")
+                else:
+                    color = QColor("#d18cff")
+            elif color_by_kind and kind in normal_colors:
+                color = QColor(normal_colors[kind])
+
+            pen = QPen(
+                color,
+                max(1.55 if role == "conduit" else 2.0, calibration["gate_width"] * effective_width),
+            )
             if dashed:
                 pen.setStyle(Qt.PenStyle.DashLine)
             tooltip = tooltip_override
             if not tooltip and kind == "bridge":
                 tooltip = self.text("map_cyno_bridge_tooltip", start=start, end=end)
-            elif not tooltip and bridge_tooltips and kind in {"gate", "ansiblex"}:
+            elif not tooltip and bridge_tooltips and kind in {"gate", "ansiblex", "wormhole"}:
+                travel_key = (
+                    "route_step_ansiblex" if kind == "ansiblex"
+                    else "route_step_wormhole" if kind == "wormhole"
+                    else "route_step_gate"
+                )
                 tooltip = self.text(
                     "map_cyno_travel_tooltip",
                     start=start,
                     end=end,
-                    travel=self.text("route_step_ansiblex" if kind == "ansiblex" else "route_step_gate"),
+                    travel=self.text(travel_key),
                 )
             elif not tooltip and bridge_tooltips and kind == "jump":
                 tooltip = self.text("map_cyno_bridge_tooltip", start=start, end=end)
             self._draw_route_segment(
                 start, end, kind, positions, pen, z_value=z_value,
                 animate=animate, tooltip=tooltip,
+                animation_speed=animation_speed,
+                pulse_speed=route_pulse_speed,
+                pulse_min=pulse_min,
+                pulse_span=pulse_span,
             )
 
     def _draw_cyno_route_payload(
@@ -2213,57 +2621,10 @@ class MapToolWidget(QWidget):
             dashed=dashed,
             z_value=z_value,
             color_by_kind=True,
-            width_multiplier=3.25,
+            width_multiplier=3.35,
             bridge_tooltips=True,
+            route_role="cyno",
         )
-
-    def _draw_pharolux_route_suggestions(
-        self,
-        payload: dict[str, object],
-        positions: dict[str, QPointF],
-        calibration: dict[str, float],
-    ) -> None:
-        """Draw only selected Pharolux bridge support with its own visual language."""
-        raw_suggestions = payload.get("pharolux_suggestions", [])
-        if not isinstance(raw_suggestions, list):
-            return
-        seen: set[tuple[int, str, str]] = set()
-        for raw in raw_suggestions:
-            if not isinstance(raw, dict):
-                continue
-            jump_from = str(raw.get("jump_from", "") or "").strip().upper()
-            beacon_system = str(raw.get("system", "") or "").strip().upper()
-            waypoint = str(raw.get("waypoint", "") or "").strip().upper()
-            structure_id = int(raw.get("structure_id", 0) or 0)
-            key = (structure_id, jump_from, waypoint)
-            if not jump_from or not beacon_system or key in seen:
-                continue
-            seen.add(key)
-            tooltip = self.text(
-                "map_pharolux_tooltip",
-                name=str(raw.get("name", "") or "Pharolux"),
-                jump_from=jump_from,
-                system=beacon_system,
-                waypoint=waypoint or beacon_system,
-                distance=int(raw.get("distance", 0) or 0),
-                gates=int(raw.get("gate_count", 0) or 0),
-                ansiblex=int(raw.get("ansiblex_count", 0) or 0),
-                light_years=f"{float(raw.get('bridge_distance_ly', 0.0) or 0.0):.2f}",
-            )
-            self._draw_route_payload(
-                {"steps": [{"from": jump_from, "to": beacon_system, "kind": "bridge"}]},
-                positions, QColor("#ff9f43"), calibration, "bridge",
-                dashed=True, z_value=1.10, color_by_kind=True, animate=True,
-                width_multiplier=2.7, tooltip_override=tooltip,
-            )
-            follow_steps = raw.get("hybrid_steps", raw.get("cyno_steps", []))
-            follow_route = raw.get("hybrid_route", raw.get("cyno_route", []))
-            self._draw_route_payload(
-                {"steps": follow_steps, "systems": follow_route},
-                positions, QColor("#d18cff"), calibration, "gate",
-                dashed=True, z_value=1.08, color_by_kind=True, animate=True,
-                width_multiplier=2.45, tooltip_override=tooltip,
-            )
 
     def _draw_escalation_waypoints(
         self,
@@ -2337,9 +2698,17 @@ class MapToolWidget(QWidget):
             )
         if draw_standard_routes and self.route_plan_checkbox.isChecked():
             escalation_plan = payload.get("escalation_plan", {})
+            escalation_role = (
+                "conduit"
+                if isinstance(escalation_plan, dict)
+                and int(escalation_plan.get("fuel_passengers", 0) or 0) > 0
+                else "normal"
+            )
             self._draw_route_payload(
-                escalation_plan, positions, QColor("#e4b84a"), calibration,
-                "jump", dashed=True, z_value=0.55, bridge_tooltips=True,
+                escalation_plan, positions, QColor("#d9bd72"), calibration,
+                "jump", dashed=True,
+                z_value=1.20 if escalation_role == "conduit" else 0.55,
+                bridge_tooltips=True, route_role=escalation_role,
             )
             self._draw_cyno_route_payload(
                 escalation_plan, positions, calibration, dashed=True, z_value=0.50
@@ -2348,9 +2717,17 @@ class MapToolWidget(QWidget):
                 self._draw_escalation_waypoints(escalation_plan, positions, calibration)
         if draw_standard_routes and self.route_current_checkbox.isChecked():
             current_jump = payload.get("current_jump", {})
+            current_role = (
+                "conduit"
+                if isinstance(current_jump, dict)
+                and int(current_jump.get("fuel_passengers", 0) or 0) > 0
+                else "normal"
+            )
             self._draw_route_payload(
-                current_jump, positions, QColor("#52d4e6"), calibration,
-                "jump", dashed=False, z_value=0.78, bridge_tooltips=True,
+                current_jump, positions, QColor("#87cbd3"), calibration,
+                "jump", dashed=False,
+                z_value=1.28 if current_role == "conduit" else 0.78,
+                bridge_tooltips=True, route_role=current_role,
             )
             self._draw_cyno_route_payload(
                 current_jump, positions, calibration, dashed=True, z_value=0.72
@@ -2722,11 +3099,53 @@ class MapToolWidget(QWidget):
 
         base_radius = calibration["system_radius"]
         marker_scale = calibration["marker_scale"]
+
+        # Precompute optional overlay state once per render.  The previous
+        # prototype scanned every metric row and every wormhole connection for
+        # each system, which made the cost grow quadratically on large maps.
+        # Keeping these lookup tables outside the node loop preserves the
+        # lightweight feel of the existing map even with live overlays enabled.
+        metric_maximum = 0.0
+        if self._live_metric_key:
+            for metric_system, metric_row in self._live_metric_data.items():
+                if metric_system not in positions or not isinstance(metric_row, dict):
+                    continue
+                try:
+                    metric_value = max(0.0, float(metric_row.get("value", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    metric_value = 0.0
+                metric_maximum = max(metric_maximum, metric_value)
+
+        wormholes_by_system: dict[str, dict[str, list[dict[str, object]]]] = {}
+        for row in self._wormhole_connections:
+            if not isinstance(row, dict):
+                continue
+            system = str(row.get("system", "") or "").strip().upper()
+            hub = str(row.get("hub", "") or "").strip().title()
+            if system in positions and hub in {"Thera", "Turnur"}:
+                wormholes_by_system.setdefault(system, {}).setdefault(hub, []).append(row)
+
+        pathfinder_by_system: dict[str, list[dict[str, object]]] = {}
+        for row in self._pathfinder_connections:
+            if not isinstance(row, dict):
+                continue
+            source = str(row.get("source", "") or "").strip().upper()
+            target = str(row.get("target", "") or "").strip().upper()
+            if source in positions:
+                endpoint = dict(row)
+                endpoint["destination"] = target
+                pathfinder_by_system.setdefault(source, []).append(endpoint)
+            if target in positions:
+                endpoint = dict(row)
+                endpoint["destination"] = source
+                pathfinder_by_system.setdefault(target, []).append(endpoint)
+
         jump_palette = (
             QColor("#55a7ff"), QColor("#b78cff"), QColor("#ffb75e"),
             QColor("#6bd6c2"), QColor("#ef7da8"), QColor("#d7cf69"),
         )
         for name, point in positions.items():
+            system_overlay_tooltip_items: list[object] = []
             system_details = self.data.system(name)
             security = float(system_details.get("security", 0.0) or 0.0)
             out_of_region = bool(layouts[name].get("out", False))
@@ -2772,14 +3191,47 @@ class MapToolWidget(QWidget):
                 if owners:
                     halo.setToolTip(self.text("map_danger_owners", names=", ".join(owners), jumps=distance))
                 halo.setZValue(-2)
+            sovereignty_entry = self._sovereignty_data.get(name) if self.show_sovereignty.isChecked() else None
+            if isinstance(sovereignty_entry, dict):
+                try:
+                    owner_id = int(sovereignty_entry.get("owner_id", 0) or 0)
+                except (TypeError, ValueError):
+                    owner_id = 0
+                if owner_id > 0:
+                    owner_name = str(sovereignty_entry.get("owner_name", "") or owner_id)
+                    friendly = owner_id in self._blue_sovereignty_alliance_ids
+                    sov_color = QColor("#5bc0ff" if friendly else "#b98cff")
+                    sov_fill = QColor(sov_color)
+                    sov_fill.setAlpha(28 if friendly else 22)
+                    sov_radius = base_radius * 1.85 * marker_scale
+                    sov_ring = self.scene.addEllipse(
+                        point.x() - sov_radius, point.y() - sov_radius,
+                        sov_radius * 2.0, sov_radius * 2.0,
+                        QPen(sov_color, max(1.4, base_radius * 0.17)),
+                        QBrush(sov_fill),
+                    )
+                    sov_ring.setToolTip(
+                        self.text(
+                            "map_metric_sov_tooltip",
+                            system=name,
+                            owner=owner_name,
+                        )
+                    )
+                    sov_ring.setZValue(-3.3)
+
             if name in intel_by_system:
                 intel_event = intel_by_system[name]
                 latest_timestamp = float(intel_event.get("timestamp", 0.0) or 0.0)
                 state = str(intel_event.get("state", "neutral") or "neutral")
-                if state == "neutral":
-                    color = QColor("#aab0ad")
+                if state in {"neutral", "hostile", "red", "trigger", "always"}:
+                    color = QColor("#e5383b")
+                    edge_color = QColor("#ff6b6b")
+                elif state == "clear":
+                    color = QColor("#f4d35e")
+                    edge_color = QColor("#ffe899")
                 else:
-                    color = QColor("#75d4ff") if state == "clear" else QColor("#e5383b")
+                    color = QColor("#e5383b")
+                    edge_color = QColor("#ff9f1c")
                 halo = self.scene.addEllipse(
                     point.x(), point.y(), 1.0, 1.0,
                     QPen(color.lighter(145), 2.0), QBrush(color),
@@ -2791,7 +3243,80 @@ class MapToolWidget(QWidget):
                     "base_radius": base_radius * marker_scale,
                     "timestamp": latest_timestamp,
                     "color": color,
+                    "edge_color": edge_color,
                 })
+
+            metric_entry = self._live_metric_data.get(name) if self._live_metric_key else None
+            if isinstance(metric_entry, dict):
+                try:
+                    metric_value = max(0.0, float(metric_entry.get("value", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    metric_value = 0.0
+                if metric_value > 0 and metric_maximum > 0:
+                    factor = metric_value / metric_maximum
+                    user_factor = self._live_metric_scale / 100.0
+                    metric_radius = base_radius * (1.45 + 4.20 * factor) * marker_scale * user_factor
+                    white = QColor(255, 255, 255, 38)
+                    white_edge = QColor(255, 255, 255, 205)
+                    metric_circle = self.scene.addEllipse(
+                        point.x() - metric_radius, point.y() - metric_radius,
+                        metric_radius * 2.0, metric_radius * 2.0,
+                        QPen(white_edge, max(1.0, base_radius * 0.14)), QBrush(white),
+                    )
+                    metric_circle.setToolTip(self._live_metric_tooltip(name, metric_entry))
+                    metric_circle.setZValue(-4.0)
+
+            by_hub = wormholes_by_system.get(name, {})
+            for hub_index, hub in enumerate(("Thera", "Turnur")):
+                rows = by_hub.get(hub, [])
+                if not rows:
+                    continue
+                ring_radius = base_radius * (2.25 + hub_index * 0.55) * marker_scale
+                tooltip = self._wormhole_rows_tooltip(hub, name, rows)
+                self._draw_wormhole_ring(
+                    point, ring_radius, hub, tooltip, 9.55 + hub_index * 0.1
+                )
+
+            pathfinder_rows = pathfinder_by_system.get(name, [])
+            if pathfinder_rows:
+                destinations = sorted({
+                    str(row.get("destination", "") or "").strip().upper()
+                    for row in pathfinder_rows
+                    if str(row.get("destination", "") or "").strip()
+                })
+                maps = sorted({
+                    str(row.get("map_name", "") or "").strip()
+                    for row in pathfinder_rows
+                    if str(row.get("map_name", "") or "").strip()
+                }, key=str.casefold)
+                pf_radius = base_radius * 3.05 * marker_scale
+                pf_pen = QPen(QColor("#35d7ff"), max(1.8, base_radius * 0.18))
+                pf_pen.setStyle(Qt.PenStyle.DashLine)
+                pf_ring = self.scene.addEllipse(
+                    point.x() - pf_radius, point.y() - pf_radius,
+                    pf_radius * 2.0, pf_radius * 2.0,
+                    pf_pen, QBrush(Qt.BrushStyle.NoBrush),
+                )
+                pf_tooltip = self.text(
+                    "pathfinder_map_tooltip",
+                    system=name,
+                    destinations=", ".join(destinations) or "?",
+                    maps=", ".join(maps) or "Pathfinder",
+                )
+                pf_ring.setToolTip(pf_tooltip)
+                pf_ring.setZValue(9.82)
+                if self.show_labels.isChecked():
+                    label_text = (
+                        self.text("pathfinder_map_label", destination=destinations[0])
+                        if len(destinations) == 1
+                        else self.text("pathfinder_map_label_multiple", count=len(destinations))
+                    )
+                    pf_label = self.scene.addSimpleText(label_text, QFont("Segoe UI", max(7, int(calibration["system_font"] * 0.72)), QFont.Weight.DemiBold))
+                    pf_label.setBrush(QBrush(QColor("#83e9ff")))
+                    pf_label.setPos(point.x() + pf_radius * 0.62, point.y() + pf_radius * 0.42)
+                    pf_label.setToolTip(pf_tooltip)
+                    pf_label.setZValue(11.2)
+                    self._label_items.append(pf_label)
 
             all_pharolux_entries = all_pharolux_by_system.get(name, [])
             if self.show_all_pharolux.isChecked() and all_pharolux_entries:
@@ -2816,6 +3341,7 @@ class MapToolWidget(QWidget):
                 )
                 pink.setToolTip(all_details)
                 pink.setZValue(8.7)
+                system_overlay_tooltip_items.append(pink)
 
             pharolux_entries = pharolux_by_system.get(name, [])
             if self.show_pharolux.isChecked() and pharolux_entries:
@@ -2833,7 +3359,7 @@ class MapToolWidget(QWidget):
                                 distance=int(entry.get("distance", 0) or 0),
                                 gates=int(entry.get("gate_count", 0) or 0),
                                 ansiblex=int(entry.get("ansiblex_count", 0) or 0),
-                                light_years=f"{float(entry.get('bridge_distance_ly', 0.0) or 0.0):.2f}",
+                                light_years=f"{float(entry.get('bridge_distance_ly', 0.0) or 0.0):.3f}",
                             )
                         )
                     else:
@@ -2855,6 +3381,7 @@ class MapToolWidget(QWidget):
                 )
                 outer.setToolTip(pharolux_tooltip)
                 inner.setToolTip(pharolux_tooltip)
+                system_overlay_tooltip_items.extend((outer, inner))
                 outer.setZValue(9.0)
                 inner.setZValue(9.1)
                 self._animated_pharolux_markers.append({
@@ -2887,11 +3414,24 @@ class MapToolWidget(QWidget):
             item.setData(ROLE_KIND, "system")
             item.setCursor(Qt.CursorShape.PointingHandCursor)
             tooltip = [name, f"{self.data.system_region(name)} · {security:.2f}"]
+            adm_entry = self._adm_data.get(name)
+            if isinstance(adm_entry, dict):
+                tooltip.append(self._adm_tooltip(name, adm_entry))
             if character_counts.get(name):
                 tooltip.append(self.text("map_characters_here", names=", ".join(character_counts[name])))
             if escalation_counts.get(name):
                 tooltip.append(self.text("map_escalations_here", count=escalation_counts[name]))
+            sovereignty_entry = self._sovereignty_data.get(name) if self.show_sovereignty.isChecked() else None
+            if isinstance(sovereignty_entry, dict) and int(sovereignty_entry.get("owner_id", 0) or 0) > 0:
+                tooltip.append(
+                    self.text(
+                        "map_metric_sov_tooltip",
+                        system=name,
+                        owner=str(sovereignty_entry.get("owner_name", "") or sovereignty_entry.get("owner_id", "?")),
+                    )
+                )
             intel_event = intel_by_system.get(name)
+            intel_tooltip = ""
             if intel_event:
                 timestamp = float(intel_event.get("timestamp", 0.0) or 0.0)
                 stamp = time.strftime("%H:%M", time.localtime(timestamp)) if timestamp else ""
@@ -2899,7 +3439,49 @@ class MapToolWidget(QWidget):
                 channel = str(intel_event.get("channel", "") or "")
                 message = str(intel_event.get("message", "") or "")
                 header = " · ".join(value for value in (stamp, channel, author) if value)
-                tooltip.append((header + "\n" if header else "") + message)
+                intel_tooltip = (header + "\n" if header else "") + message
+            for hub in ("Thera", "Turnur"):
+                rows = wormholes_by_system.get(name, {}).get(hub, [])
+                if not rows:
+                    continue
+                details: list[str] = []
+                now_wormhole = time.time()
+                for row in rows:
+                    signature = str(row.get("signature", "") or "").strip()
+                    status = str(row.get("status", "active") or "active")
+                    try:
+                        expires = float(row.get("expires")) if row.get("expires") is not None else None
+                    except (TypeError, ValueError):
+                        expires = None
+                    remaining = (
+                        self._duration_text(expires - now_wormhole)
+                        if expires is not None and expires > now_wormhole
+                        else self.text("wormhole_time_unknown")
+                    )
+                    details.append(
+                        self.text(
+                            "wormhole_map_detail",
+                            signature=signature or "?",
+                            status=status,
+                            remaining=remaining,
+                        )
+                    )
+                tooltip.append(
+                    self.text(
+                        "wormhole_map_tooltip",
+                        hub=hub,
+                        system=name,
+                        details="\n".join(details),
+                    )
+                )
+            if pathfinder_by_system.get(name):
+                destinations = sorted({str(row.get("destination", "") or "").strip().upper() for row in pathfinder_by_system[name] if str(row.get("destination", "") or "").strip()})
+                maps = sorted({str(row.get("map_name", "") or "").strip() for row in pathfinder_by_system[name] if str(row.get("map_name", "") or "").strip()}, key=str.casefold)
+                tooltip.append(self.text(
+                    "pathfinder_map_tooltip", system=name,
+                    destinations=", ".join(destinations) or "?",
+                    maps=", ".join(maps) or "Pathfinder",
+                ))
             if pharolux_by_system.get(name):
                 for entry in pharolux_by_system[name]:
                     if bool(entry.get("route_available", False)):
@@ -2913,7 +3495,7 @@ class MapToolWidget(QWidget):
                                 distance=int(entry.get("distance", 0) or 0),
                                 gates=int(entry.get("gate_count", 0) or 0),
                                 ansiblex=int(entry.get("ansiblex_count", 0) or 0),
-                                light_years=f"{float(entry.get('bridge_distance_ly', 0.0) or 0.0):.2f}",
+                                light_years=f"{float(entry.get('bridge_distance_ly', 0.0) or 0.0):.3f}",
                             )
                         )
                     else:
@@ -2931,7 +3513,15 @@ class MapToolWidget(QWidget):
                     for endpoint in endpoints
                 )
                 tooltip.append(f"Ansiblex: {endpoint_text}")
+            if intel_tooltip:
+                tooltip.append("* * * * *")
+                tooltip.append(self.text("map_intel_alerts_detected", details=intel_tooltip))
             item.setToolTip("\n".join(tooltip))
+            for overlay_item in system_overlay_tooltip_items:
+                try:
+                    overlay_item.setToolTip(item.toolTip())
+                except AttributeError:
+                    pass
             item.setZValue(1)
             self._node_items[name] = item
             hit_radius = max(radius + 5.0, 12.0)
@@ -2994,6 +3584,35 @@ class MapToolWidget(QWidget):
                 count_text.setPos(point.x() - radius * 1.55, point.y() - radius * 1.95)
                 count_text.setZValue(6)
 
+            if self._live_metric_key == "adm" and isinstance(metric_entry, dict):
+                try:
+                    adm_value = float(metric_entry.get("adm", metric_entry.get("value", 0.0)) or 0.0)
+                except (TypeError, ValueError):
+                    adm_value = 0.0
+                if adm_value > 0:
+                    indexes = metric_entry.get("indexes", {})
+                    indexes = indexes if isinstance(indexes, dict) else {}
+                    adm_text = (
+                        f"ADM {adm_value:.1f} · "
+                        f"M {self._format_adm_component(indexes.get('military'))} · "
+                        f"I {self._format_adm_component(indexes.get('industry'))} · "
+                        f"S {self._format_adm_component(indexes.get('strategic'))}"
+                    )
+                    adm_label = self.scene.addSimpleText(
+                        adm_text,
+                        self._font(calibration["adm_font"], True),
+                    )
+                    adm_label.setBrush(QBrush(QColor("#ffffff")))
+                    adm_label.setPos(
+                        point.x() + calibration["adm_label_x"],
+                        point.y() + calibration["adm_label_y"],
+                    )
+                    adm_label.setToolTip(self._adm_tooltip(name, metric_entry))
+                    adm_label.setData(ROLE_NAME, name)
+                    adm_label.setData(ROLE_KIND, "system")
+                    adm_label.setCursor(Qt.CursorShape.PointingHandCursor)
+                    adm_label.setZValue(3.15)
+
             if self.show_labels.isChecked():
                 label = self.scene.addSimpleText(name, self._font(calibration["system_font"], True))
                 label.setBrush(QBrush(QColor("#e3f0e9" if not out_of_region else "#8ba799")))
@@ -3006,6 +3625,21 @@ class MapToolWidget(QWidget):
                 label.setCursor(Qt.CursorShape.PointingHandCursor)
                 label.setZValue(3)
                 self._label_items.append(label)
+                if out_of_region and int(layouts[name].get("external_depth", 1) or 1) == 1:
+                    boundary_region = str(layouts[name].get("region", "") or self.data.system_region(name)).strip()
+                    current_region = str(self.region_combo.currentData() or "").strip()
+                    if boundary_region and boundary_region != current_region:
+                        region_label = self.scene.addSimpleText(
+                            boundary_region, self._font(max(7.0, calibration["system_font"] * 0.76), True)
+                        )
+                        region_label.setBrush(QBrush(QColor("#f0c864")))
+                        region_label.setPos(
+                            point.x() + calibration["system_label_x"],
+                            point.y() + calibration["system_label_y"] - max(15.0, calibration["system_font"] * 1.45),
+                        )
+                        region_label.setToolTip(self.text("map_boundary_region_tooltip", region=boundary_region, system=name))
+                        region_label.setZValue(3.05)
+                        self._label_items.append(region_label)
 
         main_count = sum(1 for item in layouts.values() if not item.get("out"))
         external_count = len(layouts) - main_count

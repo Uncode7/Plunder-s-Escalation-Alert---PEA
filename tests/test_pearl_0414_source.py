@@ -60,8 +60,8 @@ def test_route_lines_are_animated_and_render_above_risk_links() -> None:
     assert "self._animated_route_items" in widget
     assert "setDashOffset(dash_offset)" in widget
     assert "setDashPattern([4.0, 3.0])" in widget
-    assert 'z_value=0.78' in widget
-    assert 'z_value=0.55' in widget
+    assert 'z_value=1.28 if current_role == "conduit" else 0.78' in widget
+    assert 'z_value=1.20 if escalation_role == "conduit" else 0.55' in widget
 
 
 def test_battle_report_is_split_into_blue_and_red_panels() -> None:

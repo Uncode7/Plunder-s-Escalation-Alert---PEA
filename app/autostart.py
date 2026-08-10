@@ -21,7 +21,7 @@ def launch_command() -> str:
 
 def set_start_with_windows(enabled: bool) -> tuple[bool, str]:
     if os.name != "nt":
-        return False, "A inicialização automática está disponível apenas no Windows."
+        return False, "unsupported_platform"
     try:
         import winreg
 

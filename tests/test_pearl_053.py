@@ -32,9 +32,9 @@ def _details(names: list[str]) -> dict[str, dict[str, object]]:
 
 
 def test_version_and_network_identity_are_053() -> None:
-    assert '__version__ = "0.6.2"' in source("app/__init__.py")
-    assert "PEARL/0.6.2" in source("app/killfeed.py")
-    assert "PEARL/0.6.2" in source("app/universe.py")
+    assert '__version__ = "0.8.6"' in source("app/__init__.py")
+    assert "PEARL/0.8.6" in source("app/killfeed.py")
+    assert "PEARL/0.8.6" in source("app/universe.py")
 
 
 def test_clearing_map_routes_suppresses_cached_esi_route_overlay() -> None:
@@ -70,7 +70,7 @@ def test_jump_ship_capabilities_match_cyno_transport_roles() -> None:
     assert FALLBACK_JUMP_SHIPS["Revelation"].conduit_capable is False
 
 
-def test_cyno_planner_allows_a_pharolux_bridge_on_every_jump_leg() -> None:
+def test_cyno_planner_uses_pharolux_per_leg_only_when_it_reduces_steps() -> None:
     names = ["A", "B", "C", "D", "E", "F", "G", "X", "Y", "M", "N"]
     details = _details(names)
     graph = {
@@ -107,12 +107,15 @@ def test_cyno_planner_allows_a_pharolux_bridge_on_every_jump_leg() -> None:
         nearby_step_limit=2,
     )
     assert route.available is True
-    assert route.bridge_count == 2
-    assert [step.kind for step in route.steps] == ["bridge", "gate", "gate", "bridge", "gate"]
-    assert route.systems == ("A", "B", "C", "D", "F", "G")
+    # A→D is three normal gates and also three steps via the first bridge, so
+    # the free gate path wins the tie. D→G is three gates but only two steps
+    # through the second Pharolux, so that bridge is still worthwhile.
+    assert route.bridge_count == 1
+    assert [step.kind for step in route.steps] == ["gate", "gate", "gate", "bridge", "gate"]
+    assert route.systems == ("A", "X", "Y", "D", "F", "G")
 
 
-def test_tenerifis_example_prefers_t6gy_pharolux_and_two_gate_tail() -> None:
+def test_tenerifis_t6gy_pharolux_over_8ly_is_rejected_for_black_ops() -> None:
     systems = json.loads((ROOT / "data/pearl_map_data.json").read_text(encoding="utf-8"))["systems"]
     details = {
         name: {
@@ -124,6 +127,12 @@ def test_tenerifis_example_prefers_t6gy_pharolux_and_two_gate_tail() -> None:
         for name, row in systems.items()
     }
     graph = {name: [str(value).upper() for value in row.get("jumps", [])] for name, row in systems.items()}
+    actual_distance = float(distance_ly(details, "0VK-43", "T6GY-Y") or 0.0)
+    # This reproduces the EVE client display (~8.013 LY). An 8.0 LY Black Ops
+    # must never receive this Pharolux as a valid bridge destination.
+    assert 8.0130 < actual_distance < 8.0131
+    assert actual_distance > 8.0
+
     jump = HybridStep(
         "0VK-43",
         "3Q1T-O",
@@ -146,9 +155,8 @@ def test_tenerifis_example_prefers_t6gy_pharolux_and_two_gate_tail() -> None:
         use_ansiblex=False,
         nearby_step_limit=2,
     )
-    assert options
-    assert options[0]["system"] == "T6GY-Y"
-    assert options[0]["cyno_route"] == ["T6GY-Y", "8-4KME", "3Q1T-O"]
+    assert options == []
+
     route = plan_cyno_support_route(
         graph,
         [],
@@ -162,6 +170,8 @@ def test_tenerifis_example_prefers_t6gy_pharolux_and_two_gate_tail() -> None:
         allow_pharolux_bridge=True,
         nearby_step_limit=2,
     )
-    assert route.bridge_count == 1
-    assert route.gate_count == 2
-    assert route.systems == ("0VK-43", "T6GY-Y", "8-4KME", "3Q1T-O")
+    assert route.available is True
+    assert route.bridge_count == 0
+    assert route.systems[0] == "0VK-43"
+    assert route.systems[-1] == "3Q1T-O"
+    assert "T6GY-Y" not in route.systems

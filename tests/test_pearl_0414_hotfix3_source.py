@@ -9,7 +9,7 @@ def source(relative: str) -> str:
 
 def test_detached_map_has_wide_windows_owned_move_anchor() -> None:
     detached = source("app/detached_map.py")
-    assert "•••  MOVER MAPA  •••" in detached
+    assert 'translator("map_detached_move")' in detached
     assert "WindowsApi.begin_window_move" in detached
     assert "native.startSystemMove" in detached
     assert "anchor_width = max(160, min(360, available_width))" in detached
@@ -27,9 +27,10 @@ def test_pharolux_discovery_uses_type_id_and_retries_empty_cache() -> None:
 def test_map_draws_animated_pharolux_route_branches_and_bridge_hover() -> None:
     widget = source("app/map_tool/widget.py")
     translations = source("app/translations.py")
-    assert "def _draw_pharolux_route_suggestions" in widget
+    assert "def _draw_pharolux_route_suggestions" not in widget
+    assert "def _draw_route_layers" in widget
     assert 'QColor("#28d7ff")' in widget
-    assert "tooltip_override=tooltip" in widget
+    assert 'tooltip = self.text("map_cyno_bridge_tooltip"' in widget
     assert 'self.text("map_cyno_bridge_tooltip"' in widget
     assert '"map_cyno_bridge_tooltip"' in translations
 

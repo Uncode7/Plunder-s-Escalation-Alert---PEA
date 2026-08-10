@@ -116,15 +116,15 @@ class ActivityTimerWidget(QWidget):
         self.clock_label.setMinimumHeight(46)
         self.activity_label = QLabel()
         self.activity_edit = QLineEdit()
-        self.activity_edit.setPlaceholderText("Nome da atividade")
+        self.activity_edit.setPlaceholderText(self.text("timers_activity_placeholder"))
         self.escalation_label = QLabel()
         self.escalation_combo = NoWheelComboBox()
         self.system_label = QLabel()
         self.system_edit = QLineEdit()
-        self.system_edit.setPlaceholderText("Sistema opcional")
+        self.system_edit.setPlaceholderText(self.text("timers_system_placeholder"))
         self.notes_label = QLabel()
         self.notes_edit = QTextEdit()
-        self.notes_edit.setPlaceholderText("Observações opcionais")
+        self.notes_edit.setPlaceholderText(self.text("timers_notes_placeholder"))
         self.notes_edit.setMinimumHeight(38)
         self.notes_edit.setMaximumHeight(72)
         for editor in (self.activity_edit, self.escalation_combo, self.system_edit):
@@ -313,6 +313,9 @@ class ActivityTimerWidget(QWidget):
         self.escalation_label.setText(self.text("timers_escalation"))
         self.system_label.setText(self.text("timers_system"))
         self.notes_label.setText(self.text("timers_notes"))
+        self.activity_edit.setPlaceholderText(self.text("timers_activity_placeholder"))
+        self.system_edit.setPlaceholderText(self.text("timers_system_placeholder"))
+        self.notes_edit.setPlaceholderText(self.text("timers_notes_placeholder"))
         self.start_button.setText(self.text("timers_start" if not self._elapsed_before_start else "timers_resume"))
         self.pause_button.setText(self.text("timers_pause"))
         self.finish_button.setText(self.text("timers_finish"))
@@ -524,9 +527,7 @@ class ActivityTimerWidget(QWidget):
         self.escalation_combo.setCurrentIndex(max(0, index))
         if self._demo_ui and self.escalation_combo.count() == 1:
             # Display-only option. Empty data keeps it detached from real escalations.
-            self.escalation_combo.addItem(
-                "Exemplo de atividade", ""
-            )
+            self.escalation_combo.addItem(self.text("timers_demo_activity"), "")
             self.escalation_combo.setCurrentIndex(1)
         self.escalation_combo.blockSignals(False)
 
@@ -602,7 +603,7 @@ class ActivityTimerWidget(QWidget):
                 "escalation_type": "10/10",
                 "system": "UALX-3",
                 "duration_seconds": 1122,
-                "notes": "Concluída com loot e combustível registrados.",
+                "notes": self.text("timers_demo_note_loot_fuel"),
             },
             {
                 "id": "demo-timer-2",
@@ -612,7 +613,7 @@ class ActivityTimerWidget(QWidget):
                 "escalation_type": "10/10",
                 "system": "ABE-M2",
                 "duration_seconds": 1387,
-                "notes": "Dois saltos e retorno pelo Ansiblex.",
+                "notes": self.text("timers_demo_note_ansiblex_return"),
             },
             {
                 "id": "demo-timer-3",
@@ -622,7 +623,7 @@ class ActivityTimerWidget(QWidget):
                 "escalation_type": "10/10",
                 "system": "3L3N-X",
                 "duration_seconds": 981,
-                "notes": "Melhor tempo da sessão.",
+                "notes": self.text("timers_demo_note_best_time"),
             },
             {
                 "id": "demo-timer-4",
@@ -632,7 +633,7 @@ class ActivityTimerWidget(QWidget):
                 "escalation_type": "7/10",
                 "system": "6X7-JO",
                 "duration_seconds": 754,
-                "notes": "Rota somente por gates.",
+                "notes": self.text("timers_demo_note_gates_only"),
             },
             {
                 "id": "demo-timer-5",
@@ -642,7 +643,7 @@ class ActivityTimerWidget(QWidget):
                 "escalation_type": "10/10",
                 "system": "IL-YTR",
                 "duration_seconds": 1256,
-                "notes": "Atividade duplicada do histórico.",
+                "notes": self.text("timers_demo_note_reused"),
             },
         ]))
 

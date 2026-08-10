@@ -15,7 +15,7 @@ from .translations import translate
 from .fuel import ISOTOPE_NAMES
 
 SDE_URL = "https://developers.eveonline.com/static-data/eve-online-static-data-latest-jsonl.zip"
-USER_AGENT = "PEARL/0.6.2 (EVE Online utility)"
+USER_AGENT = "PEARL/0.8.6 (EVE Online utility)"
 LOGGER = logging.getLogger(__name__)
 
 
@@ -134,13 +134,6 @@ class UniverseDatabase:
         self.stargates = {}
         self.jump_ships = []
         self.metadata = {}
-
-    def save_payload(self, payload: dict[str, object]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        temp.replace(self.path)
-        self.load()
 
 
 def _find_member(archive: zipfile.ZipFile, filename: str, language: str = "en") -> str:

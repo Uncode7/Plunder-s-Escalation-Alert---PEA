@@ -1,3 +1,237 @@
+## PEARL 0.8.6
+
+- Fixed EVE Mail receipt colors to use the exact in-game palette values.
+- Final receipt amount now shows the actual transferred ISK including reimbursement adjustments.
+- Reimbursement no longer counts as 10/10 profit; profit is based on loot credit minus investment share.
+- Removed personal default receipt footer/subject and made generic defaults follow the selected language.
+- Added `MyCorp,MyAlliance,MyFriends` as the extra-recipient formatting placeholder.
+- Added guided Market Monitoring setup: channel selection -> Regions & Filters -> automatic start after a valid target is selected.
+- No ESI scope changes.
+
+## PEARL 0.8.5
+
+- Groups Teamwork history by run in an expandable tree, keeping each run compact while preserving per-member credit/investment/profit details underneath. The global pooled unpaid-credit settlement remains the default.
+- Adds optional settlement of selected runs, deletion of selected historical runs, and safe settlement invalidation when a settled source run is removed.
+- Carries Teamwork reimbursement transfers into final loot settlement: amounts a member owes are deducted from that member's payout and amounts owed to a member are added to the payout, while the final distributed total still closes exactly against the entered net sale.
+- Adds optional automatic EVE Mail receipts after settlement, with configurable sender, paid-member recipients, extra character/corporation/alliance recipients, subject, intro, footer and a restricted EVE-safe color palette. Receipt failure never rolls back an already saved settlement.
+- Adds Teamwork controls to import later-bought Active Escalations, remove selected/all saved members, and remove selected/all participants from a run without deleting the saved member. Non-participants are hidden from run settlement/history summaries.
+- Hardens Preview mouse activation by leaving the `WM_MOUSEACTIVATE/MA_NOACTIVATE` transaction before requesting foreground activation, attaching input threads when needed, performing one bounded retry, and logging activation diagnostics for future rare failures.
+- Makes Focus Active Client center/zoom the active solar system instead of fitting the whole region, labels first-hop cross-region boundary nodes with the destination region name, and lets Favorites focus locations or send routes to all/individual characters.
+- Prevents Pharolux overlay markers from masking system hover details, moves Intel alert text to a separated footer in system tooltips, keeps sovereignty disabled by default, simplifies map context-menu route wording, and removes the redundant Select Escalation Here action.
+- Preserves the strict 0.8.4 jump-range boundary fix and all existing Pathfinder/privacy/updater behavior.
+- No authenticated ESI scope changed.
+
+## PEARL 0.8.4
+
+- Removes the unsafe +0.05 LY Pharolux bridge-range tolerance. Jump/bridge eligibility now uses the configured ship range with only a microscopic floating-point epsilon.
+- Adds a regression test for the real `0VK-43 → T6GY-Y` case: PEARL calculates about 8.013 LY and correctly rejects the T6GY-Y Pharolux for an 8.0 LY Black Ops.
+- Displays jump/bridge leg distances to three decimals in route details for easier comparison with EVE's client readout.
+- Preserves 0.8.3 Preview sharing/offline-profile behavior and all previous routing, Teamwork and Pathfinder integrations.
+- No authenticated ESI scope changed.
+
+## PEARL 0.8.3
+
+- Preview direct/shared hotkeys can now be reused across any number of characters and rotate only through open clients sharing the key in hotswap order.
+- Offline profile hotkeys remain saved but are removed from the active hook while their clients are closed.
+- Sources and Hotswap tables show online clients by default; saved offline profiles remain persistent and can be revealed with an explicit toggle when editing is needed.
+- Crop favorites now store reusable templates/slots so both single and multi-source crop sets can be transferred to other character groups.
+- Layouts now store reusable positional slots and apply to the current online group without copying source identity/display names.
+- Preview schema v3 preserves prior profile visual settings during migration.
+- Added pure, Qt-independent sharing helpers and regression coverage for shared hotkeys, offline persistence, reusable crops/layouts and migration behavior.
+- No authenticated ESI scope changed.
+
+## PEARL 0.8.2
+
+- Completes a full eight-language UI catalog audit across pt-BR, English, Spanish, French, German, Italian, Russian and Simplified Chinese. Every catalog now carries the same 1,209 keys and the audit validates formatting placeholders in every language.
+- Replaces the remaining silent English fallbacks in legacy and dynamically reached labels, including Preview crop presets, Intel state/filter labels, map kill labels, route hints, Teamwork history labels and other older UI paths.
+- Moves remaining user-visible hard-coded Portuguese/English strings into the translation catalog, including detached-map/timer chrome, demo/calibration content, Preview headers/placeholders and startup copy.
+- Polishes awkward interface copy, including the Pathfinder loading message, and removes Portuguese leakage found in French route/ship wording.
+- Adds `tools/audit_i18n.py`, which audits the entire catalog rather than only known call sites, checks placeholder parity, detects Portuguese leakage and flags user-visible prose that bypasses i18n, including f-string UI literals.
+- Audits runtime source paths and removes 24 high-confidence unused function/method definitions plus one unused class while retaining documented Qt callbacks, HTTP overrides, public/tested helpers and compatibility aliases.
+- Adds `tools/audit_source_paths.py` so new zero-reference runtime definitions must be classified instead of silently accumulating.
+- Preserves the 0.8.1 pooled Teamwork settlement and route-cost logic, the 0.8.0 integration pass, Pathfinder privacy boundary and all existing updater behavior.
+- No authenticated PEARL ESI scope changed.
+
+## PEARL 0.8.1
+
+- Reworks Teamwork real-sale accounting into one pooled unpaid credit ledger: every archived unpaid run contributes its original per-player loot credit, while the actual net sale is distributed once across the combined balance of all unpaid runs.
+- Keeps immutable per-run/per-player credit rows in the upper Teamwork history while the lower settlement table aggregates the total credit, percentage, actual payout and actual profit owed to each member across the complete unpaid pool.
+- Prevents selecting individual historical runs from splitting a real-sale settlement into separate batches; settling the sale closes every run represented by the current unpaid pool in one accounting event.
+- Fixes shortest-route presentation when an escalation is already in the system where the conduit/cyno route starts. The zero-travel escalation remains the first stop for route accounting/display while ESI correctly sends only the next travelled leg.
+- Changes equal-step gate routing to prefer free ordinary gates over Ansiblex/wormhole shortcuts. Multi-stop gate routes inherit the same lower-shortcut-cost tiebreak.
+- Changes Pharolux cyno support so a bridge is selected only when it strictly reduces the number of cyno travel steps; an equal-length all-gate route wins to avoid unnecessary fuel/bridge use and jump-timer impact.
+- Preserves the 0.8.0 Teamwork/map integration, ADM display, Pathfinder WebView2 integration, sequential route delivery and 0.7.9 route-integrity contract.
+- No authenticated PEARL ESI scope changed.
+
+## PEARL 0.8.0
+
+- Presents the startup splash as image + credit only and keeps it visible for at least three seconds so the main-window construction does not flash through startup.
+- Compacts the Pathfinder privacy/login explanation into a `?` button, updates the loading copy, and preserves the browser-owned WebView2 session so users normally authenticate once.
+- Makes Teamwork and Active Escalations bidirectional for creation, investment/loot/profit and completion state; adding an already-open Active escalation from Teamwork retroactively links it instead of duplicating it.
+- Adds Teamwork right-click destination actions and Quick Jump using the configured A→B jump profile, with an option to switch to the attached map automatically while leaving a detached map untouched.
+- Adds unnumbered red `OPEN CYNO <system>` callouts to the cyno logistics route exactly at primary jump destinations.
+- Gives conduit, cyno and normal routes distinct visual roles: fast/thin conduit paths, intense cyan gate/Ansiblex risk flashes, slow/thick cyno support, and medium pastel normal routes. Conduit lines render above cyno lines.
+- Forces neutral/hostile/red intel markers to red instead of the previous pale/white appearance.
+- Updates the ADM reader for the current `/sovereignty/systems/` schema (`solar_systems → claim → alliance → development`), shows Military/Industry/Strategic values in hover, and prints them next to system names while the ADM filter is selected.
+- Makes explicit map refresh force ADM/live data, wormholes and Pharolux; a manual Pharolux refresh is queued if a previous Pharolux worker is still running instead of being dropped.
+- Adds six-second, de-duplicated automatic sequential route delivery: after both conduit and cyno pilots are confirmed at the current escalation point, the next leg is sent to both without changing the full-route visual mode.
+- Preserves 0.7.9 route-integrity normalization, 0.7.8 Pharolux ownership policy and lightweight packaged WebView2 Pathfinder integration.
+- No authenticated PEARL ESI scope changed.
+
+## PEARL 0.7.9
+
+- Audits and repairs route-planner consistency across calculated steps, route panels, map animation, persisted payloads and ESI waypoint delivery.
+- Fixes the A→B Black Ops route panel being covered by the cyno logistics route widget.
+- Fixes cyno ESI delivery dropping the first actual jump/cyno waypoint, including single-jump routes.
+- Makes continuous primary `steps` the canonical route chain; redundant Black Ops route lists are normalized before display/map/send.
+- Keeps cyno logistics `cyno_steps` and `cyno_route` independent from the Black Ops route.
+
+## PEARL 0.7.8
+
+- Confirms the lightweight WebView2 Pathfinder surface can open inside the packaged PEARL executable and fixes the build gate that falsely rejected a working executable because PyInstaller TOCs did not expose the expanded `lib/` paths. The frozen executable runtime probe remains the authoritative release check.
+- Narrows Pharolux route candidates to structures owned by the active character's own alliance/corporation or explicitly trusted alliances, with **Brave Collective** trusted by default. Positive standing alone no longer makes a Pharolux eligible.
+- Uses only public ESI affiliation/corporation/name-resolution endpoints for the new Pharolux ownership filter, so no authenticated ESI scope is added. Old broad Pharolux caches are invalidated once on upgrade.
+- Teamwork synchronization is now explicitly append/update for the current run: existing buyer and participant selections are preserved, new open escalations are added, and unrelated historical completed/failed escalations are not pulled into the live run.
+- Completing/failing an escalation in Teamwork excludes its linked source escalation from suggested map routes and invalidates any stale recommended escalation plan immediately.
+- Preserves the 0.7.7 detached-map reattachment fix.
+
+## PEARL 0.7.7
+
+- Fixes the frozen one-file Pathfinder backend by placing qtwebview2 0.5's managed WebView2 assemblies and x64 WebView2Loader under the root `lib/` path that its `sys._MEIPASS` resolver actually uses.
+- The post-build audit now validates exact frozen paths instead of merely finding DLL names somewhere in PyInstaller TOCs, and rejects the duplicate `qtwebview2/lib` payload to preserve the small executable.
+- The frozen WebView probe writes privacy-safe stage diagnostics to the build console even though `PEARL.exe` is windowed.
+- Fixes the live map disappearing after the first detach/reattach cycle by explicitly removing it from `DetachedMapWindow`'s stacked layout, reparenting it to the original splitter and forcing the graphics viewport visible before fitting the map.
+
+## PEARL 0.7.6
+
+- Corrected the false-negative readiness path exposed by the 0.7.5 Windows test, where the disposable WebView2 host appeared but PEARL later declared the component unavailable.
+- Replaced readiness based on qtwebview2's internal `initialization_done` signal with a real local HTML render verified through the public `domContentLoaded` bridge signal.
+- Removed forced `lazyload=False` from both the probe and the real Pathfinder/companion WebView2 surfaces, matching qtwebview2's documented widget lifecycle.
+- Kept the disposable native host required by WebView2 but moved it off-screen to eliminate the small black probe window shown during testing.
+- Preserved COM STA initialization, Python 3.13 x64, install/build WebView2 gating, the persistent browser-owned Pathfinder profile and all authentication privacy boundaries.
+- Preserved all route, Lite Mode, Teamwork, highsec and wormhole behavior from 0.7.2-0.7.5. No authenticated PEARL ESI scope changed.
+
+## PEARL 0.7.4
+
+- Removed the 0.7.3 `wryview` Pathfinder backend after the Windows diagnostic confirmed repeated native `0xC0000005` access violations in the isolated probe.
+- Switched Pathfinder to stable `qtwebview2==0.5.0` + `pythonnet==3.1.0`, using the Windows Microsoft Edge WebView2 Runtime without Qt WebEngine/Chromium.
+- Pinned install/run/build BAT files to Python 3.13 x64 (`py -3.13`) while the native browser integration is stabilized.
+- Hardened the browser privacy boundary: the WebView2 profile is browser-owned, PEARL does not read/write cookie or password APIs, and navigation state strips user-info, query strings and fragments before entering Qt state.
+- Kept EVE SSO/new-window navigation inside the same WebView2 profile while allowing PEARL's map bridge only on the configured Pathfinder HTTPS `/map` origin.
+- Improved the disposable browser probe with privacy-safe stage diagnostics and hex Windows return codes.
+- Added a PyInstaller audit requiring WebView2/Python.NET assemblies and rejecting stale `wryview`, Qt WebEngine or Chromium payloads.
+- Fixed the `LOGGER` NameError found by diagnostics in the automatic Ansiblex failure callback.
+- Preserved all 0.7.2 route persistence, Pathfinder-route, highsec, Teamwork, wormhole-volume and Lite Mode behavior. No authenticated PEARL ESI scope changed.
+
+## PEARL 0.7.3
+
+- Replaced the failing PySide6.QtWebView experiment with the lightweight `qtwebview2` + `wryview` Windows WebView2 backend. Qt WebEngine/Chromium remains excluded from the executable.
+- Pathfinder WebView2 remains fully lazy and is probed in a disposable child process only when the Pathfinder tab is opened, so a native web backend failure cannot prevent PEARL startup.
+- Added an immediate **Retry web component** path with no multi-hour failure cache.
+- Added a dedicated persistent WebView2 user-data profile under Windows LocalAppData. The browser runtime owns Pathfinder cookies/site state so the Pathfinder session can survive PEARL restarts without PEARL storing credentials in its configuration.
+- Established an authentication privacy boundary: PEARL does not call cookie APIs, does not save/read Pathfinder/EVE passwords or authentication tokens, does not serialize the browser URL, and does not run its integration JavaScript on EVE SSO/login/callback pages.
+- The Pathfinder JavaScript bridge is allowed only on HTTPS pages on the configured Pathfinder origin whose path is `/map` or `/map/...`, and returns only map topology, active character ID and current location.
+- SSO/new-window navigation is redirected into the same embedded WebView2 session/profile instead of creating a PEARL-managed authentication store.
+- Preserved the 0.7.2 route persistence, Lite Mode, Teamwork placement, Pathfinder routing and highsec safety rules.
+- Pinned `qtwebview2==0.6.0rc10` and `wryview==0.4.0`, with build-environment checks and PyInstaller hidden imports.
+- No authenticated PEARL ESI scopes changed.
+
+## PEARL 0.7.2
+
+- Restored safe startup after the 0.7.1 native Qt WebView experiment could terminate immediately after the splash: the first QWebView construction is now isolated in a child-process probe, failed probes are cached temporarily, the native backend is no longer forced through an undocumented environment variable, and the real Pathfinder surface is created lazily only after the main PEARL window exists.
+- Kept the lightweight WebView2 packaging path and the build-time audit that rejects bundled Qt WebEngine/Chromium payloads.
+- Calculated route visuals are now transient by default on startup; route inputs/settings remain saved. Added the opt-in **keep routes on close** control beside the clear-route action.
+- Added optional A > B routing through wormhole edges read from the integrated Pathfinder map, independently from the existing Thera/Turnur shortcut option.
+- Reorganized long A > B options into separate rows and added full-text hover tooltips to long route/settings controls.
+- Moved Teamwork FC into Escalation Planner beside Active Escalations; Regions & Filters is now the rightmost planner tab.
+- Thera/Turnur alerts now share the Intel & Danger master volume instead of keeping a separate volume slider.
+- Reorganized global settings into separate readable rows while keeping update checking/current/latest version controls together on the final row.
+- Added persistent Lite Mode: disables route/map attention animations, slows ESI/map/wormhole/Pathfinder/Preview/chatlog-management polling, and restarts PEARL when Lite Mode is turned back off so visual components are restored cleanly.
+- Added highsec route constraints: carriers, dreads, FAX, supers/titans and Rorqual are blocked from highsec destinations; Black Ops and Jump Freighters may jump out of highsec to a valid low/null cyno and use gate-only tails when entering highsec. Cyno waypoint export contains only actual jump destinations, never the highsec gate tail.
+- Added dedicated 0.7.2 regressions for startup isolation, route persistence, Pathfinder graph edges, Lite Mode, Teamwork placement, shared wormhole volume and highsec routing.
+- No authenticated PEARL ESI scopes changed.
+
+## PEARL 0.7.0
+
+- Added an embedded Pathfinder workspace after Teamwork FC using Qt WebEngine.
+- Added an in-page Pathfinder bridge that reads live map topology, active Pathfinder character and current location without copying Pathfinder authentication tokens into PEARL.
+- Added persistent normalized Pathfinder wormhole cache and cyan wormhole/destination overlays to regional and Universe maps.
+- Added automatic detached-map switching to a shared-session Pathfinder view while the matching active character is in wormhole space.
+- Kept the feature isolated when Qt WebEngine is unavailable and added an external-browser fallback.
+- Added explicit QtWebEngine build imports and environment checks.
+- Added a source-level Qt symbol/import audit to catch missing Qt imports before startup/build testing.
+- Added dedicated 0.7.0 regression tests for Pathfinder parsing, W-space detection, tab placement, map integration, detached switching and build dependencies.
+- No authenticated PEARL ESI scopes changed.
+
+## PEARL 0.6.7
+
+- Kept the first-launch splash visible for a minimum of two seconds without affecting tray reactivation.
+- Added a separate Universe icon and Thera/Turnur hazard indicators to the Universe view.
+- Added blink/pulse animation to Thera and Turnur markers.
+- Moved sovereignty into the standard map Layers panel and tied friendly-owner highlighting to known blue alliance standings.
+- Reworked ADM acquisition/fallback and added per-system ADM labels with calibration controls.
+- Moved favorites into a dedicated dialog opened from the live-map control bar.
+- Removed the visible live-data status label while preserving refresh state internally.
+- Added optional A > B routing through currently known Thera/Turnur exits, with ESI route sending disabled when a wormhole crossing is required.
+- No authenticated ESI scopes changed.
+
+## PEARL 0.6.6
+
+- Added a single-select live-data overlay bar below the main map with icon-only controls and hover tooltips.
+- Added proportional white map circles for public ESI NPC kills, ship jumps, ship kills, pod kills, sovereignty, ADM and raidable Skyhooks.
+- Added a persistent 25-250% overlay scale slider; switching metrics preserves the user's scale, and selecting no metric removes every live-data white circle.
+- Uses official public ESI instead of scraping Dotlan where equivalent source data is available. Ship jumps are used transparently as the public traffic metric because public ESI does not expose exact unique pilots in space per system.
+- Added sovereignty-system parsing with separate Military, Industry and Strategic index details and a safe fallback to legacy sovereignty ownership when the newer route is temporarily unavailable.
+- Added raidable Skyhook windows with current/upcoming status and remaining-time tooltips.
+- Added public EVE-Scout Thera/Turnur discovery with cached five-minute refresh and schema-tolerant normalization.
+- Added animated Thera black/yellow and Turnur red/black hazard rings to the map; hovering the system or ring shows hub, status, signature and remaining lifetime.
+- Added deduplicated Intel-feed alerts for new Thera/Turnur connections only when the connection is in a region containing a configured ESI character location, including inactive configured characters.
+- Added independent Thera/Turnur alert enable, preset/custom WAV, test button and volume settings; the default preset is siren.
+- Changed hostile Intel map markers to red with an orange edge while keeping CLR yellow.
+- Added an immediate lightweight PEARL startup splash with the requested English AI credit and a direct link to Slazanger's SMT GitHub repository; minimized startup skips the splash.
+- Kept live overlay controls outside the detachable graphics view so the detached-map design remains unchanged.
+- Preserved the 0.6.5 Python 3.14+ build guidance, Battle Report fixes and the 0.6.4 background-task stability architecture.
+
+## PEARL 0.6.5
+
+- Changed the recommended Windows build runtime from Python 3.13 to Python 3.14+.
+- Build/install scripts now use the newest registered Python 3 (`py -3`) instead of hard-coding one minor version.
+- Added a build-environment checker that verifies Python, PySide6, PyInstaller and requests before packaging.
+- Raised PySide6 to `>=6.10.1,<7`, the first Qt for Python release with official Python 3.14 support.
+- Raised PyInstaller to `>=6.15`, the first PyInstaller release with Python 3.14 support.
+- Added a startup warning when a copy of PEARL was built/run with Python older than 3.14, including a persistent **Don't show again** action.
+- Clarified in the warning and README that users of the prebuilt `PEARL.exe` do not need Python installed because the interpreter is bundled into the executable.
+- Kept Python versions newer than 3.14 eligible for source builds instead of rejecting them by version number; dependency compatibility is checked at install/build time.
+- Reworked zKill battle compaction so a Battle Report is local to one solar system instead of merging simultaneous losses from the whole region.
+- Capped each compact battle episode to its configured time window from the first loss, preventing a long chain of unrelated kills from extending one report indefinitely.
+- Battle Report matchup labels now use configured blue standings: allied groups such as BRAVE and Goonswarm are shown on the same side instead of being rendered as opponents simply because both lost ships.
+- Enlarged and clarified the Battle Report UI with Allies/Hostiles panels, system/time heading, affiliation summaries, ISK column, larger rows and a resizable side splitter.
+- Improved main/planner tab readability with stronger contrast, larger minimum tab widths, scrolling instead of text compression and full-label tooltips.
+- Preserved the 0.6.4 background-thread and ESI-serialization stability changes.
+
+## PEARL 0.6.4
+
+- Reworked short background jobs after the 0.6.3 crash logger captured another native `Fatal Python error: Aborted` while two ESI structure requests were active.
+- Removed the transient `QThread + QObject FunctionWorker` pattern from navigation, location refresh, Pharolux, Ansiblex, killfeed, blue contacts, EVE Mail, update checks, universe download and Teamwork fleet import.
+- Added a standard-library `BackgroundTaskHub`: jobs run in daemon Python threads, never own Qt objects, and all UI callbacks are delivered by one GUI-thread QTimer.
+- Serialized Ansiblex and Pharolux discovery through one `esi_structures` task group so the two expensive structure scans cannot run at the same time.
+- Added a second structure lock inside `EsiClient`, covering structure search/info calls even when route planning performs a Pharolux lookup outside the normal background cache refresh.
+- Removed `QThread.currentThread()` from EVE Mail background work so Python worker threads are never unnecessarily adopted as Qt threads.
+- Migrated the universe downloader off transient QThread workers; the chatlog monitor is now the only QThread created by MainWindow because it intentionally owns a long-lived QTimer.
+- Reviewed the remaining chat monitor lifecycle: its timer is created/stopped/deleted in the worker thread and shutdown is invoked through `QueuedConnection`.
+- Pinned the official Windows build scripts to Python 3.13 instead of using whichever Python version the `py` launcher selects by default.
+- Crash diagnostics now record Python, PySide6 and Qt versions at every process start to make future native-crash comparisons reproducible.
+- Preserved every routing, map, Teamwork, Preview, audio and updater behavior from 0.6.3.
+
+## PEARL 0.6.3
+
+- Fixed a second native crash family unrelated to audio. Crash diagnostics showed repeated `Fatal Python error: Aborted` while background ESI structure workers were alive.
+- Corrected QObject/QThread cleanup so worker QObjects schedule `deleteLater()` from their owning worker thread before the QThread event loop exits.
+- Removed unsafe `thread.finished -> worker.deleteLater` cleanup connections across navigation, location, Pharolux, Ansiblex, killfeed, contacts, mail sync, app updater, universe updater and Teamwork fleet import.
+- Serialized ESI access-token refresh/cache mutation to prevent concurrent structure workers from rotating the same character token at the same time.
+- Expanded normal shutdown coverage to Ansiblex, killfeed and blue-contact workers.
+- Kept the persistent crash logger and all 0.6.2 audio/UI/Teamwork/routing fixes.
+
 ## PEARL 0.6.2
 
 - Remove o backend `PySide6.QtMultimedia`/FFmpeg dos alertas após o crash logger capturar um `Fatal Python error: Aborted` exatamente na inicialização multimídia.

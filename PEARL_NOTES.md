@@ -1,96 +1,101 @@
-# PEARL 0.5.6 technical notes
+# PEARL 0.8.6 technical notes
 
-PEARL 0.5.6 keeps `%LOCALAPPDATA%\PlunderPEARL` and requires no manual migration. Existing ESI characters, escalations, timers, route presets, Ansiblex links, Pharolux cache and Preview Tool profiles remain compatible.
+## 0.8.6 receipt and guided-monitoring contract
 
+EVE Mail color markup is restricted to the exact in-game palette values using AARRGGBB strings. Legacy 0.8.5 web colors are migrated to their EVE-safe equivalents. The receipt line's leading ISK value is the final transfer (`gross loot credit - deduction + reimbursement`), while `actual_profit_isk` is computed independently as `gross loot credit - archived investment share`. Reimbursement therefore settles who fronted the escalation purchase without changing the economic profit of the 10/10 run.
 
-## 0.5.6 cache-first map refresh
+Untouched personal 0.8.5 receipt defaults are migrated to empty overrides. Empty subject/footer fields resolve to translated generic defaults at send time, so changing PEARL's language also changes the automatic default mail copy. Custom user text remains untouched.
 
-- ESI reauthorization merges authentication fields over the previously stored character record, preserving `current_system_name`, `current_system_id` and other PEARL metadata until a new location result arrives.
-- Pharolux remains persisted in `pharolux_cache`; the shared `pharolux_global_cache` now also records `character_ids` that have confirmed access to each structure.
-- The map can use that permission-aware global snapshot only as a fallback when the per-character cache is unavailable.
-- Manual map refresh now triggers live character locations plus forced background structure refreshes.
-- Automatic location polling runs every 10 seconds and visual updates stay coalesced through the 220 ms location UI buffer.
-- Static structure refresh remains low-frequency and never clears the visible cached map while ESI is pending.
+The Market Monitoring Start action has a guided missing-configuration path. With no selected monitoring channel it opens the channel settings. After the guided settings window closes with a market channel selected, PEARL moves to Regions & Filters, opens the Regions sub-tab and waits for a valid target. Selecting a region (or otherwise saving a filter configuration that creates a valid matcher target) starts monitoring automatically.
 
-## 0.5.5 startup, sequential delivery and map clarity
+## 0.8.5 Teamwork settlement and receipt contract
 
-- Route/map providers may run while `MainWindow._build_ui()` is still creating navigation controls. Profile, origin and cyno-character helpers therefore use configuration fallbacks until the related combo boxes exist.
-- Suggested escalation routes retain the full calculated plan, while `_current_recommended_route_payload()` slices a current leg for sequential ESI delivery. The full-route checkbox changes visualization only.
-- The conduit pilot's ESI location advances the sequential target. Both the primary and cyno characters receive the new leg only after arrival at the previous escalation.
-- Pharolux support is rendered once through `cyno_steps`: BRIDGE is orange and faster, while the cyno's gate/Ansiblex travel remains purple/green. Route-aware Pharolux suggestions remain beacon markers and no longer add a second animated branch.
-- Regional layouts no longer import every cached Pharolux system. Markers appear only when the selected region or configured external-depth expansion already contains the system.
-- Active escalations can be completed from the map or table with a profit prompt; completed records remain in accounting but are excluded from map markers.
-- Multiple manual system/timer pairs are accepted in one line. Prefixes shorter than three characters are ignored and ambiguous matches open a system chooser.
-- Optional Ansiblex, hybrid gate and Pharolux helpers are reset once to disabled defaults, then persist normally.
-- Background location results are coalesced by a single-shot 220 ms UI buffer. Map/location safety refreshes and the preview watchdog run every 30 seconds using coarse timers. Detached-map animation checks the reparented graphics view visibility instead of only the hidden controls widget.
+Historical runs remain individual accounting snapshots but are presented as expandable run groups. The default real-sale settlement still aggregates every unpaid run. A selected-run settlement is an explicit optional action and uses the same proportional credit model on only the selected unpaid run IDs. Reimbursement transfers are netted across the settlement source runs: a negative reimbursement balance is deducted from that member's gross payout, a positive balance is added, and the final payout vector remains equal to the entered net sale.
 
+Deleting a run removes it from the working history. If that run belonged to an existing settlement, the complete affected settlement is invalidated and any surviving source runs are reopened as unpaid instead of retaining an allocation computed from a now-incomplete source set. Backups/monthly archives remain recoverable.
 
-## 0.5.4 route delivery, access scope and timers
+Automatic receipts are post-settlement side effects. The ledger is saved first; EVE Mail is attempted asynchronously afterward. Failure to resolve recipients, missing sender configuration, ESI failure or a busy background task reports a warning but does not roll back the settlement. Recipient name resolution may target characters, corporations or alliances through public ESI. Sending reuses the existing `esi-mail.send_mail.v1` scope. User-selected receipt colors are restricted to PEARL's EVE-safe palette.
 
-- The map continues to retain the complete cyno support itinerary for planning and visualization. ESI waypoint delivery uses the jump ship's route for the cyno character, so only actual cyno opening points are sent to the EVE client.
-- The map's all-Pharolux layer reads only the per-character cache for the route's selected cyno character. The global discovery cache remains available for background warming but is no longer used as the visible authorization list.
-- Animated route items are rendered as two synchronized dashed graphics: a wider dark outline below and the colored route above. Both receive the same moving dash offset.
-- Active escalation remaining-time cells store their escalation ID and react only to a double-click on the time column. A manually entered remaining duration sets `timer_basis` to `manual_remaining_time`, preventing migration code from rebuilding it from the offer timestamp.
+## 0.8.5 Preview activation contract
+
+Preview windows intentionally return `MA_NOACTIVATE` so clicking their chrome does not steal focus before PEARL chooses the target EVE client. Mouse activation is therefore queued to the next Qt event-loop turn, outside the native `WM_MOUSEACTIVATE` transaction. Windows activation restores/shows the root target, temporarily joins relevant input threads when necessary, raises the target and verifies the resulting foreground root. One bounded retry runs after 90 ms if the first attempt fails. `pearl.preview` logs the target, previous foreground, result and retry outcome so a future rare Windows focus refusal can be diagnosed.
+
+## 0.8.5 map UX contract
+
+Focus Active Client means focus the active solar system, not fit the complete region. The map preserves a useful close scale and centers the node. First-hop external boundary systems may show the destination region name only when that region differs from the current map region. Overlay markers such as Pharolux inherit the completed system tooltip so ADM, chat/Intel and other details remain reachable under the marker. Intel alert details are appended after a `* * * * *` separator at the bottom of the tooltip. Sovereignty remains opt-in by default.
 
 
-## Route-state isolation and corrected cyno transport
+## 0.8.3 Preview sharing contract
 
-- Clearing a route sets the explicit map route source to `cleared`, empties persisted character gate routes where applicable and redraws with no route payload. The 16 ms animation timer remains available for intel, market and Pharolux markers, but it cannot reconstruct a route by itself.
-- Cached ESI gate routes are shown only when there is no planner route, no escalation route and the user has not explicitly cleared the route layer.
-- A cyno ship cannot follow a normal jump-drive activation. It must reach the next cyno waypoint by gates/Ansiblex, or be physically present with a bridge-capable Black Ops/Titan and be bridged to an already discovered Pharolux in range.
-- A Pharolux shortcut is evaluated independently for every jump leg. There is no global bridge-count ceiling. The selected candidate minimizes staging plus bridge plus the gate/Ansiblex tail to the actual cyno waypoint and is used only when it is no worse than ordinary travel.
-- Black Ops hulls are bridge- and conduit-capable; carriers are conduit-capable but not bridge-capable; titans are bridge-capable but not conduit-capable; other capital profiles receive neither capability unless the hull data explicitly says otherwise.
-- A → B and escalation planning store independent maximum Pharolux-to-waypoint travel distances from 0 to 20 steps.
+Preview character profiles remain the persistent owner of character-specific settings even while the EVE client is offline. Operational Sources/Hotswap lists use the current window inventory by default, so closing a client removes only its live row/display; it does not delete its profile. The optional offline-profile toggle exposes saved rows for maintenance without making them permanent list noise.
+
+A direct hotkey is intentionally shareable. Only online clients participate in the active binding, and a shared key cycles through those clients according to hotswap order. Offline saved bindings do not enter the keyboard hook. Direct/shared targets take precedence over global next/previous bindings when the same key is explicitly assigned to a character.
+
+Crop favorites and layouts use both exact source mappings and ordered reusable slots. Exact names restore personalized state. Different target characters receive the saved slots in order, which makes a crop/layout created for one account group portable to another group. Character identity/display names are never copied through a reusable layout. Existing schema-v2 profiles are upgraded to schema v3 without replaying the old schema-v1 visual migration.
+
+## 0.8.2 translation contract
+
+PEARL now treats translation completeness as a release invariant instead of relying on the historical English fallback behavior. All eight configured languages contain the same 1,209 keys and preserve the same Python formatting placeholders as English. The static audit also checks the full catalog, including keys reached dynamically, so an old label cannot remain silently English simply because it is not visible to an AST scan of `tr("literal_key")` calls.
+
+EVE proper names and intentionally shared in-game vocabulary remain unchanged where translation would make the interface less recognizable. Other user-visible copy is localized. Direct widget prose, including f-string literals, is audited separately so new hard-coded text cannot bypass the catalog unnoticed.
+
+## 0.8.2 source-path contract
+
+The cleanup is intentionally conservative. Static zero-reference analysis is used as an inventory, not as permission to delete arbitrary methods. Twenty-four function/method definitions and one unused class were removed only when they had no runtime references and were not framework callbacks or compatibility surfaces. Qt event overrides, `BaseHTTPRequestHandler` overrides, public/tested helpers and older PEARL aliases are retained in an explicit allowlist with a reason. A future unclassified zero-reference definition makes the source-path audit fail.
+
+The cleanup does not alter the 0.8.1 Teamwork/route contract, Pathfinder's browser-owned authentication boundary, ESI scope set, updater semantics, or persistent user data formats.
+
+## 0.8.1 pooled Teamwork settlement
+
+Archived Teamwork runs remain immutable accounting snapshots. Each run stores the per-member estimated loot credit, allocated investment and estimated profit generated by that run. The real loot sale, however, is treated as one physical pool: every **unsettled** run is aggregated by member, the single actual net sale is distributed in proportion to each member's combined estimated loot credit, and all runs included in that pool receive the same settlement ID.
+
+The history UI therefore has two intentionally different levels: the upper table is the audit trail (run × member credit), while the lower table is the current amount owed (one aggregate row per member across every unpaid run). Selecting a historical row is informational only and cannot create a partial settlement batch. Once the pooled sale is settled, those run/member credit rows remain available for audit but are excluded from the next unpaid pool.
+
+## 0.8.1 route-cost and current-stop contract
+
+A route target at the current origin is a real escalation stop with zero travel cost. The optimized target order retains it as the first stop. Sequential display carries that zero-travel stop as `current_start_target` while the ESI payload begins at the next travelled edge, avoiding a useless waypoint back to the system where the pilots already are.
+
+Gate/cyno-support routing now compares equal-length alternatives by shortcut use after total travel steps. A normal gate edge costs no shortcut tiebreak, while Ansiblex and wormhole edges do. Pharolux support is similarly accepted only when the bridge-assisted candidate has strictly fewer travel steps than the normal gate/Ansiblex route. This keeps special infrastructure available when it saves time while avoiding fuel, bridge use or timer impact on ties.
+
+## 0.8.0 integration contract
+
+Active Escalations remains the persistent source record for escalation identity, timer and map presence. Teamwork entries carry `source_escalation_id` and synchronize run accounting back to that source immediately. A Teamwork completion therefore closes the Active escalation without requiring the Teamwork run itself to be archived. New Teamwork entries first reuse an unsynced open Active escalation in the same system when one exists, preventing duplicate source records.
+
+The sequential escalation planner keeps `steps` as the primary route truth established in 0.7.9. `show_full_escalation_route` remains visual-only: ESI delivery requests a sequential slice. Automatic advancement waits until both selected route pilots are reported at the current target, then waits six seconds, rechecks the same state/signature and sends the next slice to both pilots. Manual sending changes `sequential_route_last_target`, which invalidates any older delayed automatic send and prevents flooding.
+
+ADM uses the modern sovereignty systems response and reads `solar_systems[].claim.alliance.development`. The aggregate `activity_defense_multiplier` drives the ADM metric while `military_level`, `industrial_level` and `strategic_level` are retained for hover and the visible ADM label. Legacy sovereignty map/structure endpoints are queried only when the modern response is empty.
+
+The Pathfinder authentication boundary is unchanged: WebView2 owns its persistent browser profile under LocalAppData; PEARL does not read/store cookies, passwords or Pathfinder OAuth tokens. The permanent notice was reduced to a help button only; the privacy model itself did not change.
 
 
-## Context-menu input lock
+## Route planner integrity (0.7.9)
 
-- The map snapshots its transform and scroll positions before opening the right-click menu.
-- Pan, zoom, the detached move anchor and resize anchor remain disabled while the popup exists.
-- Closing or cancelling the popup starts a one-second input guard and repeatedly restores the snapshot, preventing transparent click-through events from starting a persistent `ScrollHandDrag`.
-- The menu exposes a direct action for removing accumulated jump-range distances.
+The planner now treats the primary `steps` chain as the canonical Black Ops/jump-ship route. Redundant `black_ops_route`, `jump_route`, and `route_systems` lists are normalized from that chain before map rendering, UI display, persistence delivery, or ESI waypoint delivery. The cyno logistics chain remains separate and is normalized from `cyno_steps`.
 
-## Route form and floating timer
+The A→B Black Ops and cyno text widgets no longer share the same grid cell. The cyno ESI export also prefixes its logistics origin before passing jump-light destinations to the common sender, so the sender's origin removal cannot drop the first actual cyno waypoint. Single-jump routes therefore still deliver one cyno destination.
 
-- Origin, Destination and Mode use compact translation keys and a measured fixed label column.
-- The origin character combo keeps a larger minimum width for long ESI character names.
-- `DetachedTimerWindow` is a frameless translucent overlay sharing the map's `DragAnchor` and `ResizeAnchor` implementation.
-- Floating timer geometry, background opacity, always-on-top state and handle visibility persist in the PEARL configuration.
-- Start/Pause and Stop operate on the same live `ActivityTimerWidget` state as the main Timers tab.
+## Pathfinder / frozen build
 
-## Structure loading
+The 0.7.7 Windows build proved that Pathfinder could open inside the packaged executable even though the intermediate PyInstaller TOC audit reported the WebView2 `lib/` paths as missing. The TOC representation is therefore not a reliable release gate for a one-file package.
 
-- Cached Ansiblex and Pharolux rows remain available immediately during startup.
-- Ansiblex discovery runs in a dedicated `QThread` instead of the shared navigation worker.
-- Structure ESI refresh uses a two-hour freshness interval and prioritizes regions containing active ESI characters.
-- Route calculation and send buttons are not disabled by background structure refresh.
+0.7.8 keeps the explicit root `lib/` mirror required by `qtwebview2==0.5.0`, but changes the TOC check to advisory. The authoritative test is the frozen executable probe itself: `dist\\PEARL.exe --pathfinder-webview-probe`. It verifies the extracted `_MEIPASS\\lib` payload and renders local HTML through WebView2 until `dom-loaded`.
 
-## Alert cooldowns
+## Pharolux access policy
 
-- Intel notifications share a global minimum sound interval of 15 seconds.
-- Market notifications use an independent 5-second minimum interval.
-- Messages received during a cooldown are not replayed when the interval expires.
-- The fleet-count trigger defaults to the active character's current region and supports a manual-region mode.
+ESI structure search means a structure is visible/searchable to the character, not necessarily that the character can activate that Pharolux. PEARL 0.7.8 therefore resolves the owning corporation and its alliance through public ESI and allows only:
 
-## Route delivery and Pharolux
+- the current character's own corporation;
+- the current character's own alliance;
+- explicitly trusted alliance names, with `Brave Collective` trusted by default.
 
-- The primary jump ship and cyno support routes share one ESI send action.
-- The cyno travels independently by gates/Ansiblex to each jump destination and lights the cyno before the jump ship moves. A bridge step exists only for an accessible Pharolux shortcut used by a bridge-capable Black Ops or Titan.
-- A jump-drive route always requires the configured cyno character and sends both waypoint lists, even when hybrid/Pharolux options are disabled.
-- `route_use_pharolux` and `escalation_use_pharolux` default to `False`.
-- Enabling either option displays the Pharolux safety warning.
-- Cached accessible beacons are exposed to the map independently of route suggestions.
-- Empty discovery caches are retried instead of being treated as valid for two hours.
-- The map layer uses cyan rings and animated cyan branches for compatible Pharolux alternatives, including the configured gate/Ansiblex follow-up to the original waypoint.
+The ownership lookup uses public ESI endpoints and does not add OAuth scopes. Existing Pharolux caches from the broader standing-based policy are invalidated once.
 
-## Map and battle report
+## Teamwork route state
 
-- Active routes use custom moving dash patterns and z-values above danger/gate overlays.
-- The detached map has a wide move bar and uses native Windows move/resize operations with manual fallbacks.
-- Removing all active escalations also resets committed and pending fuel bookkeeping.
-- The battle report separates standings into Blue and Red panels.
-- Each panel includes loss count, estimated ISK lost and clickable individual killmails.
+Teamwork escalation synchronization is append/update. Existing payer and participant assignments are run-owned data and survive later syncs. Newly encountered historical closed entries are not imported into the current run.
 
-## Validation boundary
+A linked Teamwork escalation with status completed/failed is considered closed by the escalation route optimizer. The live recommended plan is invalidated when Teamwork route state changes so a completed escalation cannot remain in a stale suggested map route.
 
-The delivery environment uses Python 3.13 without a compatible PySide6 wheel or Windows/DWM runtime. Python compilation, static checks and 317 non-GUI tests passed. Two existing GUI/ESI test modules could not be collected because PySide6 is unavailable. A Windows smoke test remains required for actual Qt rendering, DWM previews, SSO, structure permissions and live ESI waypoint delivery.
+## Preserved hybrid-route semantics
+
+The cyno travels independently by gates/Ansiblex while the jump-capable ship follows its jump profile. Combined route delivery and optional Pharolux support keep these roles separate; 0.7.9 preserves that established behavior.

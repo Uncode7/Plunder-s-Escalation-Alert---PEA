@@ -56,6 +56,13 @@ from PySide6.QtWidgets import (
 
 from .translations import translate
 from .preview_policy import foreground_context_allowed
+from .preview_sharing import (
+    build_crop_favorite,
+    build_layout_template,
+    crop_values_for_targets,
+    layout_values_for_targets,
+    shared_hotkey_targets,
+)
 
 
 IS_WINDOWS = os.name == "nt"
@@ -87,6 +94,7 @@ DEFAULT_PREVIEW_SETTINGS: dict[str, object] = {
     "cycle_include_custom_windows": False,
     "watchdog_enabled": False,
     "snap_distance": 14,
+    "show_offline_profiles": False,
 }
 
 
@@ -140,15 +148,6 @@ class EveClient:
     is_eve: bool = True
     profile_key: str = ""
 
-
-@dataclass(frozen=True)
-class ParsedHotkey:
-    text: str
-    key: str
-    ctrl: bool = False
-    alt: bool = False
-    shift: bool = False
-    win: bool = False
 
 
 _KEY_ALIASES = {
@@ -251,21 +250,6 @@ def normalize_hotkey(text: str) -> str:
     return "+".join((*ordered, key))
 
 
-def parse_hotkey(text: str) -> ParsedHotkey | None:
-    normalized = normalize_hotkey(text)
-    if not normalized:
-        return None
-    parts = normalized.split("+")
-    key = parts[-1]
-    return ParsedHotkey(
-        text=normalized,
-        key=key,
-        ctrl="Ctrl" in parts[:-1],
-        alt="Alt" in parts[:-1],
-        shift="Shift" in parts[:-1],
-        win="Win" in parts[:-1],
-    )
-
 
 def _event_key_name(event: QKeyEvent) -> str:
     key = event.key()
@@ -318,15 +302,24 @@ class HotkeyCaptureEdit(QLineEdit):
     def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._capture_prompt = "Press the desired hotkey"
+        self._idle_placeholder = "Click and press a key"
+        self._idle_tooltip = "Click here, then press the desired hotkey. Delete/Backspace clears it."
         self._capturing = False
         self._previous_text = ""
         self.setReadOnly(True)
         self.setText(normalize_hotkey(text))
-        self.setPlaceholderText("Click and press a key")
-        self.setToolTip("Click here, then press the desired hotkey. Delete/Backspace clears it.")
+        self.setPlaceholderText(self._idle_placeholder)
+        self.setToolTip(self._idle_tooltip)
 
     def setCapturePrompt(self, text: str) -> None:
-        self._capture_prompt = str(text or "Press the desired hotkey")
+        self._capture_prompt = str(text or self._capture_prompt)
+
+    def setIdleText(self, placeholder: str, tooltip: str) -> None:
+        self._idle_placeholder = str(placeholder or self._idle_placeholder)
+        self._idle_tooltip = str(tooltip or self._idle_tooltip)
+        if not self._capturing:
+            self.setPlaceholderText(self._idle_placeholder)
+        self.setToolTip(self._idle_tooltip)
 
     def _begin_capture(self) -> None:
         if not self._capturing:
@@ -340,7 +333,7 @@ class HotkeyCaptureEdit(QLineEdit):
     def _finish_capture(self) -> None:
         self._capturing = False
         self.setStyleSheet("")
-        self.setPlaceholderText("Click and press a key")
+        self.setPlaceholderText(self._idle_placeholder)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         super().mousePressEvent(event)
@@ -835,30 +828,52 @@ class WindowsApi:
 
     @staticmethod
     def activate_window(hwnd: int, restore: bool = True) -> bool:
-        if not IS_WINDOWS or not hwnd:
+        """Bring a client to the foreground without leaving a preview focus lock behind.
+
+        Windows can occasionally reject a SetForegroundWindow call made directly
+        inside a MA_NOACTIVATE mouse transaction. Attach both the current and
+        target input queues for the short activation window and verify the root
+        foreground HWND instead of trusting the API return value alone.
+        """
+        if not IS_WINDOWS or not hwnd or not user32.IsWindow(hwnd):
             return False
-        if restore and user32.IsIconic(hwnd):
-            user32.ShowWindowAsync(hwnd, WindowsApi.SW_RESTORE)
-        foreground = user32.GetForegroundWindow()
+        target = WindowsApi.root_window(hwnd)
+        if restore and user32.IsIconic(target):
+            user32.ShowWindowAsync(target, WindowsApi.SW_RESTORE)
+        else:
+            user32.ShowWindowAsync(target, WindowsApi.SW_SHOW)
+        foreground = int(user32.GetForegroundWindow() or 0)
         foreground_pid = wintypes.DWORD()
-        foreground_thread = (
-            user32.GetWindowThreadProcessId(foreground, ctypes.byref(foreground_pid))
-            if foreground else 0
-        )
+        target_pid = wintypes.DWORD()
+        foreground_thread = user32.GetWindowThreadProcessId(foreground, ctypes.byref(foreground_pid)) if foreground else 0
+        target_thread = user32.GetWindowThreadProcessId(target, ctypes.byref(target_pid)) if target else 0
         current_thread = kernel32.GetCurrentThreadId()
-        attached = bool(
-            foreground_thread
-            and foreground_thread != current_thread
-            and user32.AttachThreadInput(current_thread, foreground_thread, True)
-        )
+        attached_threads: list[int] = []
+        for thread_id in (foreground_thread, target_thread):
+            if not thread_id or thread_id == current_thread or thread_id in attached_threads:
+                continue
+            try:
+                if user32.AttachThreadInput(current_thread, thread_id, True):
+                    attached_threads.append(thread_id)
+            except (AttributeError, OSError):
+                pass
         try:
-            user32.BringWindowToTop(hwnd)
-            activated = bool(user32.SetForegroundWindow(hwnd))
-            user32.SetFocus(hwnd)
-            return activated or int(user32.GetForegroundWindow() or 0) == int(hwnd)
+            user32.BringWindowToTop(target)
+            user32.SetWindowPos(target, WindowsApi.HWND_TOP, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # NOSIZE|NOMOVE|NOACTIVATE
+            activated = bool(user32.SetForegroundWindow(target))
+            try:
+                user32.SetActiveWindow(target)
+                user32.SetFocus(target)
+            except (AttributeError, OSError):
+                pass
+            current = WindowsApi.root_window(int(user32.GetForegroundWindow() or 0))
+            return activated or current == target
         finally:
-            if attached:
-                user32.AttachThreadInput(current_thread, foreground_thread, False)
+            for thread_id in reversed(attached_threads):
+                try:
+                    user32.AttachThreadInput(current_thread, thread_id, False)
+                except (AttributeError, OSError):
+                    pass
 
     @staticmethod
     def minimize_window(hwnd: int) -> None:
@@ -929,20 +944,6 @@ class WindowsApi:
         if not user32.ClientToScreen(hwnd, ctypes.byref(point)):
             return (0, 0)
         return (int(point.x), int(point.y))
-
-    @staticmethod
-    def window_rect(hwnd: int) -> tuple[int, int, int, int]:
-        if not IS_WINDOWS or not hwnd:
-            return (0, 0, 0, 0)
-        rect = RECT()
-        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
-            return (0, 0, 0, 0)
-        return (
-            int(rect.left),
-            int(rect.top),
-            max(0, int(rect.right - rect.left)),
-            max(0, int(rect.bottom - rect.top)),
-        )
 
 
 class DwmThumbnail:
@@ -2114,10 +2115,12 @@ class PreviewDisplay(QWidget):
             if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
                 WindowsApi.minimize_window(self.client.hwnd)
             else:
-                # Switch on mouse-down, matching the hotkey path.  Waiting for
-                # mouse release added a perceptible delay on high refresh-rate
-                # displays even though the preview itself never took focus.
-                self.activated.emit(self.client.hwnd)
+                # Leave WM_MOUSEACTIVATE/MA_NOACTIVATE first. Calling
+                # SetForegroundWindow synchronously inside that transaction can
+                # very rarely leave Windows refusing mouse/taskbar activation
+                # until a keyboard hotkey changes foreground state.
+                target_hwnd = int(self.client.hwnd)
+                QTimer.singleShot(0, lambda hwnd=target_hwnd: self.activated.emit(hwnd))
             event.accept()
             return
         if event.button() == Qt.MouseButton.RightButton and not bool(self.profile.get("lock_position", False)):
@@ -2271,13 +2274,14 @@ class PreviewManager(QWidget):
     clientsChanged = Signal()
     profilesChanged = Signal()
 
-    PROFILE_SCHEMA_VERSION = 2
+    PROFILE_SCHEMA_VERSION = 3
 
     def __init__(self, config_store, parent: QWidget | None = None) -> None:  # type: ignore[no-untyped-def]
         super().__init__(parent)
         self.hide()
         self.config = config_store
         self.settings = self._load_settings()
+        self._lite_mode = bool(self.config.get("lite_mode", False))
         self.profiles = self._load_profiles()
         self.layouts = self._load_layouts()
         self.crop_favorites = self._load_crop_favorites()
@@ -2291,7 +2295,7 @@ class PreviewManager(QWidget):
         self._watchdog_cursor = 0
         self.client_refresh_debounce = QTimer(self)
         self.client_refresh_debounce.setSingleShot(True)
-        self.client_refresh_debounce.setInterval(250)
+        self.client_refresh_debounce.setInterval(750 if self._lite_mode else 250)
         self.client_refresh_debounce.timeout.connect(self.refresh_clients)
         self.window_events = WindowsEventBridge(self)
         # Force native WinEvent callbacks to hand work back to the Qt event loop.
@@ -2305,21 +2309,21 @@ class PreviewManager(QWidget):
         )
         # Slow safety fallback only. DWM preview frames themselves remain live.
         self.scan_timer = QTimer(self)
-        self.scan_timer.setInterval(30_000)
+        self.scan_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.scan_timer.timeout.connect(self.refresh_clients)
         self.scan_timer.start()
         self.focus_timer = QTimer(self)
-        self.focus_timer.setInterval(120)
+        self.focus_timer.setInterval(500 if self._lite_mode else 120)
         self.focus_timer.timeout.connect(self.update_active_states)
         self.focus_timer.start()
         self.watchdog_timer = QTimer(self)
         self.watchdog_timer.setTimerType(Qt.TimerType.VeryCoarseTimer)
-        self.watchdog_timer.setInterval(30_000)
+        self.watchdog_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.watchdog_timer.timeout.connect(self.watchdog)
         self.watchdog_timer.start()
         self.location_timer = QTimer(self)
         self.location_timer.setTimerType(Qt.TimerType.CoarseTimer)
-        self.location_timer.setInterval(30_000)
+        self.location_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.location_timer.timeout.connect(self.refresh_locations)
         self.location_timer.start()
         self.keyboard_hook = GlobalKeyboardHook(self.should_handle_hotkey, self)
@@ -2327,6 +2331,14 @@ class PreviewManager(QWidget):
             self.handle_hotkey, Qt.ConnectionType.QueuedConnection
         )
         self.refresh_clients()
+
+    def set_lite_mode(self, enabled: bool) -> None:
+        self._lite_mode = bool(enabled)
+        self.client_refresh_debounce.setInterval(750 if self._lite_mode else 250)
+        self.scan_timer.setInterval(90_000 if self._lite_mode else 30_000)
+        self.focus_timer.setInterval(500 if self._lite_mode else 120)
+        self.watchdog_timer.setInterval(90_000 if self._lite_mode else 30_000)
+        self.location_timer.setInterval(90_000 if self._lite_mode else 30_000)
 
     def tr(self, key: str, **values: object) -> str:
         return translate(str(self.config.get("language", "en") or "en"), key, **values)
@@ -2375,8 +2387,10 @@ class PreviewManager(QWidget):
                 profile["preserve_aspect"] = scale_mode == "fit"
                 crop = profile.get("crop")
                 profile["crop"] = dict(crop) if isinstance(crop, dict) else dict(DEFAULT_PROFILE["crop"])
-                if schema < self.PROFILE_SCHEMA_VERSION:
+                if schema < 2:
                     # 0.6.0 reserved an empty footer and forced aspect ratio, which caused black bars.
+                    # This migration must run only once. Schema 3 adds reusable
+                    # sharing metadata and must not reset existing visual settings.
                     profile["preserve_aspect"] = False
                     profile["border_color"] = ""
                     profile["custom_size"] = True
@@ -2713,7 +2727,21 @@ class PreviewManager(QWidget):
         target = next((client for client in self.clients.values() if client.hwnd == hwnd), None)
         if current in managed_hwnds and current != hwnd:
             self.last_activated_hwnd = current
-        WindowsApi.activate_window(hwnd, bool(self.settings.get("restore_on_activate", True)))
+        restore = bool(self.settings.get("restore_on_activate", True))
+        activated = WindowsApi.activate_window(hwnd, restore)
+        try:
+            import logging
+            logging.getLogger("pearl.preview").info(
+                "preview_activation target=%s source=%s success=%s foreground=%s",
+                int(hwnd), int(current or 0), bool(activated), int(WindowsApi.foreground_window() or 0),
+            )
+        except Exception:
+            pass
+        if not activated:
+            # One bounded retry after the original mouse/native event has fully
+            # unwound. Hotkey activation already succeeds in this situation; the
+            # retry gives mouse activation the same clean event-loop context.
+            QTimer.singleShot(90, lambda target_hwnd=int(hwnd), should_restore=restore: self._retry_client_activation(target_hwnd, should_restore))
         if target is not None and target.is_eve:
             self._last_active_eve_key = next(
                 (key for key, value in self.clients.items() if value.hwnd == target.hwnd),
@@ -2729,6 +2757,25 @@ class PreviewManager(QWidget):
         # the next event-loop turn without waiting for the polling timer.
         QTimer.singleShot(0, lambda: self.update_active_states(force=True))
         QTimer.singleShot(16, lambda: self.update_active_states(force=True))
+
+    def _retry_client_activation(self, hwnd: int, restore: bool) -> None:
+        if not WindowsApi.is_window(hwnd):
+            return
+        target_root = WindowsApi.root_window(hwnd)
+        current_root = WindowsApi.root_window(WindowsApi.foreground_window())
+        if current_root == target_root:
+            self._confirm_foreground_change()
+            return
+        success = WindowsApi.activate_window(hwnd, restore)
+        try:
+            import logging
+            logging.getLogger("pearl.preview").warning(
+                "preview_activation_retry target=%s success=%s foreground=%s",
+                int(hwnd), bool(success), int(WindowsApi.foreground_window() or 0),
+            )
+        except Exception:
+            pass
+        self._confirm_foreground_change()
 
     def _top_context_active(self, foreground: int) -> bool:
         """Return true only when the *current* foreground window is EVE or PEARL."""
@@ -2861,9 +2908,12 @@ class PreviewManager(QWidget):
                 "toggle_previews_hotkey",
             )
         }
+        # Only online sources participate in direct/shared shortcuts. Saved
+        # offline profiles keep their hotkeys but never swallow a key while the
+        # corresponding EVE client is closed.
         values.update(
-            normalize_hotkey(str(profile.get("hotkey", "") or ""))
-            for profile in self.profiles.values()
+            normalize_hotkey(str(self.ensure_profile(key).get("hotkey", "") or ""))
+            for key in self.clients
         )
         values.discard("")
         return values
@@ -2885,8 +2935,29 @@ class PreviewManager(QWidget):
         normalized = normalize_hotkey(hotkey)
         return bool(normalized and normalized in self._hotkeys() and self._hotkeys_context_active())
 
+    def _direct_hotkey_candidates(self, value: str) -> list[tuple[str, EveClient]]:
+        keys = shared_hotkey_targets(self.profiles, self.clients.keys(), value)
+        candidates = [(key, self.clients[key]) for key in keys if key in self.clients]
+        return sorted(
+            candidates,
+            key=lambda item: (
+                int(self.ensure_profile(item[0]).get("cycle_order", 0) or 0) <= 0,
+                int(self.ensure_profile(item[0]).get("cycle_order", 0) or 0)
+                if int(self.ensure_profile(item[0]).get("cycle_order", 0) or 0) > 0
+                else 999999,
+                self.display_name(item[0]).casefold(),
+            ),
+        )
+
     def handle_hotkey(self, hotkey: str) -> None:
         value = normalize_hotkey(hotkey)
+        # Direct/shared assignments are intentionally allowed to repeat. They
+        # take precedence over global cycle bindings and rotate only through
+        # currently open clients sharing that same key.
+        candidates = self._direct_hotkey_candidates(value)
+        if candidates:
+            self._cycle_candidates(candidates, 1)
+            return
         if value == normalize_hotkey(str(self.settings.get("cycle_next_hotkey", "") or "")):
             self.cycle_clients(1)
             return
@@ -2902,13 +2973,6 @@ class PreviewManager(QWidget):
             self.sync_display_visibility()
             self.save()
             return
-        candidates = [
-            (name, client)
-            for name, client in self.clients.items()
-            if normalize_hotkey(str(self.ensure_profile(name).get("hotkey", "") or "")) == value
-        ]
-        if candidates:
-            self._cycle_candidates(candidates, 1)
 
     def _ordered_candidates(self) -> list[tuple[str, EveClient]]:
         include_custom = bool(self.settings.get("cycle_include_custom_windows", False))
@@ -3011,10 +3075,6 @@ class PreviewManager(QWidget):
             display.apply_profile()
         self.save()
 
-    def apply_global_to_all(self) -> None:
-        self.apply_global_size_to_all()
-        self.apply_global_opacity_to_all()
-
     def delete_profile(self, name: str) -> bool:
         if self.is_custom_profile(name):
             return self.remove_custom_window(name)
@@ -3079,40 +3139,24 @@ class PreviewManager(QWidget):
 
     def save_crop_favorite(self, name: str, characters: list[str]) -> None:
         clean_name = name.strip()
-        if not clean_name or not characters:
+        ordered = [str(character) for character in characters if str(character)]
+        if not clean_name or not ordered:
             return
-        profiles: dict[str, dict[str, object]] = {}
-        for character in characters:
-            profile = self.ensure_profile(character)
-            crop = profile.get("crop", {})
-            profiles[character] = {
-                "crop": dict(crop) if isinstance(crop, dict) else dict(DEFAULT_PROFILE["crop"]),
-                "zoom": float(profile.get("zoom", 1.0) or 1.0),
-                "preserve_aspect": bool(profile.get("preserve_aspect", False)),
-                "scale_mode": str(profile.get("scale_mode", "stretch") or "stretch"),
-            }
-        self.crop_favorites[clean_name] = {"profiles": profiles}
+        self.crop_favorites[clean_name] = build_crop_favorite(self.profiles, ordered)
         self.save()
 
     def apply_crop_favorite(self, name: str, characters: list[str]) -> int:
         favorite = self.crop_favorites.get(name, {})
-        profiles = favorite.get("profiles", {}) if isinstance(favorite, dict) else {}
-        if not isinstance(profiles, dict) or not characters:
+        if not isinstance(favorite, dict) or not characters:
             return 0
-        template = next(iter(profiles.values())) if len(profiles) == 1 else None
+        resolved = crop_values_for_targets(favorite, characters)
         applied = 0
         for character in characters:
-            values = profiles.get(character)
-            if not isinstance(values, dict) and isinstance(template, dict):
-                values = template
+            values = resolved.get(str(character))
             if not isinstance(values, dict):
                 continue
-            copied = dict(values)
-            crop = copied.get("crop")
-            if isinstance(crop, dict):
-                copied["crop"] = dict(crop)
-            self.ensure_profile(character).update(copied)
-            display = self.displays.get(character)
+            self.ensure_profile(str(character)).update(values)
+            display = self.displays.get(str(character))
             if display is not None:
                 display.apply_profile()
             applied += 1
@@ -3125,10 +3169,10 @@ class PreviewManager(QWidget):
         profiles = favorite.get("profiles", {}) if isinstance(favorite, dict) else {}
         if not isinstance(profiles, dict):
             return 0
-        # Personalized sets are keyed by source/profile name. Apply every saved
-        # entry that still exists, including offline character profiles so the
-        # crop is ready the next time that character logs in.
-        matching = [str(key) for key in profiles if str(key) in self.profiles or str(key) in self.clients]
+        # Exact-profile application remains useful for restoring a personalized
+        # set. The normal Apply action is universal and can target any selected
+        # online group by saved slot/template.
+        matching = [str(key) for key in profiles if str(key) in self.profiles]
         return self.apply_crop_favorite(name, matching)
 
     def delete_crop_favorite(self, name: str) -> None:
@@ -3139,57 +3183,40 @@ class PreviewManager(QWidget):
         clean_name = name.strip()
         if not clean_name:
             return
-        profiles: dict[str, dict[str, object]] = {}
-        keys = {
-            "enabled",
-            "x",
-            "y",
-            "width",
-            "height",
-            "zoom",
-            "opacity",
-            "custom_size",
-            "custom_opacity",
-            "show_name",
-            "show_location",
-            "lock_position",
-            "lock_size",
-            "preserve_aspect",
-            "scale_mode",
-            "hover_zoom",
-            "border_color",
-            "border_width",
-            "display_name",
+        fields = {
+            "enabled", "x", "y", "width", "height", "zoom", "opacity",
+            "custom_size", "custom_opacity", "show_name", "show_location",
+            "lock_position", "lock_size", "preserve_aspect", "scale_mode",
+            "hover_zoom", "border_color", "border_width", "cycle_order",
         }
-        if include_crops:
-            keys.add("crop")
-        for character, profile in self.profiles.items():
-            profiles[character] = {
-                key: dict(value) if key == "crop" and isinstance(value, dict) else value
-                for key, value in profile.items()
-                if key in keys
-            }
-        self.layouts[clean_name] = {
-            "profiles": profiles,
-            "include_crops": bool(include_crops),
-            "grid_enabled": bool(self.settings.get("grid_enabled", False)),
-            "grid_size": int(self.settings.get("grid_size", 10) or 10),
-        }
+        # A layout describes the clients that are actually open now. Offline
+        # profiles remain saved independently and are never injected into the
+        # source/hotswap lists merely because a layout was recorded.
+        ordered_keys = [key for key, _client in self._ordered_candidates()]
+        if not ordered_keys:
+            ordered_keys = list(self.clients)
+        self.layouts[clean_name] = build_layout_template(
+            self.profiles,
+            ordered_keys,
+            fields,
+            include_crops=include_crops,
+            grid_enabled=bool(self.settings.get("grid_enabled", False)),
+            grid_size=int(self.settings.get("grid_size", 10) or 10),
+        )
         self.save()
 
     def apply_layout(self, name: str) -> bool:
         layout = self.layouts.get(name)
         if not isinstance(layout, dict):
             return False
-        profiles = layout.get("profiles", {})
-        if isinstance(profiles, dict):
-            for character, values in profiles.items():
-                if isinstance(values, dict):
-                    copied = dict(values)
-                    crop = copied.get("crop")
-                    if isinstance(crop, dict):
-                        copied["crop"] = dict(crop)
-                    self.ensure_profile(str(character)).update(copied)
+        target_keys = [key for key, _client in self._ordered_candidates()]
+        if not target_keys:
+            target_keys = list(self.clients)
+        resolved = layout_values_for_targets(layout, target_keys)
+        if not resolved and target_keys:
+            return False
+        for character, values in resolved.items():
+            self.ensure_profile(character).update(values)
         self.settings["grid_enabled"] = bool(layout.get("grid_enabled", self.settings.get("grid_enabled", False)))
         self.settings["grid_size"] = int(layout.get("grid_size", self.settings.get("grid_size", 10)) or 10)
         for character, display in self.displays.items():
@@ -3243,6 +3270,9 @@ class PreviewToolWidget(QWidget):
         self.refresh_other_windows()
         self._load_global_controls()
         self.retranslate_ui()
+
+    def set_lite_mode(self, enabled: bool) -> None:
+        self.manager.set_lite_mode(bool(enabled))
 
     def tr(self, key: str, **values: object) -> str:
         return translate(str(self.config.get("language", "en") or "en"), key, **values)
@@ -3309,6 +3339,9 @@ class PreviewToolWidget(QWidget):
         self.snap_distance.setSuffix(self.tr("preview_px_suffix"))
         self.active_border_width.setSuffix(self.tr("preview_px_suffix"))
         for edit in (self.profile_hotkey, self.cycle_next_hotkey, self.cycle_previous_hotkey, self.cycle_last_hotkey, self.toggle_previews_hotkey):
+            if isinstance(edit, HotkeyCaptureEdit):
+                edit.setCapturePrompt(self.tr("preview_hotkey_capture_prompt"))
+                edit.setIdleText(self.tr("preview_hotkey_placeholder"), self.tr("preview_hotkey_tooltip"))
             if not edit.text().strip():
                 edit.setPlaceholderText(self.tr("preview_hotkey_placeholder"))
             edit.setToolTip(self.tr("preview_hotkey_tooltip"))
@@ -3359,19 +3392,25 @@ class PreviewToolWidget(QWidget):
         self._bind_translation(self.offline_profile_name, "preview_offline_placeholder", "placeholder")
         self.add_profile_button = self._t_button("preview_add_character")
         self.remove_profile_button = self._t_button("preview_remove_source")
+        self.show_offline_profiles = self._t_checkbox("preview_show_offline_profiles")
+        self.show_offline_profiles.setChecked(bool(self.manager.settings.get("show_offline_profiles", False)))
         self.add_profile_button.clicked.connect(self._add_offline_profile)
         self.remove_profile_button.clicked.connect(self._remove_selected_profile)
+        self.show_offline_profiles.toggled.connect(self._toggle_offline_profiles)
         self.offline_profile_name.returnPressed.connect(self._add_offline_profile)
         profile_toolbar.addWidget(self.offline_profile_name, 1)
         profile_toolbar.addWidget(self.add_profile_button)
         profile_toolbar.addWidget(self.remove_profile_button)
+        profile_toolbar.addWidget(self.show_offline_profiles)
         clients_layout.addLayout(profile_toolbar)
 
         self.clients_tabs = QTabWidget()
         self.client_table = QTableWidget(0, 6)
-        self.client_table.setHorizontalHeaderLabels(
-            ["Preview", "Character / source", "Window", "Hotkey", "Crop", "Actions"]
-        )
+        self.client_table.setHorizontalHeaderLabels([
+            self.tr("preview_column_preview"), self.tr("preview_column_character"),
+            self.tr("preview_column_window"), self.tr("preview_column_hotkey"),
+            self.tr("preview_column_crop"), self.tr("preview_column_actions"),
+        ])
         self.client_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.client_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.client_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -3387,7 +3426,7 @@ class PreviewToolWidget(QWidget):
         self.client_table.setColumnWidth(5, 96)
         self.client_table.itemSelectionChanged.connect(self._on_table_selection_changed)
         self.client_table.cellDoubleClicked.connect(self._edit_client_hotkey_from_table)
-        self.clients_tabs.addTab(self.client_table, "Clients")
+        self.clients_tabs.addTab(self.client_table, "")
 
         self.hotswap_table = QTableWidget(0, 2)
         self.hotswap_table.setSelectionBehavior(
@@ -3400,8 +3439,13 @@ class PreviewToolWidget(QWidget):
         hotswap_header = self.hotswap_table.horizontalHeader()
         hotswap_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         hotswap_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.clients_tabs.addTab(self.hotswap_table, "Hotswap")
+        self.clients_tabs.addTab(self.hotswap_table, "")
         clients_layout.addWidget(self.clients_tabs)
+        self.offline_profiles_note = QLabel()
+        self.offline_profiles_note.setWordWrap(True)
+        self.offline_profiles_note.setStyleSheet("color:#8fa097;font-size:9px;")
+        self.offline_profiles_note.hide()
+        clients_layout.addWidget(self.offline_profiles_note)
 
         self.other_windows_toggle = QToolButton()
         self._bind_translation(self.other_windows_toggle, "preview_other_windows")
@@ -3802,11 +3846,23 @@ class PreviewToolWidget(QWidget):
         self._loading = True
         self.client_table.setRowCount(0)
         self.hotswap_table.setRowCount(0)
+        # Operational source/hotswap tables show only windows that are online.
+        # Profiles for closed accounts stay untouched in config and are
+        # automatically reused as soon as that character is detected again.
         names = list(self.manager.clients)
-        names.extend(
-            name for name in sorted(self.manager.profiles, key=lambda key: self.manager.display_name(key).casefold())
-            if name not in self.manager.clients
-        )
+        offline_keys = [
+            key for key in sorted(self.manager.profiles, key=lambda value: self.manager.display_name(value).casefold())
+            if key not in self.manager.clients
+        ]
+        show_offline = bool(self.manager.settings.get("show_offline_profiles", False))
+        if show_offline:
+            names.extend(offline_keys)
+        offline_count = len(offline_keys)
+        if hasattr(self, "offline_profiles_note"):
+            self.offline_profiles_note.setText(
+                self.tr("preview_offline_profiles_hidden", count=offline_count)
+            )
+            self.offline_profiles_note.setVisible(offline_count > 0 and not show_offline)
         rows_to_select: list[int] = []
         for row, key in enumerate(names):
             client = self.manager.clients.get(key)
@@ -3840,12 +3896,22 @@ class PreviewToolWidget(QWidget):
             hotswap_name.setData(Qt.ItemDataRole.UserRole, key)
             self.hotswap_table.setItem(row, 1, hotswap_name)
             if client is not None:
-                kind = "EVE" if client.is_eve else (client.executable or "Window")
+                kind = "EVE" if client.is_eve else (client.executable or self.tr("preview_column_window"))
                 window_text = f"{kind} · {client.title}"
             else:
                 window_text = self.tr("preview_offline_saved")
             self.client_table.setItem(row, 2, QTableWidgetItem(window_text))
-            self.client_table.setItem(row, 3, QTableWidgetItem(str(profile.get("hotkey", "") or "—")))
+            hotkey_value = normalize_hotkey(str(profile.get("hotkey", "") or ""))
+            hotkey_text = hotkey_value or "—"
+            if hotkey_value:
+                shared_count = len(shared_hotkey_targets(
+                    self.manager.profiles, self.manager.clients.keys(), hotkey_value
+                ))
+                if shared_count > 1:
+                    hotkey_text = self.tr(
+                        "preview_hotkey_shared_count", hotkey=hotkey_value, count=shared_count
+                    )
+            self.client_table.setItem(row, 3, QTableWidgetItem(hotkey_text))
             crop = profile.get("crop", {})
             crop_text = self._crop_text(crop if isinstance(crop, dict) else {})
             self.client_table.setItem(row, 4, QTableWidgetItem(crop_text))
@@ -3944,6 +4010,13 @@ class PreviewToolWidget(QWidget):
         profile["cycle_order"] = max(0, int(value))
         self.manager.save()
 
+    def _toggle_offline_profiles(self, checked: bool) -> None:
+        if self._loading:
+            return
+        self.manager.settings["show_offline_profiles"] = bool(checked)
+        self.manager.save()
+        self.refresh_client_table()
+
     def _add_offline_profile(self) -> None:
         name = self.offline_profile_name.text().strip()
         if not name:
@@ -3958,7 +4031,7 @@ class PreviewToolWidget(QWidget):
         self._other_window_items = self.manager.available_windows()
         self.other_window_combo.clear()
         for item in self._other_window_items:
-            label = f"{item.executable or 'Window'} · {item.title}"
+            label = f"{item.executable or self.tr('preview_column_window')} · {item.title}"
             self.other_window_combo.addItem(label)
         self.other_window_combo.setEnabled(bool(self._other_window_items))
 

@@ -267,6 +267,49 @@ class TeamworkLedgerStore:
         self._atomic_write(_default_ledger())
         return backup
 
+    def delete_runs(self, run_ids: Iterable[str]) -> dict[str, int]:
+        """Delete selected history runs without leaving partial settlements.
+
+        If a deleted run belonged to a multi-run settlement, that complete
+        settlement is invalidated and the surviving runs return to the unpaid
+        pool. A payout allocation cannot remain trustworthy after one of its
+        accounting inputs has been removed.
+        """
+        ids = {str(value or "").strip() for value in run_ids if str(value or "").strip()}
+        if not ids:
+            return {"runs": 0, "settlements": 0, "reopened_runs": 0}
+        ledger = self.load()
+        raw_runs = ledger.get("runs", [])
+        runs = [dict(item) for item in raw_runs if isinstance(item, dict)] if isinstance(raw_runs, list) else []
+        deleted_runs = [run for run in runs if str(run.get("id", "") or "") in ids]
+        if not deleted_runs:
+            return {"runs": 0, "settlements": 0, "reopened_runs": 0}
+        affected_settlements = {
+            str(run.get("settlement_id", "") or "").strip()
+            for run in deleted_runs
+            if str(run.get("settlement_id", "") or "").strip()
+        }
+        kept_runs = [run for run in runs if str(run.get("id", "") or "") not in ids]
+        reopened = 0
+        for run in kept_runs:
+            if str(run.get("settlement_id", "") or "") in affected_settlements:
+                run["settled"] = False
+                run["settlement_id"] = ""
+                reopened += 1
+        raw_settlements = ledger.get("settlements", [])
+        settlements = [
+            dict(item) for item in raw_settlements
+            if isinstance(item, dict) and str(item.get("id", "") or "") not in affected_settlements
+        ] if isinstance(raw_settlements, list) else []
+        removed_settlements = (
+            len([item for item in raw_settlements if isinstance(item, dict)]) - len(settlements)
+            if isinstance(raw_settlements, list) else 0
+        )
+        ledger["runs"] = kept_runs
+        ledger["settlements"] = settlements
+        self.save(ledger, reason="delete-runs")
+        return {"runs": len(deleted_runs), "settlements": removed_settlements, "reopened_runs": reopened}
+
     def import_json(self, source: Path) -> dict[str, int]:
         """Safely merge a chosen PEARL ledger/backup into the working history."""
         source = Path(source)
@@ -355,6 +398,78 @@ class TeamworkLedgerStore:
         return [run for run in self.runs() if not bool(run.get("settled", False))]
 
     @staticmethod
+    def credit_history_rows(runs: Iterable[dict[str, object]]) -> list[dict[str, object]]:
+        """Flatten immutable per-run member credits for audit/display.
+
+        The loot sold after a fleet session is physically pooled, but the weight
+        that earns each pilot a share is created run by run.  Keep those original
+        credits visible so the final pooled payment can always be explained.
+        """
+        rows: list[dict[str, object]] = []
+        for run in runs:
+            if not isinstance(run, dict):
+                continue
+            run_id = str(run.get("id", "") or "")
+            run_name = str(run.get("name", "") or "")
+            closed_at = str(run.get("closed_at", "") or "")
+            settled = bool(run.get("settled", False))
+            settlement_id = str(run.get("settlement_id", "") or "")
+            escalations = run.get("escalations", [])
+            escalation_count = len(escalations) if isinstance(escalations, list) else 0
+            members = run.get("members", [])
+            if not isinstance(members, list):
+                continue
+            for member in members:
+                if not isinstance(member, dict):
+                    continue
+                name = str(member.get("name", "") or "").strip()
+                member_id = str(member.get("member_id", "") or "").strip()
+                if not name and not member_id:
+                    continue
+                loot_credit = _safe_float(member.get("estimated_loot_share_millions"))
+                profit_credit = _safe_float(member.get("estimated_profit_millions"))
+                investment_credit = _safe_float(member.get("investment_share_millions"))
+                if (
+                    abs(loot_credit) <= 1e-9
+                    and abs(profit_credit) <= 1e-9
+                    and abs(investment_credit) <= 1e-9
+                ):
+                    continue
+                rows.append({
+                    "run_id": run_id,
+                    "run_name": run_name,
+                    "closed_at": closed_at,
+                    "settled": settled,
+                    "settlement_id": settlement_id,
+                    "escalation_count": escalation_count,
+                    "member_id": member_id,
+                    "name": name or member_id,
+                    "estimated_loot_millions": loot_credit,
+                    "estimated_profit_millions": profit_credit,
+                    "investment_share_millions": investment_credit,
+                })
+        rows.sort(key=lambda row: (str(row.get("closed_at", "")), str(row.get("run_name", "")), str(row.get("name", "")).casefold()), reverse=True)
+        return rows
+
+    def outstanding_credit_history(self) -> list[dict[str, object]]:
+        return self.credit_history_rows(self.unsettled_runs())
+
+    def outstanding_payout_preview(self, net_sale_isk: int) -> list[dict[str, object]]:
+        """Return one global credit balance per pilot across every unpaid run."""
+        return self.payout_preview(self.unsettled_runs(), net_sale_isk)
+
+    def settle_outstanding_runs(
+        self, *, net_sale_isk: int, note: str = ""
+    ) -> dict[str, object]:
+        """Settle the complete unpaid pool as one real-sale accounting event."""
+        runs = self.unsettled_runs()
+        return self.settle_runs(
+            [str(run.get("id", "") or "") for run in runs],
+            net_sale_isk=net_sale_isk,
+            note=note,
+        )
+
+    @staticmethod
     def aggregate_member_weights(runs: Iterable[dict[str, object]]) -> list[dict[str, object]]:
         rows: dict[str, dict[str, object]] = {}
         for run in runs:
@@ -379,7 +494,55 @@ class TeamworkLedgerStore:
                 row["estimated_loot_millions"] = _safe_float(row.get("estimated_loot_millions")) + _safe_float(member.get("estimated_loot_share_millions"))
                 row["estimated_profit_millions"] = _safe_float(row.get("estimated_profit_millions")) + _safe_float(member.get("estimated_profit_millions"))
                 row["investment_share_millions"] = _safe_float(row.get("investment_share_millions")) + _safe_float(member.get("investment_share_millions"))
-        return sorted(rows.values(), key=lambda row: str(row.get("name", "")).casefold())
+        meaningful = [
+            row for row in rows.values()
+            if abs(_safe_float(row.get("estimated_loot_millions"))) > 1e-9
+            or abs(_safe_float(row.get("estimated_profit_millions"))) > 1e-9
+            or abs(_safe_float(row.get("investment_share_millions"))) > 1e-9
+        ]
+        return sorted(meaningful, key=lambda row: str(row.get("name", "")).casefold())
+
+    @staticmethod
+    def aggregate_reimbursements(runs: Iterable[dict[str, object]]) -> dict[str, dict[str, object]]:
+        """Net archived run reimbursements into one zero-sum balance per pilot.
+
+        A positive ``balance_isk`` means the pilot must receive reimbursement in
+        addition to the loot-sale credit. A negative balance means that amount
+        is deducted from the pilot's sale payment instead of being paid up-front.
+        Opposite transfers across different runs cancel automatically.
+        """
+        rows: dict[str, dict[str, object]] = {}
+
+        def ensure(member_id: object, name: object) -> tuple[str, dict[str, object]]:
+            clean_id = str(member_id or "").strip()
+            clean_name = str(name or "").strip()
+            key = clean_id or f"name:{clean_name.casefold()}"
+            row = rows.setdefault(key, {
+                "member_id": clean_id,
+                "name": clean_name or clean_id,
+                "balance_isk": 0,
+            })
+            if clean_name and not str(row.get("name", "") or "").strip():
+                row["name"] = clean_name
+            return key, row
+
+        for run in runs:
+            if not isinstance(run, dict):
+                continue
+            transfers = run.get("reimbursement_transfers", [])
+            if not isinstance(transfers, list):
+                continue
+            for transfer in transfers:
+                if not isinstance(transfer, dict):
+                    continue
+                amount_isk = int(round(max(0.0, _safe_float(transfer.get("amount_millions"))) * 1_000_000.0))
+                if amount_isk <= 0:
+                    continue
+                _from_key, from_row = ensure(transfer.get("from_member_id"), transfer.get("from_name"))
+                _to_key, to_row = ensure(transfer.get("to_member_id"), transfer.get("to_name"))
+                from_row["balance_isk"] = _safe_int(from_row.get("balance_isk")) - amount_isk
+                to_row["balance_isk"] = _safe_int(to_row.get("balance_isk")) + amount_isk
+        return rows
 
     @classmethod
     def payout_preview(
@@ -387,40 +550,79 @@ class TeamworkLedgerStore:
         runs: Iterable[dict[str, object]],
         net_sale_isk: int,
     ) -> list[dict[str, object]]:
+        selected_runs = [dict(run) for run in runs if isinstance(run, dict)]
         amount = max(0, _safe_int(net_sale_isk))
-        rows = cls.aggregate_member_weights(runs)
+        rows = cls.aggregate_member_weights(selected_runs)
+        reimbursements = cls.aggregate_reimbursements(selected_runs)
+
+        # A reimbursement-only participant still needs to appear in the final
+        # settlement even when their loot weight is zero.
+        row_keys = {
+            (str(row.get("member_id", "") or "") or f"name:{str(row.get('name', '')).casefold()}")
+            for row in rows
+        }
+        for key, reimbursement in reimbursements.items():
+            if key in row_keys:
+                continue
+            rows.append({
+                "member_id": str(reimbursement.get("member_id", "") or ""),
+                "name": str(reimbursement.get("name", "") or ""),
+                "estimated_loot_millions": 0.0,
+                "estimated_profit_millions": 0.0,
+                "investment_share_millions": 0.0,
+            })
+        rows.sort(key=lambda row: str(row.get("name", "")).casefold())
+
         positive = [row for row in rows if _safe_float(row.get("estimated_loot_millions")) > 0]
         total_weight = sum(_safe_float(row.get("estimated_loot_millions")) for row in positive)
-        if total_weight <= 0 or amount <= 0:
-            for row in rows:
-                row["share_percent"] = 0.0
-                row["payout_isk"] = 0
-                row["actual_profit_isk"] = -int(round(_safe_float(row.get("investment_share_millions")) * 1_000_000.0))
-            return rows
-
-        allocations: list[tuple[dict[str, object], int, float]] = []
-        allocated = 0
-        for row in positive:
-            weight = _safe_float(row.get("estimated_loot_millions"))
-            exact = amount * weight / total_weight
-            floor_value = int(exact)
-            allocated += floor_value
-            allocations.append((row, floor_value, exact - floor_value))
-        remainder = amount - allocated
-        allocations.sort(key=lambda item: (-item[2], str(item[0].get("name", "")).casefold()))
-        for index in range(remainder):
-            row, floor_value, fraction = allocations[index % len(allocations)]
-            allocations[index % len(allocations)] = (row, floor_value + 1, fraction)
         payout_by_key: dict[str, int] = {}
-        for row, payout, _fraction in allocations:
-            key = str(row.get("member_id", "") or "") or f"name:{str(row.get('name', '')).casefold()}"
-            payout_by_key[key] = payout
+        if total_weight > 0 and amount > 0:
+            allocations: list[tuple[dict[str, object], int, float]] = []
+            allocated = 0
+            for row in positive:
+                weight = _safe_float(row.get("estimated_loot_millions"))
+                exact = amount * weight / total_weight
+                floor_value = int(exact)
+                allocated += floor_value
+                allocations.append((row, floor_value, exact - floor_value))
+            remainder = amount - allocated
+            allocations.sort(key=lambda item: (-item[2], str(item[0].get("name", "")).casefold()))
+            for index in range(remainder):
+                row, floor_value, fraction = allocations[index % len(allocations)]
+                allocations[index % len(allocations)] = (row, floor_value + 1, fraction)
+            for row, payout, _fraction in allocations:
+                key = str(row.get("member_id", "") or "") or f"name:{str(row.get('name', '')).casefold()}"
+                payout_by_key[key] = payout
+
         for row in rows:
             weight = _safe_float(row.get("estimated_loot_millions"))
             key = str(row.get("member_id", "") or "") or f"name:{str(row.get('name', '')).casefold()}"
+            gross = int(payout_by_key.get(key, 0))
+            balance = _safe_int(reimbursements.get(key, {}).get("balance_isk"))
+            deduction = max(0, -balance)
+            reimbursement = max(0, balance)
+            final_payment = gross - deduction + reimbursement
             row["share_percent"] = (weight / total_weight * 100.0) if total_weight > 0 else 0.0
-            row["payout_isk"] = int(payout_by_key.get(key, 0))
-            row["actual_profit_isk"] = int(row["payout_isk"]) - int(round(_safe_float(row.get("investment_share_millions")) * 1_000_000.0))
+            row["gross_payout_isk"] = gross
+            row["reimbursement_deduction_isk"] = deduction
+            row["reimbursement_receive_isk"] = reimbursement
+            row["reimbursement_balance_isk"] = balance
+            row["payout_isk"] = final_payment
+            # Profit belongs to the 10/10 result itself. Reimbursement only
+            # changes the transfer that settles who fronted the purchase; it
+            # must never inflate or reduce the run profit.
+            investment_isk = int(round(_safe_float(row.get("investment_share_millions")) * 1_000_000.0))
+            row["actual_profit_isk"] = gross - investment_isk
+
+        # Reimbursements are zero-sum. If legacy/incomplete data breaks that
+        # invariant, preserve the real-sale amount rather than silently creating
+        # or destroying ISK in the settlement.
+        delta = amount - sum(_safe_int(row.get("payout_isk")) for row in rows)
+        if rows and delta:
+            candidates = sorted(rows, key=lambda row: (-_safe_int(row.get("gross_payout_isk")), str(row.get("name", "")).casefold()))
+            candidates[0]["payout_isk"] = max(0, _safe_int(candidates[0].get("payout_isk")) + delta)
+            # Keep profit based on the allocated loot credit, not on any
+            # reimbursement correction applied to the transfer.
         return rows
 
     def settle_runs(

@@ -286,8 +286,16 @@ class EsiClient:
         self.user_agent = user_agent
         self.record_updated = record_updated
         self._access: dict[int, tuple[str, float, frozenset[str]]] = {}
+        self._access_lock = threading.RLock()
+        # Structure discovery can be triggered by map refresh, route planning
+        # and background cache warming. Keep those HTTP calls serialized even
+        # when future callers bypass MainWindow's background task group.
+        self._structure_lock = threading.RLock()
         self._market_prices: dict[int, float] = {}
         self._market_prices_expires_at = 0.0
+        self._public_character_cache: dict[int, dict[str, object]] = {}
+        self._public_corporation_cache: dict[int, dict[str, object]] = {}
+        self._resolved_alliance_ids: dict[str, int] = {}
 
     @property
     def headers(self) -> dict[str, str]:
@@ -377,41 +385,42 @@ class EsiClient:
         client_id: str,
         required_scopes: Iterable[str] = (),
     ) -> str:
-        character_id = int(record.get("character_id", 0))
-        required = frozenset(str(scope) for scope in required_scopes)
-        cached = self._access.get(character_id)
-        if cached and cached[1] > time.time() + 60 and required.issubset(cached[2]):
-            return cached[0]
-        refresh_token = unprotect_secret(str(record.get("refresh_token", "")))
-        response = requests.post(
-            SSO_TOKEN_URL,
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": refresh_token,
-                "client_id": client_id,
-            },
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            timeout=(15, 30),
-        )
-        response.raise_for_status()
-        payload = response.json()
-        access_token = str(payload.get("access_token", ""))
-        claims = access_token_claims(access_token, client_id, required)
-        raw_scopes = claims.get("scp", [])
-        granted = (
-            {str(raw_scopes)}
-            if isinstance(raw_scopes, str)
-            else {str(item) for item in raw_scopes}
-        )
-        record["scopes"] = sorted(granted)
-        expires_at = time.time() + int(payload.get("expires_in", 1200))
-        self._access[character_id] = (access_token, expires_at, frozenset(granted))
-        rotated_refresh = str(payload.get("refresh_token", ""))
-        if rotated_refresh:
-            record["refresh_token"] = protect_secret(rotated_refresh)
-        if self.record_updated:
-            self.record_updated(record)
-        return access_token
+        with self._access_lock:
+            character_id = int(record.get("character_id", 0))
+            required = frozenset(str(scope) for scope in required_scopes)
+            cached = self._access.get(character_id)
+            if cached and cached[1] > time.time() + 60 and required.issubset(cached[2]):
+                return cached[0]
+            refresh_token = unprotect_secret(str(record.get("refresh_token", "")))
+            response = requests.post(
+                SSO_TOKEN_URL,
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh_token,
+                    "client_id": client_id,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                timeout=(15, 30),
+            )
+            response.raise_for_status()
+            payload = response.json()
+            access_token = str(payload.get("access_token", ""))
+            claims = access_token_claims(access_token, client_id, required)
+            raw_scopes = claims.get("scp", [])
+            granted = (
+                {str(raw_scopes)}
+                if isinstance(raw_scopes, str)
+                else {str(item) for item in raw_scopes}
+            )
+            record["scopes"] = sorted(granted)
+            expires_at = time.time() + int(payload.get("expires_in", 1200))
+            self._access[character_id] = (access_token, expires_at, frozenset(granted))
+            rotated_refresh = str(payload.get("refresh_token", ""))
+            if rotated_refresh:
+                record["refresh_token"] = protect_secret(rotated_refresh)
+            if self.record_updated:
+                self.record_updated(record)
+            return access_token
 
     def character_fleet(self, record: dict[str, object], client_id: str) -> dict[str, object]:
         token = self._access_token(
@@ -654,36 +663,37 @@ class EsiClient:
         client_id: str,
         search_text: str,
     ) -> list[int]:
-        token = self._access_token(record, client_id, (OPTIONAL_STRUCTURE_SEARCH_SCOPE,))
-        headers = dict(self.headers)
-        headers["Authorization"] = f"Bearer {token}"
-        character_id = int(record["character_id"])
-        response = requests.get(
-            f"{ESI_BASE_URL}/characters/{character_id}/search/",
-            headers=headers,
-            params={
-                "categories": "structure",
-                "search": str(search_text),
-                "strict": "false",
-            },
-            timeout=(15, 30),
-        )
-        response.raise_for_status()
-        payload = response.json()
-        if not isinstance(payload, dict):
-            return []
-        values = payload.get("structure", [])
-        if not isinstance(values, list):
-            return []
-        result: list[int] = []
-        for value in values:
-            try:
-                structure_id = int(value)
-            except (TypeError, ValueError):
-                continue
-            if structure_id > 0 and structure_id not in result:
-                result.append(structure_id)
-        return result
+        with self._structure_lock:
+            token = self._access_token(record, client_id, (OPTIONAL_STRUCTURE_SEARCH_SCOPE,))
+            headers = dict(self.headers)
+            headers["Authorization"] = f"Bearer {token}"
+            character_id = int(record["character_id"])
+            response = requests.get(
+                f"{ESI_BASE_URL}/characters/{character_id}/search/",
+                headers=headers,
+                params={
+                    "categories": "structure",
+                    "search": str(search_text),
+                    "strict": "false",
+                },
+                timeout=(15, 30),
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                return []
+            values = payload.get("structure", [])
+            if not isinstance(values, list):
+                return []
+            result: list[int] = []
+            for value in values:
+                try:
+                    structure_id = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if structure_id > 0 and structure_id not in result:
+                    result.append(structure_id)
+            return result
 
     def accessible_structure_info(
         self,
@@ -691,19 +701,93 @@ class EsiClient:
         client_id: str,
         structure_id: int,
     ) -> dict[str, object]:
-        token = self._access_token(record, client_id, (OPTIONAL_STRUCTURE_INFO_SCOPE,))
-        headers = dict(self.headers)
-        headers["Authorization"] = f"Bearer {token}"
+        with self._structure_lock:
+            token = self._access_token(record, client_id, (OPTIONAL_STRUCTURE_INFO_SCOPE,))
+            headers = dict(self.headers)
+            headers["Authorization"] = f"Bearer {token}"
+            response = requests.get(
+                f"{ESI_BASE_URL}/universe/structures/{int(structure_id)}/",
+                headers=headers,
+                timeout=(15, 30),
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("EVE ESI returned invalid structure data")
+            return dict(payload)
+
+    def public_character_info(self, character_id: int) -> dict[str, object]:
+        """Return public affiliation data for one character without ESI scopes."""
+        character_id = int(character_id)
+        if character_id <= 0:
+            return {}
+        cached = self._public_character_cache.get(character_id)
+        if cached is not None:
+            return dict(cached)
         response = requests.get(
-            f"{ESI_BASE_URL}/universe/structures/{int(structure_id)}/",
-            headers=headers,
+            f"{ESI_BASE_URL}/characters/{character_id}/",
+            params={"datasource": "tranquility"},
+            headers=self.headers,
             timeout=(15, 30),
         )
         response.raise_for_status()
         payload = response.json()
-        if not isinstance(payload, dict):
-            raise ValueError("EVE ESI returned invalid structure data")
-        return dict(payload)
+        result = dict(payload) if isinstance(payload, dict) else {}
+        self._public_character_cache[character_id] = result
+        return dict(result)
+
+    def public_corporation_info(self, corporation_id: int) -> dict[str, object]:
+        """Return public corporation/alliance affiliation without ESI scopes."""
+        corporation_id = int(corporation_id)
+        if corporation_id <= 0:
+            return {}
+        cached = self._public_corporation_cache.get(corporation_id)
+        if cached is not None:
+            return dict(cached)
+        response = requests.get(
+            f"{ESI_BASE_URL}/corporations/{corporation_id}/",
+            params={"datasource": "tranquility"},
+            headers=self.headers,
+            timeout=(15, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        result = dict(payload) if isinstance(payload, dict) else {}
+        self._public_corporation_cache[corporation_id] = result
+        return dict(result)
+
+    def resolve_alliance_id(self, alliance_name: str) -> int:
+        """Resolve one exact public alliance name through /universe/ids/."""
+        name = str(alliance_name or "").strip()
+        if not name:
+            return 0
+        cache_key = name.casefold()
+        if cache_key in self._resolved_alliance_ids:
+            return int(self._resolved_alliance_ids[cache_key])
+        response = requests.post(
+            f"{ESI_BASE_URL}/universe/ids/",
+            headers=self.headers,
+            params={"datasource": "tranquility", "language": "en"},
+            json=[name],
+            timeout=(15, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        alliances = payload.get("alliances", []) if isinstance(payload, dict) else []
+        alliance_id = 0
+        if isinstance(alliances, list):
+            for item in alliances:
+                if not isinstance(item, dict):
+                    continue
+                if str(item.get("name", "") or "").casefold() != cache_key:
+                    continue
+                try:
+                    alliance_id = int(item.get("id", 0) or 0)
+                except (TypeError, ValueError):
+                    alliance_id = 0
+                break
+        self._resolved_alliance_ids[cache_key] = max(0, alliance_id)
+        return max(0, alliance_id)
 
     def resolve_character_id(self, character_name: str) -> int:
         """Resolve one exact character name through ESI's public universe API."""
@@ -732,17 +816,79 @@ class EsiClient:
                 return character_id
         raise ValueError(f"Character not found: {name}")
 
-    def send_mail(
+    def resolve_mail_recipients(self, names: object) -> list[dict[str, object]]:
+        """Resolve character/corporation/alliance names for an EVE Mail recipient list."""
+        if isinstance(names, str):
+            raw_names = [part.strip() for part in names.replace("\n", ",").split(",")]
+        elif isinstance(names, (list, tuple, set)):
+            raw_names = [str(value or "").strip() for value in names]
+        else:
+            raw_names = []
+        requested = list(dict.fromkeys(name for name in raw_names if name))
+        if not requested:
+            return []
+        response = requests.post(
+            f"{ESI_BASE_URL}/universe/ids/",
+            headers=self.headers,
+            params={"datasource": "tranquility", "language": "en"},
+            json=requested,
+            timeout=(15, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict):
+            return []
+        supported = (("characters", "character"), ("corporations", "corporation"), ("alliances", "alliance"))
+        by_name: dict[str, dict[str, object]] = {}
+        for category, recipient_type in supported:
+            values = payload.get(category, [])
+            if not isinstance(values, list):
+                continue
+            for item in values:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name", "") or "").strip()
+                try:
+                    recipient_id = int(item.get("id", 0) or 0)
+                except (TypeError, ValueError):
+                    recipient_id = 0
+                if name and recipient_id > 0:
+                    by_name[name.casefold()] = {
+                        "name": name,
+                        "recipient_id": recipient_id,
+                        "recipient_type": recipient_type,
+                    }
+        return [by_name[name.casefold()] for name in requested if name.casefold() in by_name]
+
+    def send_mail_to_recipients(
         self,
         record: dict[str, object],
         client_id: str,
-        recipient_character_id: int,
+        recipients: object,
         subject: str,
         body: str,
     ) -> int:
-        token = self._access_token(
-            record, client_id, ("esi-mail.send_mail.v1",)
-        )
+        token = self._access_token(record, client_id, ("esi-mail.send_mail.v1",))
+        normalized: list[dict[str, object]] = []
+        if isinstance(recipients, list):
+            seen: set[tuple[str, int]] = set()
+            for item in recipients:
+                if not isinstance(item, dict):
+                    continue
+                recipient_type = str(item.get("recipient_type", "") or "").strip().casefold()
+                if recipient_type not in {"character", "corporation", "alliance", "mailing_list"}:
+                    continue
+                try:
+                    recipient_id = int(item.get("recipient_id", 0) or 0)
+                except (TypeError, ValueError):
+                    recipient_id = 0
+                key = (recipient_type, recipient_id)
+                if recipient_id <= 0 or key in seen:
+                    continue
+                seen.add(key)
+                normalized.append({"recipient_id": recipient_id, "recipient_type": recipient_type})
+        if not normalized:
+            raise ValueError("No valid EVE Mail recipients")
         headers = dict(self.headers)
         headers["Authorization"] = f"Bearer {token}"
         character_id = int(record["character_id"])
@@ -752,16 +898,28 @@ class EsiClient:
             json={
                 "approved_cost": 0,
                 "body": str(body),
-                "recipients": [{
-                    "recipient_id": int(recipient_character_id),
-                    "recipient_type": "character",
-                }],
+                "recipients": normalized,
                 "subject": str(subject),
             },
             timeout=(15, 30),
         )
         response.raise_for_status()
         return int(response.json())
+
+    def send_mail(
+        self,
+        record: dict[str, object],
+        client_id: str,
+        recipient_character_id: int,
+        subject: str,
+        body: str,
+    ) -> int:
+        """Compatibility wrapper for callers that send mail to one character."""
+        return self.send_mail_to_recipients(
+            record, client_id,
+            [{"recipient_id": int(recipient_character_id), "recipient_type": "character"}],
+            subject, body,
+        )
 
     def mail_headers(
         self,

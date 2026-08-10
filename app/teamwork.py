@@ -88,6 +88,93 @@ def normalize_escalations(values: object) -> list[dict[str, object]]:
     return result
 
 
+def closed_teamwork_source_ids(values: object) -> set[str]:
+    """Source escalation IDs closed inside the current Teamwork run."""
+    result: set[str] = set()
+    for entry in normalize_escalations(values):
+        if str(entry.get("status", "active") or "active").casefold() not in {
+            "completed", "failed", "removed", "expired"
+        }:
+            continue
+        source_id = str(entry.get("source_escalation_id", "") or "")
+        if source_id:
+            result.add(source_id)
+    return result
+
+
+def merge_source_escalations_into_run(
+    existing: object,
+    source_escalations: object,
+    *,
+    active_member_ids: Iterable[str] = (),
+    default_payer_member_id: str = "",
+) -> tuple[list[dict[str, object]], int, int]:
+    """Append/update source escalations without resetting the live Teamwork run.
+
+    Existing payer/participant choices belong to the current run and are
+    preserved. Newly discovered closed historical entries are ignored; an
+    entry already tracked by the run may still receive its final completed or
+    failed state from the source list.
+    """
+
+    entries = normalize_escalations(existing)
+    by_source = {
+        str(item.get("source_escalation_id", "")): item
+        for item in entries
+        if str(item.get("source_escalation_id", ""))
+    }
+    participants = [str(value) for value in active_member_ids if str(value)]
+    participants = list(dict.fromkeys(participants))
+    default_payer = str(default_payer_member_id or "")
+    if default_payer and default_payer not in participants:
+        participants.append(default_payer)
+    added = 0
+    updated = 0
+    sources = source_escalations if isinstance(source_escalations, list) else []
+    for raw in sources:
+        if not isinstance(raw, dict):
+            continue
+        source_id = str(raw.get("id", "") or "")
+        if not source_id:
+            continue
+        source_status = str(raw.get("status", "purchased") or "purchased").casefold()
+        item = by_source.get(source_id)
+        if item is None and source_status in {"completed", "failed", "removed", "expired"}:
+            continue
+        paid = _money(raw.get("price_paid_millions", 0.0))
+        fuel = _money(raw.get("fuel_spent_cost_isk", 0.0)) / 1_000_000.0
+        status = (
+            "completed" if source_status == "completed"
+            else "failed" if source_status == "failed"
+            else "active"
+        )
+        if item is None:
+            item = {
+                "id": uuid.uuid4().hex,
+                "source_escalation_id": source_id,
+                "system": str(raw.get("system", "") or "").strip().upper(),
+                "region": str(raw.get("region", "") or "").strip(),
+                "status": status,
+                "payer_member_id": default_payer,
+                "participants": list(participants),
+                "investment_millions": paid + fuel,
+                "loot_millions": _money(raw.get("loot_millions", 0.0)),
+                "completed_at": str(raw.get("completed_at", "") or ""),
+            }
+            entries.append(item)
+            by_source[source_id] = item
+            added += 1
+            continue
+        item["system"] = str(raw.get("system", item.get("system", "")) or "").strip().upper()
+        item["region"] = str(raw.get("region", item.get("region", "")) or "").strip()
+        item["status"] = status
+        item["investment_millions"] = paid + fuel
+        item["loot_millions"] = _money(raw.get("loot_millions", item.get("loot_millions", 0.0)))
+        item["completed_at"] = str(raw.get("completed_at", item.get("completed_at", "")) or "")
+        updated += 1
+    return normalize_escalations(entries), added, updated
+
+
 def member_for_character(
     members: Iterable[dict[str, object]],
     character_name: str,

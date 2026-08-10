@@ -74,8 +74,8 @@ def test_actual_sale_is_distributed_by_recorded_loot_weight_exactly(tmp_path: Pa
     assert round(by_name["Alice"]["share_percent"], 6) == round(350 / 900 * 100, 6)
     assert round(by_name["Carol"]["share_percent"], 6) == round(200 / 900 * 100, 6)
     assert sum(int(row["payout_isk"]) for row in payouts) == 1_000_000_001
-    # Actual profit is the real sale payout minus this member's archived cost.
-    assert by_name["Carol"]["actual_profit_isk"] == by_name["Carol"]["payout_isk"] - 50_000_000
+    # Reimbursement changes the transfer only; 10/10 profit uses loot credit minus archived cost.
+    assert by_name["Carol"]["actual_profit_isk"] == by_name["Carol"]["gross_payout_isk"] - 50_000_000
 
 
 def test_settlement_marks_runs_paid_but_keeps_history(tmp_path: Path):

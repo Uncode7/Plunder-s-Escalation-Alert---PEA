@@ -13,9 +13,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identities_are_045() -> None:
-    assert '__version__ = "0.6.2"' in source("app/__init__.py")
-    assert "PEARL/0.6.2" in source("app/universe.py")
-    assert "PEARL/0.6.2" in source("app/killfeed.py")
+    assert '__version__ = "0.8.6"' in source("app/__init__.py")
+    assert "PEARL/0.8.6" in source("app/universe.py")
+    assert "PEARL/0.8.6" in source("app/killfeed.py")
 
 
 def test_new_install_is_stargate_first_and_jump_hybrid_off(tmp_path: Path) -> None:
@@ -78,14 +78,15 @@ def test_map_has_gold_1010_context_actions_and_active_character_route() -> None:
     assert "handle_map_market_offer_action" in main
 
 
-def test_compact_feeds_and_light_blue_clear_state() -> None:
+def test_compact_feeds_and_yellow_map_clear_state() -> None:
     main = source("app/main_window.py")
     widget = source("app/map_tool/widget.py")
     assert "self.map_feeds_splitter.setHandleWidth(1)" in main
     assert 'QToolButton#compactGearButton' in main
     assert 'max-width: 14px' in main
     assert '"clear": QColor("#75d4ff")' in main
-    assert 'QColor("#75d4ff") if state == "clear"' in widget
+    assert 'color = QColor("#f4d35e")' in widget
+    assert 'edge_color = QColor("#ffe899")' in widget
     assert "self.intel_history_table.resizeRowToContents(row)" in main
     assert "self.intel_history_table.scrollToBottom" in main
 

@@ -10,11 +10,11 @@ from .ansiblex import AnsiblexLink, ansiblex_adjacency
 
 EVE_LIGHT_YEAR_METERS = 9_460_000_000_000_000.0
 BLACK_OPS_BASE_RANGE_LY = 4.0
-# Small allowance for locally cached map coordinates whose displayed LY value
-# can straddle the client boundary by a few hundredths. The real calculated
-# distance remains exposed in the result and no ordinary system becomes a
-# valid target unless it is already a discovered Pharolux.
-PHAROLUX_RANGE_TOLERANCE_LY = 0.05
+# Jump/bridge range must match the client strictly. A previous +0.05 LY
+# Pharolux allowance could make PEARL recommend a bridge that EVE rejects
+# (for example 0VK-43 -> T6GY-Y at 8.013 LY for an 8.0 LY Black Ops).
+# Keep only a microscopic floating-point epsilon, never a gameplay allowance.
+JUMP_RANGE_EPSILON_LY = 1e-9
 
 
 @dataclass(frozen=True)
@@ -70,6 +70,10 @@ class GateTravelRoute:
     @property
     def ansiblex_count(self) -> int:
         return sum(1 for step in self.steps if step.kind == "ansiblex")
+
+    @property
+    def wormhole_count(self) -> int:
+        return sum(1 for step in self.steps if step.kind == "wormhole")
 
     @property
     def total_steps(self) -> int:
@@ -160,6 +164,7 @@ class HybridRoute:
     systems: tuple[str, ...]
     steps: tuple[HybridStep, ...]
     maximum_range_ly: float
+    normal_gate_budget_count: int | None = None
 
     @property
     def jump_count(self) -> int:
@@ -172,6 +177,14 @@ class HybridRoute:
     @property
     def ansiblex_count(self) -> int:
         return sum(1 for step in self.steps if step.kind == "ansiblex")
+
+    @property
+    def gate_budget_count(self) -> int:
+        # Mandatory gate travel after entering highsec is not part of the
+        # optional low/null hybrid-gate allowance selected by the user.
+        if self.normal_gate_budget_count is None:
+            return self.gate_count
+        return max(0, int(self.normal_gate_budget_count))
 
     @property
     def jump_leg_distances_ly(self) -> tuple[float, ...]:
@@ -323,11 +336,15 @@ def plan_gate_route_with_ansiblex(
     destination: str,
     character_id: int | None = None,
     use_ansiblex: bool = True,
+    *,
+    wormhole_connections: Iterable[dict[str, object]] = (),
+    use_wormholes: bool = False,
 ) -> GateTravelRoute | None:
-    """Find the shortest gate route while treating each active Ansiblex as one step.
+    """Find the shortest gate route with optional Ansiblex and wormhole shortcuts.
 
-    Equal-length routes prefer fewer ordinary stargates, which makes an Ansiblex
-    route visually match the path EVE usually selects for an authorized pilot.
+    EVE-Scout Thera/Turnur rows and direct Pathfinder wormhole edges are both
+    supported. Wormholes are opt-in because ESI waypoints cannot represent the
+    crossing itself.
     """
     start = origin.strip().upper()
     target = destination.strip().upper()
@@ -339,25 +356,53 @@ def plan_gate_route_with_ansiblex(
     ansiblex_graph = (
         ansiblex_adjacency(ansiblex_links, character_id) if use_ansiblex else {}
     )
-    # state cost: total travel steps, ordinary gates, Ansiblex crossings
-    best: dict[str, tuple[int, int, int]] = {start: (0, 0, 0)}
+    wormhole_graph: dict[str, list[str]] = {}
+    if use_wormholes:
+        for raw in wormhole_connections:
+            if not isinstance(raw, dict):
+                continue
+            status = str(raw.get("status", "active") or "active").casefold()
+            if status in {"expired", "closed", "dead"}:
+                continue
+            # EVE-Scout rows are K-space endpoint <-> synthetic THERA/TURNUR
+            # hub edges. Pathfinder rows are direct source <-> target wormholes
+            # and may include J-space nodes. Both are valid graph transitions.
+            source = str(raw.get("source", "") or "").strip().upper()
+            target_name = str(raw.get("target", "") or "").strip().upper()
+            if source and target_name and source != target_name:
+                wormhole_graph.setdefault(source, []).append(target_name)
+                wormhole_graph.setdefault(target_name, []).append(source)
+                continue
+            system = str(raw.get("system", "") or "").strip().upper()
+            hub = str(raw.get("hub", "") or "").strip().upper()
+            if not system or hub not in {"THERA", "TURNUR"}:
+                continue
+            wormhole_graph.setdefault(system, []).append(hub)
+            wormhole_graph.setdefault(hub, []).append(system)
+    # Cost policy: shortest route first.  When the number of travel steps is
+    # tied, prefer free ordinary gates over paid/special shortcuts.  This is
+    # especially important for cyno-support routing: two gates must beat an
+    # equally long Ansiblex/bridge-assisted itinerary so the planner does not
+    # waste fuel/bridge resources or blue-timer budget for no time saving.
+    # tuple = total steps, shortcut crossings, Ansiblex crossings, wormholes
+    best: dict[str, tuple[int, int, int, int]] = {start: (0, 0, 0, 0)}
     parent: dict[str, tuple[str, HybridStep] | None] = {start: None}
-    frontier: list[tuple[int, int, int, str]] = [(0, 0, 0, start)]
+    frontier: list[tuple[int, int, int, int, str]] = [(0, 0, 0, 0, start)]
 
     while frontier:
-        steps_used, gates_used, ansiblex_used, current = heapq.heappop(frontier)
+        steps_used, shortcuts_used, ansiblex_used, wormholes_used, current = heapq.heappop(frontier)
         current_cost = best.get(current)
-        if current_cost != (steps_used, gates_used, ansiblex_used):
+        if current_cost != (steps_used, shortcuts_used, ansiblex_used, wormholes_used):
             continue
         if current == target:
             break
 
-        transitions: list[tuple[str, HybridStep, tuple[int, int, int]]] = []
+        transitions: list[tuple[str, HybridStep, tuple[int, int, int, int]]] = []
         for neighbor, link in ansiblex_graph.get(current, ()):
             transitions.append((
                 neighbor,
                 HybridStep(current, neighbor, "ansiblex", 0.0, link.id),
-                (1, 0, 1),
+                (1, 1, 1, 0),
             ))
         for neighbor in stargates.get(current, ()):
             normalized = str(neighbor).strip().upper()
@@ -365,11 +410,17 @@ def plan_gate_route_with_ansiblex(
                 transitions.append((
                     normalized,
                     HybridStep(current, normalized, "gate"),
-                    (1, 1, 0),
+                    (1, 0, 0, 0),
                 ))
+        for neighbor in wormhole_graph.get(current, ()):
+            transitions.append((
+                neighbor,
+                HybridStep(current, neighbor, "wormhole"),
+                (1, 1, 0, 1),
+            ))
 
         for neighbor, step, delta in transitions:
-            candidate = tuple(current_cost[index] + delta[index] for index in range(3))
+            candidate = tuple(current_cost[index] + delta[index] for index in range(4))
             existing = best.get(neighbor)
             if existing is not None and candidate >= existing:
                 continue
@@ -559,7 +610,10 @@ def plan_cyno_support_route(
             # Every jump leg may use its own Pharolux. There is deliberately no
             # global bridge-count cap; a shortcut is selected only when it really
             # reduces the cyno pilot's remaining travel for this leg.
-            if chosen_pharolux is not None and len(chosen_pharolux[2]) <= normal_cost:
+            # A Pharolux bridge is a shortcut, not a tie-break winner.  If the
+            # cyno can reach the waypoint in the same number of steps by gates,
+            # keep the free gate route.  Bridge only when it strictly saves travel.
+            if chosen_pharolux is not None and len(chosen_pharolux[2]) < normal_cost:
                 append_segment(
                     "pharolux_bridge_then_travel",
                     step,
@@ -624,7 +678,6 @@ def pharolux_support_options(
     character_id: int | None = None,
     use_ansiblex: bool = True,
     nearby_step_limit: int = 2,
-    range_tolerance_ly: float = PHAROLUX_RANGE_TOLERANCE_LY,
 ) -> list[dict[str, object]]:
     """Return Pharolux alternatives near each planned jump waypoint.
 
@@ -636,7 +689,6 @@ def pharolux_support_options(
 
     limit = max(0, min(20, int(nearby_step_limit)))
     maximum = max(0.0, float(maximum_range_ly))
-    tolerance = max(0.0, min(0.25, float(range_tolerance_ly)))
     options: list[dict[str, object]] = []
     seen: set[tuple[int, int, str, str]] = set()
     for leg_index, step in enumerate(black_ops_steps, start=1):
@@ -659,7 +711,7 @@ def pharolux_support_options(
             if not isinstance(details, dict) or not _valid_jump_destination(system, details):
                 continue
             bridge_distance = distance_ly(system_details, jump_from, system)
-            if bridge_distance is None or bridge_distance > maximum + tolerance + 1e-9:
+            if bridge_distance is None or bridge_distance > maximum + JUMP_RANGE_EPSILON_LY:
                 continue
             support_route = plan_gate_route_with_ansiblex(
                 stargates,
@@ -688,7 +740,6 @@ def pharolux_support_options(
                 "gate_count": support_route.gate_count,
                 "ansiblex_count": support_route.ansiblex_count,
                 "bridge_distance_ly": bridge_distance,
-                "range_tolerance_ly": tolerance,
                 "cyno_route": list(support_route.systems),
                 "cyno_steps": [item.to_dict() for item in support_route.steps],
                 "hybrid_route": list(support_route.systems),
@@ -705,6 +756,33 @@ def pharolux_support_options(
             str(item.get("system", "")),
         ),
     )
+
+
+HIGHSEC_CAPABLE_JUMP_FREIGHTERS = {"ARK", "RHEA", "ANSHAR", "NOMAD"}
+
+
+def is_highsec_system(
+    system_details: dict[str, dict[str, object]], system_name: str
+) -> bool:
+    details = system_details.get(str(system_name or "").strip().upper())
+    if not isinstance(details, dict):
+        return False
+    try:
+        # PEARL already uses 0.45 as the real-security boundary for displayed
+        # 0.5 highsec versus jump-drive destinations. Keep one definition.
+        return float(details.get("security", -1.0)) >= 0.45
+    except (TypeError, ValueError):
+        return False
+
+
+def jump_ship_can_enter_highsec(profile_key: str, ship_name: str = "") -> bool:
+    profile = str(profile_key or "").strip()
+    ship = str(ship_name or "").strip().upper()
+    if profile == "black_ops":
+        return True
+    if profile == "jump_freighter_rorqual":
+        return ship in HIGHSEC_CAPABLE_JUMP_FREIGHTERS
+    return False
 
 
 def _valid_jump_destination(name: str, details: dict[str, object]) -> bool:
@@ -863,7 +941,10 @@ def plan_gate_multi_stop_route(
     final_index = (targets.index(final_name) + 1) if final_name in targets else 0
 
     def score(route: GateTravelRoute) -> tuple[int, int, int]:
-        return route.total_steps, route.gate_count, route.ansiblex_count
+        # Equal-length multi-stop legs prefer fewer paid Ansiblex crossings.
+        # Gate count is only a final deterministic tiebreaker because with the
+        # same total step count, fewer Ansiblex naturally means more gates.
+        return route.total_steps, route.ansiblex_count, route.gate_count
 
     order: tuple[int, ...]
     if preserve_order:
@@ -1105,6 +1186,7 @@ def plan_hybrid_jump_route(
     maximum_gate_jumps: int = 0,
     character_id: int | None = None,
     use_ansiblex: bool = True,
+    allow_highsec_gate_tail: bool = False,
 ) -> HybridRoute | None:
     """Plan a jump-drive route that may use Ansiblex and a limited gate budget.
 
@@ -1142,6 +1224,8 @@ def plan_hybrid_jump_route(
 
     ansiblex_graph = ansiblex_adjacency(ansiblex_links, character_id) if use_ansiblex else {}
     maximum_gates = max(0, min(50, int(maximum_gate_jumps)))
+    target_highsec = bool(allow_highsec_gate_tail and is_highsec_system(system_details, target))
+    start_highsec_tail = bool(target_highsec and is_highsec_system(system_details, start))
     jump_neighbors_cache: dict[str, list[tuple[str, float]]] = {}
 
     def jump_neighbors(name: str) -> list[tuple[str, float]]:
@@ -1167,7 +1251,7 @@ def plan_hybrid_jump_route(
         jump_neighbors_cache[name] = found
         return found
 
-    shortcuts_enabled = bool(ansiblex_graph) or maximum_gates > 0
+    shortcuts_enabled = bool(ansiblex_graph) or maximum_gates > 0 or target_highsec
 
     def heuristic(name: str) -> int:
         if shortcuts_enabled:
@@ -1181,22 +1265,23 @@ def plan_hybrid_jump_route(
         return max(0, math.ceil(direct / maximum_range_m) - 1)
 
     # state -> lexicographic cost: jumps, gates, ansiblex, jump distance
-    start_state = (start, 0)
-    best: dict[tuple[str, int], tuple[int, int, int, float]] = {
+    start_state = (start, 0, start_highsec_tail)
+    best: dict[tuple[str, int, bool], tuple[int, int, int, float]] = {
         start_state: (0, 0, 0, 0.0)
     }
-    parent: dict[tuple[str, int], tuple[tuple[str, int], HybridStep] | None] = {
-        start_state: None
-    }
-    frontier: list[tuple[int, int, int, int, float, str, int]] = [
-        (heuristic(start), 0, 0, 0, 0.0, start, 0)
+    parent: dict[
+        tuple[str, int, bool], tuple[tuple[str, int, bool], HybridStep] | None
+    ] = {start_state: None}
+    frontier: list[tuple[int, int, int, int, float, str, int, int]] = [
+        (heuristic(start), 0, 0, 0, 0.0, start, 0, int(start_highsec_tail))
     ]
-    final_state: tuple[str, int] | None = None
+    final_state: tuple[str, int, bool] | None = None
 
     while frontier:
         (_estimated_jumps, jumps, gates_used, ansiblex_used, jump_distance,
-         current, state_gates) = heapq.heappop(frontier)
-        state = (current, state_gates)
+         current, state_gates, tail_flag) = heapq.heappop(frontier)
+        in_highsec_tail = bool(tail_flag)
+        state = (current, state_gates, in_highsec_tail)
         current_cost = best.get(state)
         if current_cost is None or (
             current_cost[0] != jumps
@@ -1209,32 +1294,42 @@ def plan_hybrid_jump_route(
             final_state = state
             break
 
-        transitions: list[tuple[str, int, HybridStep, tuple[int, int, int, float]]] = []
-        for neighbor, ly in jump_neighbors(current):
-            transitions.append((
-                neighbor,
-                state_gates,
-                HybridStep(current, neighbor, "jump", ly),
-                (1, 0, 0, ly),
-            ))
-        for neighbor, link in ansiblex_graph.get(current, ()):
-            transitions.append((
-                neighbor,
-                state_gates,
-                HybridStep(current, neighbor, "ansiblex", 0.0, link.id),
-                (0, 0, 1, 0.0),
-            ))
-        if state_gates < maximum_gates:
-            for neighbor in stargates.get(current, ()):
-                normalized = str(neighbor).upper()
+        transitions: list[
+            tuple[str, int, bool, HybridStep, tuple[int, int, int, float]]
+        ] = []
+        if not in_highsec_tail:
+            for neighbor, ly in jump_neighbors(current):
                 transitions.append((
-                    normalized,
-                    state_gates + 1,
+                    neighbor, state_gates, False,
+                    HybridStep(current, neighbor, "jump", ly),
+                    (1, 0, 0, ly),
+                ))
+            for neighbor, link in ansiblex_graph.get(current, ()):
+                transitions.append((
+                    neighbor, state_gates, False,
+                    HybridStep(current, neighbor, "ansiblex", 0.0, link.id),
+                    (0, 0, 1, 0.0),
+                ))
+        for neighbor in stargates.get(current, ()):
+            normalized = str(neighbor).upper()
+            neighbor_highsec = is_highsec_system(system_details, normalized)
+            if not in_highsec_tail and state_gates < maximum_gates:
+                transitions.append((
+                    normalized, state_gates + 1, False,
+                    HybridStep(current, normalized, "gate"),
+                    (0, 1, 0, 0.0),
+                ))
+            # Once a highsec-capable ship enters highsec on a route whose target
+            # is highsec, the remaining trip is gates only. These mandatory
+            # highsec gates do not consume the user's optional hybrid gate budget.
+            if target_highsec and neighbor_highsec:
+                transitions.append((
+                    normalized, state_gates, True,
                     HybridStep(current, normalized, "gate"),
                     (0, 1, 0, 0.0),
                 ))
 
-        for neighbor, next_gate_count, step, delta in transitions:
+        for neighbor, next_gate_count, next_tail, step, delta in transitions:
             if neighbor not in system_details:
                 continue
             candidate = (
@@ -1243,7 +1338,7 @@ def plan_hybrid_jump_route(
                 current_cost[2] + delta[2],
                 current_cost[3] + delta[3],
             )
-            next_state = (neighbor, next_gate_count)
+            next_state = (neighbor, next_gate_count, next_tail)
             existing = best.get(next_state)
             if existing is not None and candidate >= existing:
                 continue
@@ -1259,6 +1354,7 @@ def plan_hybrid_jump_route(
                     candidate[3],
                     neighbor,
                     next_gate_count,
+                    int(next_tail),
                 ),
             )
 
@@ -1273,7 +1369,12 @@ def plan_hybrid_jump_route(
     steps.reverse()
     systems = [start]
     systems.extend(step.to_system for step in steps)
-    return HybridRoute(tuple(systems), tuple(steps), maximum_range_ly)
+    return HybridRoute(
+        tuple(systems),
+        tuple(steps),
+        maximum_range_ly,
+        normal_gate_budget_count=final_state[1],
+    )
 
 
 def plan_hybrid_multi_stop_route(
@@ -1289,6 +1390,7 @@ def plan_hybrid_multi_stop_route(
     use_ansiblex: bool = True,
     final_destination: str = "",
     preserve_order: bool = False,
+    allow_highsec_gate_targets: bool = False,
 ) -> HybridMultiStopRoute | None:
     start = origin.strip().upper()
     targets = tuple(dict.fromkeys(value.strip().upper() for value in destinations if value.strip()))
@@ -1311,6 +1413,10 @@ def plan_hybrid_multi_stop_route(
                 maximum_gate_jumps,
                 character_id,
                 use_ansiblex,
+                allow_highsec_gate_tail=(
+                    allow_highsec_gate_targets
+                    and is_highsec_system(system_details, nodes[target_index])
+                ),
             )
             if route is not None:
                 routes[(source_index, target_index)] = route
@@ -1333,18 +1439,25 @@ def plan_hybrid_multi_stop_route(
             route = routes.get((current_index, target_index))
             if route is None:
                 return None
-            gates_used += route.gate_count
+            gates_used += route.gate_budget_count
             if gates_used > total_gate_budget:
                 return None
             current_index = target_index
     elif count <= 10:
-        best: dict[tuple[int, int], tuple[tuple[int, int, int, float], tuple[int, ...]]] = {}
+        # Keep route-quality score and optional gate-budget usage separate.
+        # Mandatory highsec gate tails still count as real travel steps, but
+        # they do not consume the user's low/null hybrid gate allowance.
+        best: dict[
+            tuple[int, int],
+            tuple[tuple[int, int, int, float], int, tuple[int, ...]],
+        ] = {}
         total_gate_budget = max(0, int(maximum_gate_jumps))
         for index in range(1, count + 1):
             route = routes[(0, index)]
             route_score = score(route)
-            if route_score[1] <= total_gate_budget:
-                best[(1 << (index - 1), index)] = (route_score, (index,))
+            budget_used = route.gate_budget_count
+            if budget_used <= total_gate_budget:
+                best[(1 << (index - 1), index)] = (route_score, budget_used, (index,))
         for mask in range(1, 1 << count):
             for last in range(1, count + 1):
                 current = best.get((mask, last))
@@ -1357,18 +1470,19 @@ def plan_hybrid_multi_stop_route(
                         continue
                     leg_score = score(leg)
                     candidate_score = tuple(current[0][i] + leg_score[i] for i in range(4))
-                    if candidate_score[1] > total_gate_budget:
+                    candidate_budget = current[1] + leg.gate_budget_count
+                    if candidate_budget > total_gate_budget:
                         continue
-                    candidate = (candidate_score, current[1] + (next_index,))
+                    candidate = (candidate_score, candidate_budget, current[2] + (next_index,))
                     key = (mask | bit, next_index)
                     existing = best.get(key)
-                    if existing is None or candidate[0] < existing[0]:
+                    if existing is None or (candidate[0], candidate[1]) < (existing[0], existing[1]):
                         best[key] = candidate
         complete_mask = (1 << count) - 1
         complete = [value for (mask, last), value in best.items() if mask == complete_mask and (not final_index or last == final_index)]
         if not complete:
             return None
-        order = min(complete, key=lambda value: value[0])[1]
+        order = min(complete, key=lambda value: (value[0], value[1]))[2]
     else:
         remaining = set(range(1, count + 1))
         chosen: list[int] = []
@@ -1381,13 +1495,13 @@ def plan_hybrid_multi_stop_route(
                 (score(routes[(current, index)]), index)
                 for index in candidate_indexes
                 if (current, index) in routes
-                and gates_used + routes[(current, index)].gate_count <= total_gate_budget
+                and gates_used + routes[(current, index)].gate_budget_count <= total_gate_budget
             ]
             if not options:
                 return None
             _route_score, next_index = min(options)
             chosen.append(next_index)
-            gates_used += routes[(current, next_index)].gate_count
+            gates_used += routes[(current, next_index)].gate_budget_count
             remaining.remove(next_index)
             current = next_index
         order = tuple(chosen)

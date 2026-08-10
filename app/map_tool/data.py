@@ -358,6 +358,3 @@ class MapDataRepository:
             "stargates": stargates,
         }
 
-    @staticmethod
-    def normalize_route(values: Iterable[object]) -> list[str]:
-        return [str(value).strip().upper() for value in values if str(value).strip()]

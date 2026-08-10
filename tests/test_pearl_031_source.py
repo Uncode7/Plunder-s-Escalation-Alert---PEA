@@ -12,7 +12,10 @@ def test_danger_zone_is_outline_and_intel_alerts_are_filled() -> None:
     widget = source("app/map_tool/widget.py")
     assert 'QPen(QColor(236, 205, 76, alpha), 1.6)' in widget
     assert 'QBrush(Qt.BrushStyle.NoBrush)' in widget
-    assert 'QColor("#75d4ff") if state == "clear" else QColor("#e5383b")' in widget
+    assert 'color = QColor("#f4d35e")' in widget
+    assert 'edge_color = QColor("#ffe899")' in widget
+    assert 'color = QColor("#e5383b")' in widget
+    assert 'edge_color = QColor("#ff9f1c")' in widget
     assert 'QBrush(color)' in widget
 
 
