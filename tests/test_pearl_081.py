@@ -164,11 +164,11 @@ def test_gate_preference_policy_is_encoded_for_cyno_and_pharolux_ties() -> None:
 
 
 def test_version_is_081_for_runtime_and_build() -> None:
-    assert '__version__ = "0.8.6"' in source("app/__init__.py")
-    assert "PEARL/0.8.6" in source("app/universe.py")
-    assert "PEARL/0.8.6" in source("app/killfeed.py")
-    assert "PEARL/0.8.6" in source("app/map_live_data.py")
-    assert "PEARL 0.8.6" in source("build_exe.bat")
+    assert '__version__ = "0.8.8"' in source("app/__init__.py")
+    assert "PEARL/0.8.8" in source("app/universe.py")
+    assert "PEARL/0.8.8" in source("app/killfeed.py")
+    assert "PEARL/0.8.8" in source("app/map_live_data.py")
+    assert "PEARL 0.8.8" in source("build_exe.bat")
 
 
 def test_shortest_route_keeps_an_escalation_at_the_origin_as_first_stop() -> None:

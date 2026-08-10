@@ -1,0 +1,37 @@
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def source(relative: str) -> str:
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def test_087_version_identity() -> None:
+    assert '__version__ = "0.8.8"' in source("app/__init__.py")
+    assert "PEARL/0.8.8" in source("app/universe.py")
+    assert "PEARL/0.8.8" in source("app/killfeed.py")
+    assert "PEARL/0.8.8" in source("app/map_live_data.py")
+    assert "PEARL 0.8.8" in source("build_exe.bat")
+
+
+def test_087_thumbnail_click_is_not_deferred_outside_user_input_event() -> None:
+    preview = source("app/preview_tool.py")
+    display = preview.split("class PreviewDisplay", 1)[1]
+    mouse = display.split("def mousePressEvent", 1)[1].split("def mouseMoveEvent", 1)[0]
+    assert "self.activated.emit(int(self.client.hwnd))" in mouse
+    assert "target_hwnd = int(self.client.hwnd)" not in mouse
+    assert "QTimer.singleShot(0, lambda hwnd=target_hwnd" not in mouse
+
+
+def test_087_activation_now_uses_the_known_good_shared_switch_path() -> None:
+    preview = source("app/preview_tool.py")
+    activation = preview.split("def activate_client", 1)[1].split("def _top_context_active", 1)[0]
+    assert 'WindowsApi.activate_window(hwnd, bool(self.settings.get("restore_on_activate", True)))' in activation
+    assert "QTimer.singleShot(90" not in activation
+    assert "_retry_client_activation" not in activation
+    windows_activation = preview.split("def activate_window", 1)[1].split("def minimize_window", 1)[0]
+    assert "SetForegroundWindow(hwnd)" in windows_activation
+    assert "AttachThreadInput(current_thread, foreground_thread, True)" in windows_activation
+    assert "target_thread" not in windows_activation
+

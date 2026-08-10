@@ -13,10 +13,10 @@ def source(rel: str) -> str:
 
 
 def test_074_version_identity() -> None:
-    assert '__version__ = "0.8.6"' in source("app/__init__.py")
-    assert "PEARL/0.8.6" in source("app/universe.py")
-    assert "PEARL/0.8.6" in source("app/map_live_data.py")
-    assert "PEARL/0.8.6" in source("app/killfeed.py")
+    assert '__version__ = "0.8.8"' in source("app/__init__.py")
+    assert "PEARL/0.8.8" in source("app/universe.py")
+    assert "PEARL/0.8.8" in source("app/map_live_data.py")
+    assert "PEARL/0.8.8" in source("app/killfeed.py")
 
 
 def test_074_safe_browser_route_strips_oauth_material_before_qt_state() -> None:

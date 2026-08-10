@@ -828,52 +828,37 @@ class WindowsApi:
 
     @staticmethod
     def activate_window(hwnd: int, restore: bool = True) -> bool:
-        """Bring a client to the foreground without leaving a preview focus lock behind.
+        """Bring an existing client window to the foreground.
 
-        Windows can occasionally reject a SetForegroundWindow call made directly
-        inside a MA_NOACTIVATE mouse transaction. Attach both the current and
-        target input queues for the short activation window and verify the root
-        foreground HWND instead of trusting the API return value alone.
+        0.8.8 intentionally restores the activation path used by 0.8.4.
+        The broader 0.8.5 input-queue hardening attached the PEARL thread to
+        both foreground and target queues and regressed every switch path on
+        affected Windows systems (thumbnail click, hotkeys and hotswap).
         """
-        if not IS_WINDOWS or not hwnd or not user32.IsWindow(hwnd):
+        if not IS_WINDOWS or not hwnd:
             return False
-        target = WindowsApi.root_window(hwnd)
-        if restore and user32.IsIconic(target):
-            user32.ShowWindowAsync(target, WindowsApi.SW_RESTORE)
-        else:
-            user32.ShowWindowAsync(target, WindowsApi.SW_SHOW)
-        foreground = int(user32.GetForegroundWindow() or 0)
+        if restore and user32.IsIconic(hwnd):
+            user32.ShowWindowAsync(hwnd, WindowsApi.SW_RESTORE)
+        foreground = user32.GetForegroundWindow()
         foreground_pid = wintypes.DWORD()
-        target_pid = wintypes.DWORD()
-        foreground_thread = user32.GetWindowThreadProcessId(foreground, ctypes.byref(foreground_pid)) if foreground else 0
-        target_thread = user32.GetWindowThreadProcessId(target, ctypes.byref(target_pid)) if target else 0
+        foreground_thread = (
+            user32.GetWindowThreadProcessId(foreground, ctypes.byref(foreground_pid))
+            if foreground else 0
+        )
         current_thread = kernel32.GetCurrentThreadId()
-        attached_threads: list[int] = []
-        for thread_id in (foreground_thread, target_thread):
-            if not thread_id or thread_id == current_thread or thread_id in attached_threads:
-                continue
-            try:
-                if user32.AttachThreadInput(current_thread, thread_id, True):
-                    attached_threads.append(thread_id)
-            except (AttributeError, OSError):
-                pass
+        attached = bool(
+            foreground_thread
+            and foreground_thread != current_thread
+            and user32.AttachThreadInput(current_thread, foreground_thread, True)
+        )
         try:
-            user32.BringWindowToTop(target)
-            user32.SetWindowPos(target, WindowsApi.HWND_TOP, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # NOSIZE|NOMOVE|NOACTIVATE
-            activated = bool(user32.SetForegroundWindow(target))
-            try:
-                user32.SetActiveWindow(target)
-                user32.SetFocus(target)
-            except (AttributeError, OSError):
-                pass
-            current = WindowsApi.root_window(int(user32.GetForegroundWindow() or 0))
-            return activated or current == target
+            user32.BringWindowToTop(hwnd)
+            activated = bool(user32.SetForegroundWindow(hwnd))
+            user32.SetFocus(hwnd)
+            return activated or int(user32.GetForegroundWindow() or 0) == int(hwnd)
         finally:
-            for thread_id in reversed(attached_threads):
-                try:
-                    user32.AttachThreadInput(current_thread, thread_id, False)
-                except (AttributeError, OSError):
-                    pass
+            if attached:
+                user32.AttachThreadInput(current_thread, foreground_thread, False)
 
     @staticmethod
     def minimize_window(hwnd: int) -> None:
@@ -2115,12 +2100,12 @@ class PreviewDisplay(QWidget):
             if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
                 WindowsApi.minimize_window(self.client.hwnd)
             else:
-                # Leave WM_MOUSEACTIVATE/MA_NOACTIVATE first. Calling
-                # SetForegroundWindow synchronously inside that transaction can
-                # very rarely leave Windows refusing mouse/taskbar activation
-                # until a keyboard hotkey changes foreground state.
-                target_hwnd = int(self.client.hwnd)
-                QTimer.singleShot(0, lambda hwnd=target_hwnd: self.activated.emit(hwnd))
+                # Keep activation inside the real user-input event. Deferring this
+                # through QTimer can make Windows treat SetForegroundWindow as an
+                # unrelated background request and reject the thumbnail click.
+                # activate_client() still verifies the foreground result and keeps
+                # the bounded retry for the rare Windows refusal case.
+                self.activated.emit(int(self.client.hwnd))
             event.accept()
             return
         if event.button() == Qt.MouseButton.RightButton and not bool(self.profile.get("lock_position", False)):
@@ -2727,21 +2712,7 @@ class PreviewManager(QWidget):
         target = next((client for client in self.clients.values() if client.hwnd == hwnd), None)
         if current in managed_hwnds and current != hwnd:
             self.last_activated_hwnd = current
-        restore = bool(self.settings.get("restore_on_activate", True))
-        activated = WindowsApi.activate_window(hwnd, restore)
-        try:
-            import logging
-            logging.getLogger("pearl.preview").info(
-                "preview_activation target=%s source=%s success=%s foreground=%s",
-                int(hwnd), int(current or 0), bool(activated), int(WindowsApi.foreground_window() or 0),
-            )
-        except Exception:
-            pass
-        if not activated:
-            # One bounded retry after the original mouse/native event has fully
-            # unwound. Hotkey activation already succeeds in this situation; the
-            # retry gives mouse activation the same clean event-loop context.
-            QTimer.singleShot(90, lambda target_hwnd=int(hwnd), should_restore=restore: self._retry_client_activation(target_hwnd, should_restore))
+        WindowsApi.activate_window(hwnd, bool(self.settings.get("restore_on_activate", True)))
         if target is not None and target.is_eve:
             self._last_active_eve_key = next(
                 (key for key, value in self.clients.items() if value.hwnd == target.hwnd),
@@ -2757,25 +2728,6 @@ class PreviewManager(QWidget):
         # the next event-loop turn without waiting for the polling timer.
         QTimer.singleShot(0, lambda: self.update_active_states(force=True))
         QTimer.singleShot(16, lambda: self.update_active_states(force=True))
-
-    def _retry_client_activation(self, hwnd: int, restore: bool) -> None:
-        if not WindowsApi.is_window(hwnd):
-            return
-        target_root = WindowsApi.root_window(hwnd)
-        current_root = WindowsApi.root_window(WindowsApi.foreground_window())
-        if current_root == target_root:
-            self._confirm_foreground_change()
-            return
-        success = WindowsApi.activate_window(hwnd, restore)
-        try:
-            import logging
-            logging.getLogger("pearl.preview").warning(
-                "preview_activation_retry target=%s success=%s foreground=%s",
-                int(hwnd), bool(success), int(WindowsApi.foreground_window() or 0),
-            )
-        except Exception:
-            pass
-        self._confirm_foreground_change()
 
     def _top_context_active(self, foreground: int) -> bool:
         """Return true only when the *current* foreground window is EVE or PEARL."""

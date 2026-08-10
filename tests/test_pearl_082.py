@@ -26,11 +26,11 @@ def fields(value: str) -> tuple[str, ...]:
 
 
 def test_version_is_082_for_runtime_build_and_docs() -> None:
-    assert '__version__ = "0.8.6"' in source("app/__init__.py")
-    assert "PEARL/0.8.6" in source("app/universe.py")
-    assert "PEARL/0.8.6" in source("app/killfeed.py")
-    assert "PEARL/0.8.6" in source("app/map_live_data.py")
-    assert "PEARL 0.8.6" in source("build_exe.bat")
+    assert '__version__ = "0.8.8"' in source("app/__init__.py")
+    assert "PEARL/0.8.8" in source("app/universe.py")
+    assert "PEARL/0.8.8" in source("app/killfeed.py")
+    assert "PEARL/0.8.8" in source("app/map_live_data.py")
+    assert "PEARL 0.8.8" in source("build_exe.bat")
 
 
 def test_all_eight_translation_catalogs_have_identical_current_keysets() -> None:

@@ -1,4 +1,13 @@
-# PEARL 0.8.6 technical notes
+# PEARL 0.8.8 technical notes
+
+## 0.8.8 Preview switching regression
+
+0.8.7 restored synchronous thumbnail activation, but click, direct/shared hotkeys and hotswap still converged on the modified `WindowsApi.activate_window()` introduced in 0.8.5. On the affected Windows setup all three switch paths stopped changing the foreground EVE client while DWM preview rendering, dragging and crop/layout behavior remained live. 0.8.8 restores the 0.8.4 foreground activation implementation exactly at that shared boundary and removes the 0.8.5 retry/target-thread activation path.
+
+
+## 0.8.7 Preview click activation regression
+
+The 0.8.5/0.8.6 Preview mouse path deferred the `activated` signal with `QTimer.singleShot(0, ...)`. On affected Windows systems this could move `SetForegroundWindow` outside the effective user-input context and the thumbnail click would be rejected. 0.8.7 emits activation synchronously from the left-button input event again, while retaining root-window normalization, `AttachThreadInput`, foreground verification, logging and the bounded retry.
 
 ## 0.8.6 receipt and guided-monitoring contract
 

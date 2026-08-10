@@ -1,3 +1,18 @@
+## PEARL 0.8.8
+
+- Fixed the Preview window-switch regression affecting thumbnail clicks, direct/shared hotkeys and hotswap cycling.
+- Restored the known-good 0.8.4 Windows foreground activation path shared by all Preview switching methods.
+- Removed the 0.8.5 target-thread/root-normalization activation hardening and retry path that remained active in 0.8.7.
+- Preserved all 0.8.7 click behavior and 0.8.6 Teamwork/EVE Mail/Market Monitoring changes.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.8.7
+
+- Fixed a Windows Preview regression where clicking a thumbnail could fail to switch to the selected EVE client.
+- Restored client activation to the actual mouse input event instead of deferring it through `QTimer.singleShot(0, ...)`.
+- Preserved the newer foreground hardening added in 0.8.5: root HWND normalization, `AttachThreadInput`, foreground verification, activation logs and one bounded retry.
+- No authenticated ESI scope was added, removed or changed.
+
 ## PEARL 0.8.6
 
 - Fixed EVE Mail receipt colors to use the exact in-game palette values.

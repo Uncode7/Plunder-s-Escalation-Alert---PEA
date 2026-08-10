@@ -12,10 +12,10 @@ def source(path: str) -> str:
 
 
 def test_version_identity_and_existing_mail_scope_contract() -> None:
-    assert '__version__ = "0.8.6"' in source("app/__init__.py")
-    assert "PEARL/0.8.6" in source("app/universe.py")
-    assert "PEARL/0.8.6" in source("app/killfeed.py")
-    assert "PEARL/0.8.6" in source("app/map_live_data.py")
+    assert '__version__ = "0.8.8"' in source("app/__init__.py")
+    assert "PEARL/0.8.8" in source("app/universe.py")
+    assert "PEARL/0.8.8" in source("app/killfeed.py")
+    assert "PEARL/0.8.8" in source("app/map_live_data.py")
     scopes = source("app/esi_settings.py")
     assert scopes.count('"esi-mail.send_mail.v1"') == 1
     assert "ESI_SCOPES =" in scopes
@@ -123,14 +123,19 @@ def test_map_final_ux_contract() -> None:
     assert "render_map(fit=True)" not in focus
 
 
-def test_preview_mouse_activation_is_queued_and_retried() -> None:
+def test_preview_mouse_activation_keeps_user_input_context_and_uses_shared_legacy_path() -> None:
     preview = source("app/preview_tool.py")
     display = preview.split("class PreviewDisplay", 1)[1]
     mouse = display.split("def mousePressEvent", 1)[1].split("def mouseMoveEvent", 1)[0]
-    assert "QTimer.singleShot(0" in mouse
-    assert "_retry_client_activation" in preview
-    assert "AttachThreadInput" in preview
-    assert "preview_activation_retry" in preview
+    assert "self.activated.emit(int(self.client.hwnd))" in mouse
+    assert "QTimer.singleShot(0, lambda hwnd=target_hwnd" not in mouse
+    activation = preview.split("def activate_window", 1)[1].split("def minimize_window", 1)[0]
+    assert "SetForegroundWindow(hwnd)" in activation
+    assert "AttachThreadInput(current_thread, foreground_thread, True)" in activation
+    assert "target_thread" not in activation
+    assert "SetActiveWindow" not in activation
+    assert "SetWindowPos" not in activation
+    assert "preview_activation_retry" not in preview
 
 
 def test_sovereignty_layer_default_is_off() -> None:

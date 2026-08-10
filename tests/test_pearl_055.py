@@ -22,9 +22,9 @@ def details(name: str, system_id: int, x_ly: float) -> tuple[str, dict[str, obje
 
 
 def test_release_version_and_user_agents_are_056() -> None:
-    assert '__version__ = "0.8.6"' in source("app/__init__.py")
-    assert "PEARL/0.8.6" in source("app/universe.py")
-    assert "PEARL/0.8.6" in source("app/killfeed.py")
+    assert '__version__ = "0.8.8"' in source("app/__init__.py")
+    assert "PEARL/0.8.8" in source("app/universe.py")
+    assert "PEARL/0.8.8" in source("app/killfeed.py")
     assert "## PEARL 0.5.6" in source("CHANGELOG.md")
 
 

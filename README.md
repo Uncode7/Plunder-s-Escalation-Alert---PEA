@@ -1,4 +1,4 @@
-# PEARL 0.8.6
+# PEARL 0.8.8
 
 **PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
 
@@ -37,7 +37,15 @@ PEARL stores its own settings in:
    - continuous live previews even when a cropped area is visually static.
 
 
-## PEARL 0.8.6 highlights
+## PEARL 0.8.8 highlights
+
+- Fixes the Preview client-switch regression affecting thumbnail clicks, direct/shared hotkeys and hotswap cycling.
+- Restores the known-good Windows foreground activation path used by PEARL 0.8.4.
+- Removes the broader 0.8.5 target-thread attachment/root-normalization activation experiment that could report success without actually switching EVE clients on affected Windows systems.
+- Keeps the 0.8.7 immediate thumbnail click path and all 0.8.6 Teamwork/EVE Mail/Market Monitoring fixes.
+- No authenticated ESI scopes were added, removed or changed.
+
+### 0.8.6 features retained
 
 - Fixes automatic Teamwork EVE Mail colors by using only the exact color values from EVE's in-game palette. The default tax, reimbursement and total colors are red, green and yellow using EVE AARRGGBB values.
 - The first amount on each receipt line is now the **actual ISK transfer**, so reimbursements are added to the receiver and deductions are removed from the debtor before the number is shown.
@@ -478,7 +486,7 @@ Gate routes sent or displayed for each ESI character now include active Ansiblex
 
 ## Run from source
 
-PEARL 0.8.6 uses **Python 3.13 x64** as the exact official source/build/test runtime. Run `install_requirements.bat` first; the BAT files intentionally call `py -3.13` and stop if that interpreter is unavailable. This pin is retained for the native WebView2 integration in 0.8.5.
+PEARL 0.8.8 uses **Python 3.13 x64** as the exact official source/build/test runtime. Run `install_requirements.bat` first; the BAT files intentionally call `py -3.13` and stop if that interpreter is unavailable. This pin is retained for the native WebView2 integration in 0.8.5.
 
 ```text
 install_requirements.bat
