@@ -631,6 +631,7 @@ class TeamworkLedgerStore:
         *,
         net_sale_isk: int,
         note: str = "",
+        receipt_text: str = "",
     ) -> dict[str, object]:
         ids = {str(value or "").strip() for value in run_ids if str(value or "").strip()}
         if not ids:
@@ -656,6 +657,7 @@ class TeamworkLedgerStore:
             "net_sale_isk": amount,
             "note": str(note or "").strip(),
             "payouts": payouts,
+            "receipt_text": str(receipt_text or "").strip(),
         }
         for run in runs:
             if str(run.get("id", "")) in settlement["run_ids"]:

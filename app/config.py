@@ -72,6 +72,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "update_latest_version": "",
     "update_latest_release_url": "",
     "update_latest_release_name": "",
+    "update_latest_highlights": [],
+    "update_dismissed_version": "",
     "chatlogs_path": "",
     "show_private_channels": False,
     "show_special_regions": False,
@@ -184,6 +186,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "navigation_jump_ship": "Redeemer",
     "navigation_black_ops_ship": "Redeemer",  # legacy migration key
     "navigation_jump_fuel_conservation_level": 5,
+    "navigation_jump_freighters_level": 5,
     "navigation_conduit_passengers": 0,
     "navigation_use_conduit": False,
     "navigation_fuel_consumption_overrides": {},

@@ -1,3 +1,21 @@
+## PEARL 0.8.9
+
+## 0.8.9
+- Stabilized suggested escalation routes across waypoint/fuel synchronization.
+- Added Jump Freighters skill level to A→B Jump Freighter fuel estimates.
+- Finalizing Teamwork runs now completes all listed escalations before archive.
+- CLR intel circles now fade/shrink in white.
+- Fixed Teamwork receipt extra-recipient text being reset during refresh.
+- Added compact GitHub Release highlights and per-version update-popup dismissal.
+
+
+- Fixed suggested escalation routes being wiped after Teamwork/accounting synchronization.
+- Treats `purchased`, `active` and `in_progress` as the same open routing state, so fuel updates cannot invalidate a route just because Teamwork normalized a status label.
+- When the real set of active escalation stops changes, PEARL now recalculates the suggested route from the current location instead of blanking the route immediately.
+- Keeps the existing suggested route visible while an automatic replacement is calculated, and clears it only when fewer than two active escalations remain or no valid replacement exists.
+- Added regression coverage for the fuel-sync `purchased -> active` transition and route-preservation behavior.
+- No authenticated ESI scope was added, removed or changed.
+
 ## PEARL 0.8.8
 
 - Fixed the Preview window-switch regression affecting thumbnail clicks, direct/shared hotkeys and hotswap cycling.

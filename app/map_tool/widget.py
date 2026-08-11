@@ -3227,8 +3227,10 @@ class MapToolWidget(QWidget):
                     color = QColor("#e5383b")
                     edge_color = QColor("#ff6b6b")
                 elif state == "clear":
-                    color = QColor("#f4d35e")
-                    edge_color = QColor("#ffe899")
+                    # CLR markers shrink/fade in white so they cannot be
+                    # confused with the yellow escalation overlays.
+                    color = QColor("#ffffff")
+                    edge_color = QColor("#ffffff")
                 else:
                     color = QColor("#e5383b")
                     edge_color = QColor("#ff9f1c")

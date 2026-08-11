@@ -12,10 +12,10 @@ def source(path: str) -> str:
 
 
 def test_version_identity_and_existing_mail_scope_contract() -> None:
-    assert '__version__ = "0.8.8"' in source("app/__init__.py")
-    assert "PEARL/0.8.8" in source("app/universe.py")
-    assert "PEARL/0.8.8" in source("app/killfeed.py")
-    assert "PEARL/0.8.8" in source("app/map_live_data.py")
+    assert '__version__ = "0.8.9"' in source("app/__init__.py")
+    assert "PEARL/0.8.9" in source("app/universe.py")
+    assert "PEARL/0.8.9" in source("app/killfeed.py")
+    assert "PEARL/0.8.9" in source("app/map_live_data.py")
     scopes = source("app/esi_settings.py")
     assert scopes.count('"esi-mail.send_mail.v1"') == 1
     assert "ESI_SCOPES =" in scopes

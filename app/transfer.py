@@ -29,6 +29,7 @@ PORTABLE_SETTING_KEYS = (
     "navigation_jump_ship",
     "navigation_black_ops_ship",
     "navigation_jump_fuel_conservation_level",
+    "navigation_jump_freighters_level",
     "navigation_conduit_passengers",
     "navigation_use_conduit",
     "route_gate_use_ansiblex",

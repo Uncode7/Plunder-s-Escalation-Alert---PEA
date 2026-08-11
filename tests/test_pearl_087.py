@@ -8,11 +8,11 @@ def source(relative: str) -> str:
 
 
 def test_087_version_identity() -> None:
-    assert '__version__ = "0.8.8"' in source("app/__init__.py")
-    assert "PEARL/0.8.8" in source("app/universe.py")
-    assert "PEARL/0.8.8" in source("app/killfeed.py")
-    assert "PEARL/0.8.8" in source("app/map_live_data.py")
-    assert "PEARL 0.8.8" in source("build_exe.bat")
+    assert '__version__ = "0.8.9"' in source("app/__init__.py")
+    assert "PEARL/0.8.9" in source("app/universe.py")
+    assert "PEARL/0.8.9" in source("app/killfeed.py")
+    assert "PEARL/0.8.9" in source("app/map_live_data.py")
+    assert "PEARL 0.8.9" in source("build_exe.bat")
 
 
 def test_087_thumbnail_click_is_not_deferred_outside_user_input_event() -> None:

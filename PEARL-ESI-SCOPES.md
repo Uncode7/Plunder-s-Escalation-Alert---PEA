@@ -2,7 +2,7 @@
 
 Arquivo informativo separado do aplicativo.
 
-**Base verificada:** PEARL 0.8.8  
+**Base verificada:** PEARL 0.8.9  
 **Última revisão:** 2026-08-10  
 **Total de scopes autenticados atualmente:** 10
 
@@ -58,6 +58,11 @@ As funções abaixo usam endpoints públicos e não exigem adicionar permissões
 Esses recursos podem fazer requisições HTTP, mas não adicionam permissões à conta do personagem.
 
 ## Histórico de scopes
+
+### PEARL 0.8.9
+Nenhum scope autenticado foi adicionado, removido ou alterado. As mudanças de rota, combustível de Jump Freighter, Teamwork, Intel e janela de atualização reutilizam os mesmos endpoints e permissões já existentes.
+
+Scopes autenticados nesta revisão: **10**.
 
 ### PEARL 0.8.6
 Nenhum scope autenticado foi adicionado, removido ou alterado. As correções de recibo Teamwork reutilizam `esi-mail.send_mail.v1` já existente, e o novo fluxo guiado de monitoramento de mercado é totalmente local. A resolução de destinatários extras continua usando o endpoint público `/universe/ids/`.

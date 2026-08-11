@@ -69,6 +69,47 @@ def _colored(text: str, color: str, *, bold: bool = False) -> str:
     return f'<font size="14" color="{color}">{content}</font>'
 
 
+
+def build_teamwork_receipt_text(
+    payouts: Iterable[dict[str, object]],
+    *,
+    total_sale_isk: int,
+    intro: str = "",
+    footer: str = "",
+    title: str = "Teamwork FC — Paid 10-10 Credit",
+    tax_label: str = "tax",
+    reimbursement_label: str = "reimbursement",
+    profit_label: str = "profit",
+    total_label: str = "Total escalations in loot",
+) -> str:
+    """Plain-text twin of the EVE Mail receipt for history/clipboard use."""
+    lines = [str(title or "").strip(), ""]
+    if str(intro or "").strip():
+        lines.extend([str(intro).strip(), ""])
+    for row in payouts:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name", "") or "").strip()
+        if not name:
+            continue
+        gross = int(row.get("gross_payout_isk", row.get("payout_isk", 0)) or 0)
+        deduction = int(row.get("reimbursement_deduction_isk", 0) or 0)
+        reimbursement = int(row.get("reimbursement_receive_isk", 0) or 0)
+        final_payment = int(row.get("payout_isk", gross - deduction + reimbursement) or 0)
+        actual_profit = int(row.get("actual_profit_isk", gross) or 0)
+        adjustments: list[str] = []
+        if deduction > 0:
+            adjustments.append(f"{tax_label} - {format_isk(deduction)}")
+        if reimbursement > 0:
+            adjustments.append(f"{reimbursement_label} + {format_isk(reimbursement)}")
+        adjustments.append(f"{profit_label} - {format_isk(actual_profit)}")
+        suffix = f" ({') ('.join(adjustments)})" if adjustments else ""
+        lines.append(f"{name}: {format_isk(final_payment)}{suffix}")
+    lines.extend(["", f"{total_label}: {format_isk(total_sale_isk)}"] )
+    if str(footer or "").strip():
+        lines.extend(["", str(footer).strip()])
+    return "\n".join(lines)
+
 def build_teamwork_receipt_html(
     payouts: Iterable[dict[str, object]],
     *,

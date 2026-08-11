@@ -101,6 +101,7 @@ from .fuel import (
     DEFAULT_ISOTOPE_PRICES,
     JumpShip,
     estimate_jump_fuel,
+    is_jump_freighter,
     jump_ship_catalog,
     ships_for_profile,
 )
@@ -3420,6 +3421,10 @@ class MainWindow(QMainWindow):
         self.fuel_jfc_combo = ClickOnlyComboBox()
         for level in range(0, 6):
             self.fuel_jfc_combo.addItem(str(level), level)
+        self.fuel_jump_freighters_label = QLabel()
+        self.fuel_jump_freighters_combo = ClickOnlyComboBox()
+        for level in range(0, 6):
+            self.fuel_jump_freighters_combo.addItem(str(level), level)
         self.fuel_conduit_checkbox = QCheckBox()
         self.fuel_price_label = QLabel()
         self.fuel_price_edit = QLineEdit()
@@ -3445,14 +3450,16 @@ class MainWindow(QMainWindow):
         fuel_layout.addWidget(self.navigation_jdc_combo, 0, 1)
         fuel_layout.addWidget(self.fuel_jfc_label, 0, 2)
         fuel_layout.addWidget(self.fuel_jfc_combo, 0, 3)
-        fuel_layout.addWidget(self.fuel_price_label, 1, 0)
-        fuel_layout.addWidget(self.fuel_price_edit, 1, 1)
-        fuel_layout.addWidget(self.fuel_consumption_label, 1, 2)
-        fuel_layout.addWidget(self.fuel_consumption_edit, 1, 3)
-        fuel_layout.addWidget(self.fuel_reset_consumption_button, 1, 4)
-        fuel_layout.addWidget(self.fuel_conduit_checkbox, 2, 0, 1, 5)
-        fuel_layout.addWidget(self.fuel_note_label, 3, 0, 1, 5)
-        fuel_layout.addWidget(self.fuel_result_label, 4, 0, 1, 5)
+        fuel_layout.addWidget(self.fuel_jump_freighters_label, 1, 0)
+        fuel_layout.addWidget(self.fuel_jump_freighters_combo, 1, 1)
+        fuel_layout.addWidget(self.fuel_price_label, 2, 0)
+        fuel_layout.addWidget(self.fuel_price_edit, 2, 1)
+        fuel_layout.addWidget(self.fuel_consumption_label, 2, 2)
+        fuel_layout.addWidget(self.fuel_consumption_edit, 2, 3)
+        fuel_layout.addWidget(self.fuel_reset_consumption_button, 2, 4)
+        fuel_layout.addWidget(self.fuel_conduit_checkbox, 3, 0, 1, 5)
+        fuel_layout.addWidget(self.fuel_note_label, 4, 0, 1, 5)
+        fuel_layout.addWidget(self.fuel_result_label, 5, 0, 1, 5)
 
         self.fuel_pending_label = QLabel()
         self.fuel_pending_label.setWordWrap(True)
@@ -3468,7 +3475,7 @@ class MainWindow(QMainWindow):
         self.fuel_clear_pending_button = QPushButton()
         self.fuel_clear_pending_button.setObjectName("dangerButton")
         self.fuel_clear_pending_button.clicked.connect(self.clear_pending_fuel_expenses)
-        fuel_layout.addWidget(self.fuel_pending_label, 5, 0, 1, 4)
+        fuel_layout.addWidget(self.fuel_pending_label, 6, 0, 1, 4)
         # Pending-expense action buttons duplicated the summary and the route
         # result workflow. Keep the objects for backwards-compatible code but
         # remove them from the visible dialog.
@@ -3495,6 +3502,7 @@ class MainWindow(QMainWindow):
         self.fuel_ship_combo.currentIndexChanged.connect(self.on_fuel_settings_changed)
         self.navigation_jdc_combo.currentIndexChanged.connect(self.on_navigation_jdc_changed)
         self.fuel_jfc_combo.currentIndexChanged.connect(self.on_fuel_settings_changed)
+        self.fuel_jump_freighters_combo.currentIndexChanged.connect(self.on_fuel_settings_changed)
         self.fuel_conduit_checkbox.toggled.connect(self.on_fuel_settings_changed)
         self.fuel_price_edit.editingFinished.connect(self.on_fuel_price_changed)
         self.fuel_consumption_edit.editingFinished.connect(self.on_fuel_settings_changed)
@@ -5360,6 +5368,9 @@ class MainWindow(QMainWindow):
         self.fuel_consumption_edit.blockSignals(True)
         self.fuel_consumption_edit.setText(self._format_money_value(value) if value else "")
         self.fuel_consumption_edit.blockSignals(False)
+        is_jf = is_jump_freighter(ship)
+        self.fuel_jump_freighters_label.setVisible(is_jf)
+        self.fuel_jump_freighters_combo.setVisible(is_jf)
         self.fuel_conduit_checkbox.setEnabled(bool(ship and ship.conduit_capable))
         self._update_route_send_button_labels()
         self.on_fuel_settings_changed()
@@ -6000,6 +6011,7 @@ class MainWindow(QMainWindow):
         )
         self.fuel_ship_label.setText(self.tr("jump_ship_label"))
         self.fuel_jfc_label.setText(self.tr("fuel_jfc"))
+        self.fuel_jump_freighters_label.setText(self.tr("fuel_jump_freighters_skill"))
         self.fuel_conduit_checkbox.setText(self.tr("fuel_use_conduit"))
         self.fuel_price_label.setText(self.tr("fuel_unit_price"))
         self.fuel_consumption_label.setText(self.tr("fuel_consumption"))
@@ -6222,11 +6234,16 @@ class MainWindow(QMainWindow):
         url = str(self.config.get("update_latest_release_url", "") or "").strip()
         if not version or not url:
             return None
+        raw_highlights = self.config.get("update_latest_highlights", [])
+        highlights = tuple(
+            str(item).strip() for item in raw_highlights if str(item).strip()
+        ) if isinstance(raw_highlights, list) else ()
         return ReleaseInfo(
             version=version,
             tag=f"v{version}",
             url=url,
             name=str(self.config.get("update_latest_release_name", "") or "").strip(),
+            highlights=highlights,
         )
 
     def _set_app_update_latest_label(self, version: str = "") -> None:
@@ -6281,11 +6298,13 @@ class MainWindow(QMainWindow):
             self.config.data["update_latest_version"] = info.version
             self.config.data["update_latest_release_url"] = info.url
             self.config.data["update_latest_release_name"] = info.name
+            self.config.data["update_latest_highlights"] = list(info.highlights)
             self._set_app_update_latest_label(info.version)
         else:
             self.config.data["update_latest_version"] = ""
             self.config.data["update_latest_release_url"] = ""
             self.config.data["update_latest_release_name"] = ""
+            self.config.data["update_latest_highlights"] = []
             self._set_app_update_latest_label("")
         self.config.save()
 
@@ -6295,7 +6314,7 @@ class MainWindow(QMainWindow):
             )
             if manual:
                 self._app_update_notified_version = ""
-            self._show_app_update_notice(info)
+            self._show_app_update_notice(info, force=manual)
             return
         if manual:
             if info is None:
@@ -6325,8 +6344,11 @@ class MainWindow(QMainWindow):
                 self.tr("update_failed", error=error),
             )
 
-    def _show_app_update_notice(self, info: ReleaseInfo) -> None:
-        if self._app_update_notified_version == info.version:
+    def _show_app_update_notice(self, info: ReleaseInfo, *, force: bool = False) -> None:
+        dismissed = str(self.config.get("update_dismissed_version", "") or "").strip()
+        if not force and dismissed == info.version:
+            return
+        if self._app_update_notified_version == info.version and not force:
             return
         self._app_update_notified_version = info.version
         box = QMessageBox(self)
@@ -6339,6 +6361,14 @@ class MainWindow(QMainWindow):
                 latest=info.version,
             )
         )
+        if info.highlights:
+            compact = "\n".join(f"• {item}" for item in info.highlights)
+            box.setInformativeText(
+                f"{self.tr('update_highlights_title')}\n{compact}"
+            )
+        dont_show = QCheckBox(self.tr("update_dont_show_this_version"), box)
+        dont_show.setChecked(dismissed == info.version)
+        box.setCheckBox(dont_show)
         download_button = box.addButton(
             self.tr("update_open_release"), QMessageBox.ButtonRole.AcceptRole
         )
@@ -6349,8 +6379,15 @@ class MainWindow(QMainWindow):
             if button is download_button:
                 self.open_app_update_release(info.url)
 
+        def on_finished(_result: int) -> None:
+            if dont_show.isChecked():
+                self.config.set("update_dismissed_version", info.version)
+            elif str(self.config.get("update_dismissed_version", "") or "") == info.version:
+                self.config.set("update_dismissed_version", "")
+            self._app_update_notice_box = None
+
         box.buttonClicked.connect(on_clicked)
-        box.finished.connect(lambda _result: setattr(self, "_app_update_notice_box", None))
+        box.finished.connect(on_finished)
         self._app_update_notice_box = box
         box.setModal(False)
         box.show()
@@ -6581,6 +6618,10 @@ class MainWindow(QMainWindow):
                 int(self.config.get("navigation_jump_fuel_conservation_level", 5) or 0),
             ),
             (
+                self.fuel_jump_freighters_combo,
+                int(self.config.get("navigation_jump_freighters_level", 5) or 0),
+            ),
+            (
                 self.escalation_jdc_combo,
                 int(self.config.get("escalation_jdc_level", 5) or 5),
             ),
@@ -6787,6 +6828,9 @@ class MainWindow(QMainWindow):
             "navigation_fuel_consumption_overrides": self._fuel_consumption_overrides(),
             "navigation_jump_fuel_conservation_level": int(
                 self.fuel_jfc_combo.currentData() or 0
+            ),
+            "navigation_jump_freighters_level": int(
+                self.fuel_jump_freighters_combo.currentData() or 0
             ),
             "navigation_conduit_passengers": 1 if self.fuel_conduit_checkbox.isChecked() else 0,
             "navigation_use_conduit": self.fuel_conduit_checkbox.isChecked(),
@@ -8582,6 +8626,16 @@ class MainWindow(QMainWindow):
             max(0, self.fuel_jfc_combo.findData(max(0, min(5, jfc_level))))
         )
         self.fuel_jfc_combo.blockSignals(False)
+        jf_level = int(
+            character.get("jump_freighters_level", 5)
+            if character is not None
+            else self.config.get("navigation_jump_freighters_level", 5)
+        )
+        self.fuel_jump_freighters_combo.blockSignals(True)
+        self.fuel_jump_freighters_combo.setCurrentIndex(
+            max(0, self.fuel_jump_freighters_combo.findData(max(0, min(5, jf_level))))
+        )
+        self.fuel_jump_freighters_combo.blockSignals(False)
         self.fuel_conduit_checkbox.blockSignals(True)
         self.fuel_conduit_checkbox.setChecked(
             bool(self.config.get("navigation_use_conduit", False))
@@ -8637,6 +8691,7 @@ class MainWindow(QMainWindow):
             return
         ship_name = str(self.fuel_ship_combo.currentData() or "")
         jfc_level = int(self.fuel_jfc_combo.currentData() or 0)
+        jf_level = int(self.fuel_jump_freighters_combo.currentData() or 0)
         origin = str(self.navigation_origin_combo.currentData() or "manual")
         if origin.startswith("character:"):
             character_id = int(origin.split(":", 1)[1])
@@ -8647,6 +8702,7 @@ class MainWindow(QMainWindow):
                     if self._navigation_profile_key() == "black_ops":
                         character["black_ops_ship"] = ship_name
                     character["jump_fuel_conservation_level"] = jfc_level
+                    character["jump_freighters_level"] = jf_level
                     break
             self._save_esi_characters(characters)
         self.save_settings()
@@ -12267,6 +12323,7 @@ class MainWindow(QMainWindow):
             return []
         ship_name = str(result.get("fuel_ship", "Redeemer") or "Redeemer")
         jfc_level = int(result.get("fuel_jfc_level", 0) or 0)
+        jf_level = int(result.get("fuel_jump_freighters_level", 0) or 0)
         passengers = int(result.get("fuel_passengers", 0) or 0)
         raw_price = result.get("fuel_price_per_unit")
         try:
@@ -12285,7 +12342,8 @@ class MainWindow(QMainWindow):
                 override = None
             try:
                 estimate = estimate_jump_fuel(
-                    [distance], ship, jfc_level, passengers, isotope_price, override
+                    [distance], ship, jfc_level, passengers, isotope_price, override,
+                    jump_freighters_level=jf_level,
                 )
             except ValueError:
                 continue
@@ -12345,6 +12403,7 @@ class MainWindow(QMainWindow):
             "isotope": str(result.get("fuel_isotope_name", "")),
             "fuel_ship": str(result.get("fuel_ship", "")),
             "fuel_jfc_level": int(result.get("fuel_jfc_level", 0) or 0),
+            "fuel_jump_freighters_level": int(result.get("fuel_jump_freighters_level", 0) or 0),
             "fuel_passengers": int(result.get("fuel_passengers", 0) or 0),
             "fuel_price_per_unit": result.get("fuel_price_per_unit"),
             "fuel_consumption_per_ly": result.get("fuel_consumption_per_ly"),
@@ -12497,6 +12556,7 @@ class MainWindow(QMainWindow):
             return ""
         ship_name = str(recorded_entry.get("fuel_ship", character.get("black_ops_ship", "Redeemer")))
         jfc_level = int(recorded_entry.get("fuel_jfc_level", character.get("jump_fuel_conservation_level", 5)) or 0)
+        jf_level = int(recorded_entry.get("fuel_jump_freighters_level", character.get("jump_freighters_level", 5)) or 0)
         passengers = int(recorded_entry.get("fuel_passengers", 0) or 0)
         price_value = recorded_entry.get("fuel_price_per_unit")
         try:
@@ -12513,7 +12573,8 @@ class MainWindow(QMainWindow):
             consumption_override = None
         try:
             fuel = estimate_jump_fuel(
-                distances, ship, jfc_level, passengers, isotope_price, consumption_override
+                distances, ship, jfc_level, passengers, isotope_price, consumption_override,
+                jump_freighters_level=jf_level,
             )
         except ValueError:
             return ""
@@ -12711,6 +12772,7 @@ class MainWindow(QMainWindow):
         passenger_count: int,
         isotope_price: float,
         consumption_override: float | None = None,
+        jump_freighters_level: int = 0,
     ) -> dict[str, object]:
         distances = [float(value) for value in jump_leg_distances]
         ship = self._jump_ship_catalog().get(str(ship_name))
@@ -12722,7 +12784,7 @@ class MainWindow(QMainWindow):
             return {
                 "fuel_ship": profile.label if profile else profile_key,
                 "fuel_isotope_type_id": 0, "fuel_isotope_name": "",
-                "fuel_jfc_level": jfc_level, "fuel_passengers": 0,
+                "fuel_jfc_level": jfc_level, "fuel_jump_freighters_level": 0, "fuel_passengers": 0,
                 "fuel_route_light_years": sum(distances),
                 "fuel_jump_units": None, "fuel_conduit_units": None,
                 "fuel_total_units": None, "fuel_price_per_unit": None,
@@ -12733,7 +12795,8 @@ class MainWindow(QMainWindow):
             consumption = self._fuel_consumption_overrides().get(str(ship.type_id))
         try:
             fuel = estimate_jump_fuel(
-                distances, ship, jfc_level, passenger_count, isotope_price, consumption
+                distances, ship, jfc_level, passenger_count, isotope_price, consumption,
+                jump_freighters_level=jump_freighters_level,
             )
         except ValueError:
             return {
@@ -12741,6 +12804,7 @@ class MainWindow(QMainWindow):
                 "fuel_isotope_type_id": ship.isotope_type_id,
                 "fuel_isotope_name": ship.isotope_name,
                 "fuel_jfc_level": jfc_level,
+                "fuel_jump_freighters_level": max(0, min(5, int(jump_freighters_level))) if is_jump_freighter(ship) else 0,
                 "fuel_passengers": passenger_count if ship.conduit_capable else 0,
                 "fuel_route_light_years": sum(distances),
                 "fuel_jump_units": None, "fuel_conduit_units": None,
@@ -12752,6 +12816,7 @@ class MainWindow(QMainWindow):
             "fuel_isotope_type_id": fuel.ship.isotope_type_id,
             "fuel_isotope_name": fuel.ship.isotope_name,
             "fuel_jfc_level": fuel.jump_fuel_conservation_level,
+            "fuel_jump_freighters_level": fuel.jump_freighters_level,
             "fuel_passengers": fuel.passenger_count,
             "fuel_route_light_years": fuel.total_light_years,
             "fuel_jump_units": fuel.jump_units,
@@ -12868,6 +12933,7 @@ class MainWindow(QMainWindow):
             self.navigation_status_label.setText(self.tr("navigation_highsec_capital_blocked"))
             return
         jfc_level = int(self.fuel_jfc_combo.currentData() or 0)
+        jf_level = int(self.fuel_jump_freighters_combo.currentData() or 0)
         passenger_count = 1 if self.fuel_conduit_checkbox.isChecked() else 0
         isotope_price = self._current_fuel_price()
         consumption_override = self._ship_consumption(
@@ -12997,6 +13063,7 @@ class MainWindow(QMainWindow):
                     "fuel_isotope_type_id": 0,
                     "fuel_isotope_name": "",
                     "fuel_jfc_level": 0,
+                    "fuel_jump_freighters_level": 0,
                     "fuel_passengers": 0,
                     "fuel_route_light_years": 0.0,
                     "fuel_jump_units": 0,
@@ -13054,6 +13121,7 @@ class MainWindow(QMainWindow):
                 passenger_count,
                 isotope_price,
                 consumption_override,
+                jump_freighters_level=jf_level,
             )
             return {
                 "entry_id": entry_id,
@@ -13193,13 +13261,75 @@ class MainWindow(QMainWindow):
         if hasattr(self, "map_tool"):
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
 
+    @staticmethod
+    def _suggested_route_membership(result: dict[str, object]) -> set[tuple[str, str]]:
+        """Extract the escalation IDs/systems represented by a suggested plan."""
+        membership: set[tuple[str, str]] = set()
+        ids_by_system = result.get("entry_ids_by_system", {})
+        if isinstance(ids_by_system, dict):
+            for system, raw_ids in ids_by_system.items():
+                normalized_system = str(system or "").strip().upper()
+                if not normalized_system or not isinstance(raw_ids, (list, tuple, set)):
+                    continue
+                for entry_id in raw_ids:
+                    normalized_id = str(entry_id or "").strip()
+                    if normalized_id:
+                        membership.add((normalized_id, normalized_system))
+        return membership
+
     def _on_teamwork_run_changed(self) -> None:
-        """Drop stale suggested-route state after the live Teamwork run changes."""
+        """Refresh a suggested route only when its real stop membership changed."""
         self.refresh_navigation_targets(show_cached=False)
         if not isinstance(self.recommended_route_result, dict):
             if hasattr(self, "map_tool"):
                 QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
             return
+
+        previous_membership = self._suggested_route_membership(self.recommended_route_result)
+        active_entries = self._active_route_entries()
+        current_membership = {
+            (
+                str(entry.get("id", "") or "").strip(),
+                str(entry.get("system", "") or "").strip().upper(),
+            )
+            for entry in active_entries
+            if str(entry.get("id", "") or "").strip()
+            and str(entry.get("system", "") or "").strip()
+        }
+
+        # Fuel/accounting syncs can touch Teamwork without changing the route.
+        # Preserve the in-memory plan in that case; clearing it here caused the
+        # ~10 minute/after-waypoint route wipe reported in 0.8.8.
+        if previous_membership and previous_membership == current_membership:
+            LOGGER.info(
+                "Suggested route preserved after Teamwork sync; membership unchanged (%d stops)",
+                len(current_membership),
+            )
+            self.refresh_map_route_context()
+            if hasattr(self, "map_tool"):
+                QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
+            return
+
+        if len(active_entries) >= 2:
+            LOGGER.info(
+                "Suggested route membership changed (%d -> %d stops); recalculating from current location",
+                len(previous_membership),
+                len(current_membership),
+            )
+            # Keep the currently visible route until the replacement calculation
+            # succeeds.  A real run change should update the plan, not blank it.
+            QTimer.singleShot(
+                0,
+                lambda: self.calculate_recommended_route(
+                    skip_location_refresh=True,
+                    preserve_existing=True,
+                ),
+            )
+            return
+
+        LOGGER.info(
+            "Suggested route cleared because fewer than two active escalations remain"
+        )
         self._invalidate_pending_navigation_result()
         self.recommended_route_result = None
         self.config.set("map_escalation_plan", {})
@@ -13258,6 +13388,7 @@ class MainWindow(QMainWindow):
         self,
         _checked: bool = False,
         skip_location_refresh: bool = False,
+        preserve_existing: bool = False,
     ) -> None:
         if not self.universe.navigation_ready:
             self.navigation_status_label.setText(self.tr("navigation_map_required_auto"))
@@ -13658,20 +13789,22 @@ class MainWindow(QMainWindow):
                 **fuel_values,
             }
 
-        # The newly requested recommendation owns the plan layer immediately.
-        # Clear the previous cached plan before launching the worker so it cannot
-        # flash during location/map/fuel refreshes while the new route is pending.
-        self.recommended_route_result = None
-        self.config.set("map_escalation_plan", {})
-        self.navigation_multi_summary_label.clear()
-        self.navigation_multi_route_text.clear()
-        self.navigation_multi_cyno_route_text.clear()
-        if isinstance(self.current_fuel_result, dict) and str(self.current_fuel_result.get("source", "")) == "recommended_escalation_plan":
-            self.current_fuel_result = None
-            self.fuel_queue_current_button.setEnabled(False)
-            self.fuel_result_label.setText(self.tr("fuel_not_calculated"))
-        if hasattr(self, "map_tool"):
-            self.map_tool.clear_route_visuals()
+        # Manual recalculation owns the plan layer immediately, but an automatic
+        # refresh caused by a real Teamwork membership change keeps the old plan
+        # visible until the replacement succeeds.  This prevents a transient or
+        # permanent wipe while ESI/Teamwork updates are being processed.
+        if not preserve_existing:
+            self.recommended_route_result = None
+            self.config.set("map_escalation_plan", {})
+            self.navigation_multi_summary_label.clear()
+            self.navigation_multi_route_text.clear()
+            self.navigation_multi_cyno_route_text.clear()
+            if isinstance(self.current_fuel_result, dict) and str(self.current_fuel_result.get("source", "")) == "recommended_escalation_plan":
+                self.current_fuel_result = None
+                self.fuel_queue_current_button.setEnabled(False)
+                self.fuel_result_label.setText(self.tr("fuel_not_calculated"))
+            if hasattr(self, "map_tool"):
+                self.map_tool.clear_route_visuals()
         self.run_navigation_task(task, self.on_recommended_route_calculated)
 
     def on_recommended_route_calculated(self, result: object) -> None:
@@ -13780,6 +13913,7 @@ class MainWindow(QMainWindow):
             "fuel_isotope_name": str(result.get("fuel_isotope_name", "")),
             "fuel_ship": str(result.get("fuel_ship", "Redeemer") or "Redeemer"),
             "fuel_jfc_level": int(result.get("fuel_jfc_level", 0) or 0),
+            "fuel_jump_freighters_level": int(result.get("fuel_jump_freighters_level", 0) or 0),
             "fuel_passengers": int(result.get("fuel_passengers", 0) or 0),
             "fuel_price_per_unit": result.get("fuel_price_per_unit"),
         }
@@ -14021,7 +14155,7 @@ class MainWindow(QMainWindow):
                 "jump_count", "normal_gate_count", "ansiblex_count",
                 "maximum_range_ly", "jdc_level", "jump_profile",
                 "fuel_ship", "fuel_isotope_type_id", "fuel_isotope_name",
-                "fuel_jfc_level", "fuel_passengers", "fuel_route_light_years",
+                "fuel_jfc_level", "fuel_jump_freighters_level", "fuel_passengers", "fuel_route_light_years",
                 "fuel_jump_units", "fuel_conduit_units", "fuel_total_units",
                 "fuel_price_per_unit", "fuel_cost_isk",
             ):

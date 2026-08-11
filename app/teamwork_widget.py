@@ -41,13 +41,15 @@ from .esi import DEFAULT_ESI_CLIENT_ID, EsiClient
 from .esi_settings import FLEET_ESI_SCOPES
 from .teamwork import (
     calculate_teamwork,
+    complete_run_escalations,
     member_for_character,
     merge_source_escalations_into_run,
     normalize_escalations,
     normalize_members,
+    route_membership_state,
 )
 from .teamwork_ledger import TeamworkLedgerStore
-from .teamwork_receipts import EVE_MAIL_COLORS, build_teamwork_receipt_html, payment_member_names, safe_eve_color
+from .teamwork_receipts import EVE_MAIL_COLORS, build_teamwork_receipt_html, build_teamwork_receipt_text, payment_member_names, safe_eve_color
 
 
 
@@ -90,6 +92,7 @@ class TeamworkFCWidget(QWidget):
         self._build_ui()
         self.retranslate_ui()
         self.refresh_all()
+        self._load_receipt_settings()
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -365,6 +368,9 @@ class TeamworkFCWidget(QWidget):
         self.history_export_button.clicked.connect(self.export_history)
         self.history_import_button = QPushButton()
         self.history_import_button.clicked.connect(self.import_history)
+        self.history_copy_receipt_button = QPushButton()
+        self.history_copy_receipt_button.setObjectName("secondaryButton")
+        self.history_copy_receipt_button.clicked.connect(self.copy_history_receipt)
         self.history_clear_button = QPushButton()
         self.history_clear_button.setObjectName("dangerButton")
         self.history_clear_button.clicked.connect(self.clear_history)
@@ -374,6 +380,7 @@ class TeamworkFCWidget(QWidget):
         actions.addWidget(self.history_refresh_button)
         actions.addWidget(self.history_export_button)
         actions.addWidget(self.history_import_button)
+        actions.addWidget(self.history_copy_receipt_button)
         actions.addWidget(self.history_delete_selected_button)
         actions.addWidget(self.history_clear_button)
         actions.addStretch()
@@ -383,7 +390,7 @@ class TeamworkFCWidget(QWidget):
         layout.addLayout(actions)
 
         self.history_runs_table = QTreeWidget()
-        self.history_runs_table.setColumnCount(9)
+        self.history_runs_table.setColumnCount(10)
         self.history_runs_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.history_runs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.history_runs_table.setUniformRowHeights(True)
@@ -392,7 +399,7 @@ class TeamworkFCWidget(QWidget):
         self.history_runs_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.history_runs_table.itemSelectionChanged.connect(self._update_selected_run_actions)
         history_header = self.history_runs_table.header()
-        for column in range(9):
+        for column in range(10):
             history_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         history_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         history_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
@@ -447,6 +454,7 @@ class TeamworkFCWidget(QWidget):
     def show_configuration_dialog(self) -> None:
         self.refresh_esi_characters()
         self.refresh_members()
+        self._load_receipt_settings()
         self.configuration_dialog.show()
         self.configuration_dialog.raise_()
         self.configuration_dialog.activateWindow()
@@ -542,6 +550,15 @@ class TeamworkFCWidget(QWidget):
         )
         if not ok:
             return
+        completed_at = datetime.now().isoformat(timespec="seconds")
+        completed_escalations = complete_run_escalations(
+            self._escalations(), completed_at
+        )
+        self.config.set("teamwork_escalations", completed_escalations)
+        # Keep linked entries in My Escalations consistent before the immutable
+        # run snapshot is moved to history. This also freezes their timers.
+        for entry in completed_escalations:
+            self.escalationChanged.emit(dict(entry))
         self.refresh_summary()
         result = getattr(self, "_last_teamwork_result", {})
         minimum_loot = float(self.config.get("teamwork_minimum_loot_millions", 220.0) or 220.0)
@@ -549,7 +566,7 @@ class TeamworkFCWidget(QWidget):
             archived = self.ledger.archive_run(
                 name=str(name or default_name),
                 members=self._members(),
-                escalations=escalations,
+                escalations=completed_escalations,
                 result=result if isinstance(result, dict) else {},
                 minimum_loot_millions=minimum_loot,
             )
@@ -561,6 +578,7 @@ class TeamworkFCWidget(QWidget):
         # dedicated ledger and its automatic backups.
         self.config.set("teamwork_escalations", [])
         self.refresh_all()
+        self.runChanged.emit()
         QMessageBox.information(
             self,
             self.tr("teamwork_finish_run"),
@@ -594,12 +612,29 @@ class TeamworkFCWidget(QWidget):
             if str(run.get("id", "") or "") in ids
         ]
 
+    def _selected_history_settlements(self) -> list[dict[str, object]]:
+        selected_ids = set(self._selected_history_run_ids())
+        if not selected_ids:
+            return []
+        settlement_ids = {
+            str(run.get("settlement_id", "") or "").strip()
+            for run in self.ledger.runs()
+            if str(run.get("id", "") or "") in selected_ids
+            and str(run.get("settlement_id", "") or "").strip()
+        }
+        return [
+            settlement for settlement in self.ledger.settlements()
+            if str(settlement.get("id", "") or "") in settlement_ids
+        ]
+
     def _update_selected_run_actions(self) -> None:
         selected = self._selected_history_runs()
         if hasattr(self, "settle_selected_button"):
             self.settle_selected_button.setEnabled(bool(selected) and bool(self._parse_isk_value(self.net_sale_edit.text())))
         if hasattr(self, "history_delete_selected_button"):
             self.history_delete_selected_button.setEnabled(bool(self._selected_history_run_ids()))
+        if hasattr(self, "history_copy_receipt_button"):
+            self.history_copy_receipt_button.setEnabled(bool(self._selected_history_settlements()))
 
     @staticmethod
     def _history_member_rows(run: dict[str, object]) -> list[dict[str, object]]:
@@ -637,12 +672,42 @@ class TeamworkFCWidget(QWidget):
                 self._format_money(float(run.get("total_estimated_profit_millions", 0.0) or 0.0)),
                 self.tr("teamwork_ledger_settled") if bool(run.get("settled", False)) else self.tr("teamwork_ledger_pending"),
                 self._format_full_isk(net_sale) if net_sale > 0 else "—",
+                "",
             ]
             root = QTreeWidgetItem(root_values)
             root.setData(0, Qt.ItemDataRole.UserRole, run_id)
             root.setFirstColumnSpanned(False)
             self.history_runs_table.addTopLevelItem(root)
+            settlement_payouts = settlement.get("payouts", []) if isinstance(settlement, dict) else []
+            payout_by_member: dict[str, dict[str, object]] = {}
+            if isinstance(settlement_payouts, list):
+                for payout in settlement_payouts:
+                    if not isinstance(payout, dict):
+                        continue
+                    member_id = str(payout.get("member_id", "") or "").strip()
+                    name_key = str(payout.get("name", "") or "").strip().casefold()
+                    if member_id:
+                        payout_by_member[f"id:{member_id}"] = payout
+                    if name_key:
+                        payout_by_member[f"name:{name_key}"] = payout
             for credit in self._history_member_rows(run):
+                member_id = str(credit.get("member_id", "") or "").strip()
+                name_key = str(credit.get("name", "") or "").strip().casefold()
+                payout = payout_by_member.get(f"id:{member_id}") if member_id else None
+                if payout is None and name_key:
+                    payout = payout_by_member.get(f"name:{name_key}")
+                settlement_payment = ""
+                if isinstance(payout, dict):
+                    amount = int(payout.get("payout_isk", 0) or 0)
+                    deduction = int(payout.get("reimbursement_deduction_isk", 0) or 0)
+                    reimbursement = int(payout.get("reimbursement_receive_isk", 0) or 0)
+                    details: list[str] = []
+                    if deduction > 0:
+                        details.append(f"{self.tr('teamwork_receipt_mail_tax')} - {self._format_full_isk(deduction)}")
+                    if reimbursement > 0:
+                        details.append(f"{self.tr('teamwork_receipt_mail_reimbursement')} + {self._format_full_isk(reimbursement)}")
+                    detail_text = f" ({' / '.join(details)})" if details else ""
+                    settlement_payment = f"{self._format_full_isk(amount)}{detail_text}"
                 child_values = [
                     "",
                     "",
@@ -653,6 +718,7 @@ class TeamworkFCWidget(QWidget):
                     self._format_money(float(credit.get("estimated_profit_millions", 0.0) or 0.0)),
                     "",
                     "",
+                    settlement_payment,
                 ]
                 child = QTreeWidgetItem(child_values)
                 child.setData(0, Qt.ItemDataRole.UserRole, run_id)
@@ -745,10 +811,12 @@ class TeamworkFCWidget(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        receipt_text = self._receipt_text_for_payouts(preview, sale_value)
         try:
             settlement = self.ledger.settle_runs(
                 [str(run.get("id", "") or "") for run in runs],
                 net_sale_isk=sale_value,
+                receipt_text=receipt_text,
             )
         except (OSError, ValueError) as exc:
             QMessageBox.critical(self, self.tr("teamwork_settle_sale"), self.tr("teamwork_ledger_error", error=str(exc)))
@@ -840,6 +908,38 @@ class TeamworkFCWidget(QWidget):
         extra = self.receipt_extra_edit.text().replace("\n", ",")
         names.extend(part.strip() for part in extra.split(",") if part.strip())
         return list(dict.fromkeys(name for name in names if name))
+
+    def _receipt_text_for_payouts(self, payouts: object, total_sale_isk: int) -> str:
+        payout_rows = [dict(row) for row in payouts if isinstance(row, dict)] if isinstance(payouts, list) else []
+        configured_footer = str(self.config.get("teamwork_receipt_footer", "") or "").strip()
+        return build_teamwork_receipt_text(
+            payout_rows,
+            total_sale_isk=int(total_sale_isk or 0),
+            intro=str(self.config.get("teamwork_receipt_intro", "") or ""),
+            footer=configured_footer or self.tr("teamwork_receipt_default_footer"),
+            title=self.tr("teamwork_receipt_mail_title"),
+            tax_label=self.tr("teamwork_receipt_mail_tax"),
+            reimbursement_label=self.tr("teamwork_receipt_mail_reimbursement"),
+            profit_label=self.tr("teamwork_receipt_mail_profit"),
+            total_label=self.tr("teamwork_receipt_mail_total"),
+        )
+
+    def _settlement_receipt_text(self, settlement: dict[str, object]) -> str:
+        stored = str(settlement.get("receipt_text", "") or "").strip()
+        if stored:
+            return stored
+        return self._receipt_text_for_payouts(
+            settlement.get("payouts", []),
+            int(settlement.get("net_sale_isk", 0) or 0),
+        )
+
+    def copy_history_receipt(self) -> None:
+        settlements = self._selected_history_settlements()
+        if not settlements:
+            return
+        receipts = [self._settlement_receipt_text(settlement) for settlement in settlements]
+        QApplication.clipboard().setText("\n\n--------------------\n\n".join(receipts))
+        self.history_status_label.setText(self.tr("teamwork_receipt_copied"))
 
     def _send_settlement_receipt(self, settlement: dict[str, object]) -> None:
         if not bool(self.config.get("teamwork_receipt_auto_send", False)):
@@ -1200,15 +1300,7 @@ class TeamworkFCWidget(QWidget):
             self.destinationRequested.emit(system, target_actions[chosen])
 
     def sync_from_my_escalations(self) -> None:
-        before_route_state = {
-            (
-                str(item.get("source_escalation_id", "") or ""),
-                str(item.get("system", "") or "").strip().upper(),
-                str(item.get("status", "active") or "active").casefold(),
-            )
-            for item in self._escalations()
-            if str(item.get("source_escalation_id", "") or "")
-        }
+        before_route_state = route_membership_state(self._escalations())
         members = self._members()
         active_members = [str(member["id"]) for member in members if bool(member.get("active", True))]
         default_payer = str(
@@ -1227,15 +1319,7 @@ class TeamworkFCWidget(QWidget):
             self.tr("teamwork_sync_result", added=added, updated=updated)
         )
         self.refresh_all()
-        after_route_state = {
-            (
-                str(item.get("source_escalation_id", "") or ""),
-                str(item.get("system", "") or "").strip().upper(),
-                str(item.get("status", "active") or "active").casefold(),
-            )
-            for item in escalations
-            if str(item.get("source_escalation_id", "") or "")
-        }
+        after_route_state = route_membership_state(escalations)
         if after_route_state != before_route_state:
             self.runChanged.emit()
 
@@ -1348,7 +1432,6 @@ class TeamworkFCWidget(QWidget):
         self.receipt_sender_combo.setCurrentIndex(max(0, sender_index))
         self.esi_character_combo.blockSignals(False)
         self.receipt_sender_combo.blockSignals(False)
-        self._load_receipt_settings()
 
     def import_fleet_members(self) -> None:
         if self.background_tasks.is_active("teamwork_fleet"):
@@ -1643,6 +1726,7 @@ class TeamworkFCWidget(QWidget):
         self.history_refresh_button.setText(self.tr("teamwork_history_refresh"))
         self.history_export_button.setText(self.tr("teamwork_export_history"))
         self.history_import_button.setText(self.tr("teamwork_import_history"))
+        self.history_copy_receipt_button.setText(self.tr("teamwork_copy_receipt"))
         self.history_clear_button.setText(self.tr("teamwork_clear_history"))
         self.history_delete_selected_button.setText(self.tr("teamwork_delete_selected_runs"))
         self.sale_group.setTitle(self.tr("teamwork_sale_group"))
@@ -1661,6 +1745,7 @@ class TeamworkFCWidget(QWidget):
             self.tr("teamwork_history_member_profit"),
             self.tr("teamwork_history_status"),
             self.tr("teamwork_history_sale"),
+            self.tr("teamwork_history_settlement_payment"),
         ])
         self.sale_payouts_table.setHorizontalHeaderLabels([
             self.tr("teamwork_person"),

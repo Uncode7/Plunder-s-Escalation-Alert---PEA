@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+OVERRIDES: dict[str, dict[str, str]] = {
+    "en": {
+        "teamwork_copy_receipt": 'Copy receipt',
+        "teamwork_receipt_copied": 'Settlement receipt copied to clipboard.',
+        "teamwork_history_settlement_payment": 'Settlement net payment',
+        "fuel_jump_freighters_skill": "Jump Freighters skill:",
+        "update_highlights_title": "What's included:",
+        "update_dont_show_this_version": "Do not show this update again",
+    },
+    "pt-BR": {
+        "teamwork_copy_receipt": 'Copiar recibo',
+        "teamwork_receipt_copied": 'Recibo do acerto copiado para a área de transferência.',
+        "teamwork_history_settlement_payment": 'Pagamento líquido do acerto',
+        "fuel_jump_freighters_skill": "Skill Jump Freighters:",
+        "update_highlights_title": "O que esta atualização inclui:",
+        "update_dont_show_this_version": "Não mostrar esta atualização novamente",
+    },
+    "es": {
+        "teamwork_copy_receipt": 'Copiar recibo',
+        "teamwork_receipt_copied": 'Recibo de la liquidación copiado al portapapeles.',
+        "teamwork_history_settlement_payment": 'Pago neto de la liquidación',
+        "fuel_jump_freighters_skill": "Habilidad Jump Freighters:",
+        "update_highlights_title": "Qué incluye esta actualización:",
+        "update_dont_show_this_version": "No volver a mostrar esta actualización",
+    },
+    "fr": {
+        "teamwork_copy_receipt": 'Copier le reçu',
+        "teamwork_receipt_copied": 'Reçu du règlement copié dans le presse-papiers.',
+        "teamwork_history_settlement_payment": 'Paiement net du règlement',
+        "fuel_jump_freighters_skill": "Compétence Jump Freighters :",
+        "update_highlights_title": "Contenu de cette mise à jour :",
+        "update_dont_show_this_version": "Ne plus afficher cette mise à jour",
+    },
+    "de": {
+        "teamwork_copy_receipt": 'Beleg kopieren',
+        "teamwork_receipt_copied": 'Abrechnungsbeleg in die Zwischenablage kopiert.',
+        "teamwork_history_settlement_payment": 'Nettozahlung der Abrechnung',
+        "fuel_jump_freighters_skill": "Jump-Freighters-Skill:",
+        "update_highlights_title": "Inhalt dieses Updates:",
+        "update_dont_show_this_version": "Dieses Update nicht erneut anzeigen",
+    },
+    "it": {
+        "teamwork_copy_receipt": 'Copia ricevuta',
+        "teamwork_receipt_copied": 'Ricevuta della liquidazione copiata negli appunti.',
+        "teamwork_history_settlement_payment": 'Pagamento netto della liquidazione',
+        "fuel_jump_freighters_skill": "Skill Jump Freighters:",
+        "update_highlights_title": "Cosa include questo aggiornamento:",
+        "update_dont_show_this_version": "Non mostrare più questo aggiornamento",
+    },
+    "ru": {
+        "teamwork_copy_receipt": 'Копировать квитанцию',
+        "teamwork_receipt_copied": 'Квитанция расчёта скопирована в буфер обмена.',
+        "teamwork_history_settlement_payment": 'Чистая выплата расчёта',
+        "fuel_jump_freighters_skill": "Навык Jump Freighters:",
+        "update_highlights_title": "Что входит в обновление:",
+        "update_dont_show_this_version": "Больше не показывать это обновление",
+    },
+    "zh-CN": {
+        "teamwork_copy_receipt": '复制收据',
+        "teamwork_receipt_copied": '结算收据已复制到剪贴板。',
+        "teamwork_history_settlement_payment": '结算净付款',
+        "fuel_jump_freighters_skill": "Jump Freighters 技能：",
+        "update_highlights_title": "本次更新包含：",
+        "update_dont_show_this_version": "不再显示此更新",
+    },
+}

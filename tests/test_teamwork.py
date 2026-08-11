@@ -1,4 +1,4 @@
-from app.teamwork import calculate_teamwork, member_for_character
+from app.teamwork import calculate_teamwork, complete_run_escalations, member_for_character
 
 
 def test_two_buyers_and_partial_participation_are_split_per_escalation():
@@ -99,3 +99,14 @@ def test_pending_minimum_loot_is_split_per_person_not_duplicated_per_member():
     assert result["projected_minimum_total_loot"] == 1320
     assert rows["a"]["projected_minimum_loot_share"] == 264
     assert rows["e"]["projected_minimum_loot_share"] == 264
+
+
+def test_finishing_a_run_marks_every_teamwork_escalation_completed() -> None:
+    values = [
+        {"id": "a", "status": "active", "system": "AAA", "completed_at": ""},
+        {"id": "b", "status": "failed", "system": "BBB", "completed_at": "2026-08-10T10:00:00"},
+    ]
+    completed = complete_run_escalations(values, "2026-08-11T01:00:00")
+    assert [row["status"] for row in completed] == ["completed", "completed"]
+    assert completed[0]["completed_at"] == "2026-08-11T01:00:00"
+    assert completed[1]["completed_at"] == "2026-08-10T10:00:00"

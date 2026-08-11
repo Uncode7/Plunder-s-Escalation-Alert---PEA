@@ -14,9 +14,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_0412() -> None:
-    assert '__version__ = "0.8.8"' in source("app/__init__.py")
-    assert "PEARL/0.8.8" in source("app/killfeed.py")
-    assert "PEARL/0.8.8" in source("app/universe.py")
+    assert '__version__ = "0.8.9"' in source("app/__init__.py")
+    assert "PEARL/0.8.9" in source("app/killfeed.py")
+    assert "PEARL/0.8.9" in source("app/universe.py")
 
 
 def test_ab_route_actions_have_two_rows_and_real_size_hints() -> None:

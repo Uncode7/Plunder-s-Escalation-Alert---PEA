@@ -8,9 +8,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_047() -> None:
-    assert '__version__ = "0.8.8"' in source("app/__init__.py")
-    assert "PEARL/0.8.8" in source("app/universe.py")
-    assert "PEARL/0.8.8" in source("app/killfeed.py")
+    assert '__version__ = "0.8.9"' in source("app/__init__.py")
+    assert "PEARL/0.8.9" in source("app/universe.py")
+    assert "PEARL/0.8.9" in source("app/killfeed.py")
 
 
 def test_detached_map_uses_native_move_resize_and_preserves_options() -> None:

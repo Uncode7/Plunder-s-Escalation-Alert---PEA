@@ -27,11 +27,11 @@ def details(name: str, system_id: int, x_ly: float, security: float) -> tuple[st
 
 
 def test_072_version_identity() -> None:
-    assert '__version__ = "0.8.8"' in source("app/__init__.py")
-    assert "PEARL/0.8.8" in source("app/universe.py")
-    assert "PEARL/0.8.8" in source("app/map_live_data.py")
-    assert "PEARL/0.8.8" in source("app/killfeed.py")
-    assert "PEARL 0.8.8" in source("build_exe.bat")
+    assert '__version__ = "0.8.9"' in source("app/__init__.py")
+    assert "PEARL/0.8.9" in source("app/universe.py")
+    assert "PEARL/0.8.9" in source("app/map_live_data.py")
+    assert "PEARL/0.8.9" in source("app/killfeed.py")
+    assert "PEARL 0.8.9" in source("build_exe.bat")
 
 
 def test_routes_are_transient_by_default_but_can_be_persisted() -> None:

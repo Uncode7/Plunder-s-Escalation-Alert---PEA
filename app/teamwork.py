@@ -88,6 +88,41 @@ def normalize_escalations(values: object) -> list[dict[str, object]]:
     return result
 
 
+
+def complete_run_escalations(
+    values: object, completed_at: str,
+) -> list[dict[str, object]]:
+    """Return a final run snapshot with every listed escalation completed."""
+    timestamp = str(completed_at or "").strip()
+    result = normalize_escalations(values)
+    for entry in result:
+        entry["status"] = "completed"
+        if not str(entry.get("completed_at", "") or "").strip():
+            entry["completed_at"] = timestamp
+    return result
+
+
+def route_membership_state(values: object) -> set[tuple[str, str, str]]:
+    """Return only Teamwork state that can actually change routing.
+
+    Open-state aliases such as ``purchased``, ``active`` and ``in_progress``
+    are equivalent for navigation. Accounting/fuel synchronization is allowed
+    to normalize those labels without invalidating the current suggested route.
+    """
+    state: set[tuple[str, str, str]] = set()
+    closed = {"completed", "failed", "removed", "expired"}
+    for item in normalize_escalations(values):
+        source_id = str(item.get("source_escalation_id", "") or "")
+        if not source_id:
+            continue
+        status = str(item.get("status", "active") or "active").casefold()
+        state.add((
+            source_id,
+            str(item.get("system", "") or "").strip().upper(),
+            "closed" if status in closed else "active",
+        ))
+    return state
+
 def closed_teamwork_source_ids(values: object) -> set[str]:
     """Source escalation IDs closed inside the current Teamwork run."""
     result: set[str] = set()

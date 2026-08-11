@@ -33,10 +33,50 @@ class ReleaseInfo:
     tag: str
     url: str
     name: str = ""
+    highlights: tuple[str, ...] = ()
 
     @property
     def version_tuple(self) -> tuple[int, int, int]:
         return parse_version(self.version)
+
+
+
+
+def extract_release_highlights(body: object, max_items: int = 6) -> tuple[str, ...]:
+    """Extract the short updater summary from a GitHub Release body.
+
+    Release authors can customize the in-app notice by adding a Markdown
+    heading named ``Update highlights`` (or ``Highlights`` / ``What's new``)
+    followed by bullet points. The full release body is never shown in the
+    popup, keeping hotfix notices compact.
+    """
+    text = str(body or "").replace("\r\n", "\n")
+    if not text.strip():
+        return ()
+    lines = text.split("\n")
+    start = -1
+    for index, raw in enumerate(lines):
+        heading = raw.strip().lstrip("#").strip().casefold().replace("’", "'").rstrip(":")
+        if heading in {"update highlights", "highlights", "what's new", "whats new"}:
+            start = index + 1
+            break
+    if start < 0:
+        return ()
+    items: list[str] = []
+    for raw in lines[start:]:
+        stripped = raw.strip()
+        if stripped.startswith("#"):
+            break
+        match = re.match(r"^(?:[-*+]\s+|\d+[.)]\s+)(.+)$", stripped)
+        if not match:
+            continue
+        value = match.group(1).strip()
+        value = re.sub(r"[`*_]+", "", value).strip()
+        if value:
+            items.append(value[:220])
+        if len(items) >= max(1, int(max_items)):
+            break
+    return tuple(items)
 
 
 def parse_version(value: str) -> tuple[int, int, int]:
@@ -94,6 +134,7 @@ def select_latest_stable_release(
                 tag=tag,
                 url=url,
                 name=str(release.get("name", "") or "").strip(),
+                highlights=extract_release_highlights(release.get("body", "")),
             ),
         ))
     if not candidates:
