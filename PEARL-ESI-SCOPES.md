@@ -2,9 +2,9 @@
 
 Arquivo informativo separado do aplicativo.
 
-**Base verificada:** PEARL 0.8.9  
-**Última revisão:** 2026-08-10  
-**Total de scopes autenticados atualmente:** 10
+**Base verificada:** PEARL 0.9.8  
+**Última revisão:** 2026-08-14  
+**Total de scopes autenticados atualmente:** 12
 
 > Regra de manutenção: sempre que um scope ESI for adicionado, removido ou alterado no PEARL, este arquivo deve ser atualizado e a mudança deve ser informada explicitamente antes da release.
 
@@ -20,6 +20,8 @@ Arquivo informativo separado do aplicativo.
 | Contatos | `esi-corporations.read_contacts.v1` | Ler contatos/standings da corporação quando disponíveis ao personagem. |
 | Contatos | `esi-alliances.read_contacts.v1` | Ler contatos/standings da aliança quando disponíveis ao personagem. |
 | Fleet | `esi-fleets.read_fleet.v1` | Importar a fleet atual para funções como Teamwork FC. |
+| Inventário | `esi-assets.read_assets.v1` | Ler os ativos pessoais do personagem de fabricação para comparar estoque e faltas no Industrial Works. |
+| Skills | `esi-skills.read_skills.v1` | Ler Industry, Advanced Industry, Reactions e demais skills industriais do personagem selecionado para calcular tempos e preparar os cálculos de reprocessamento. |
 | Estruturas | `esi-search.search_structures.v1` | Pesquisar estruturas acessíveis, incluindo estruturas usadas em rotas e Pharolux/Ansiblex. |
 | Estruturas | `esi-universe.read_structures.v1` | Ler informações de estruturas acessíveis encontradas pelo PEARL. |
 
@@ -34,6 +36,8 @@ esi-characters.read_contacts.v1
 esi-corporations.read_contacts.v1
 esi-alliances.read_contacts.v1
 esi-fleets.read_fleet.v1
+esi-assets.read_assets.v1
+esi-skills.read_skills.v1
 esi-search.search_structures.v1
 esi-universe.read_structures.v1
 ```
@@ -58,6 +62,26 @@ As funções abaixo usam endpoints públicos e não exigem adicionar permissões
 Esses recursos podem fazer requisições HTTP, mas não adicionam permissões à conta do personagem.
 
 ## Histórico de scopes
+
+### PEARL 0.9.8
+Nenhum scope autenticado foi adicionado, removido ou alterado. A Mineração reutiliza `esi-skills.read_skills.v1` para skills de reprocessamento e Gas Decompression Efficiency, e `esi-assets.read_assets.v1` para descontar estoque de minério/gelo/gás.
+
+Scopes autenticados nesta revisão: **12**.
+
+### PEARL 0.9.6
+Nenhum scope autenticado foi adicionado, removido ou alterado. A nova área de Mineração reutiliza `esi-skills.read_skills.v1` e `esi-assets.read_assets.v1` já introduzidos nas versões anteriores.
+
+Scopes autenticados nesta revisão: **12**.
+
+### PEARL 0.9.5
+Adicionado `esi-skills.read_skills.v1` para o Industrial Works carregar automaticamente as skills industriais do personagem selecionado. O cálculo usa Industry, Advanced Industry e Reactions e a mesma permissão passa a alimentar as skills de reprocessamento/minério na Mineração. Usuários que conectaram personagens antes da 0.9.5 precisam reconectar o ESI uma vez.
+
+Scopes autenticados nesta revisão: **12**.
+
+### PEARL 0.9.4
+Adicionado `esi-assets.read_assets.v1` para o Industrial Works consultar os ativos pessoais do personagem de fabricação selecionado e mostrar estoque/falta por local. Usuários que quiserem usar essa comparação precisam reconectar o personagem ESI uma vez para conceder o novo scope.
+
+Scopes autenticados nesta revisão: **11**.
 
 ### PEARL 0.8.9
 Nenhum scope autenticado foi adicionado, removido ou alterado. As mudanças de rota, combustível de Jump Freighter, Teamwork, Intel e janela de atualização reutilizam os mesmos endpoints e permissões já existentes.
@@ -157,3 +181,13 @@ Scopes autenticados nesta revisão: **10**.
 ---
 
 Este arquivo é apenas documentação. Ele não participa do funcionamento do PEARL e não precisa ser incluído dentro do executável.
+
+
+## Alterações na 0.9.7
+
+Nenhum scope ESI autenticado foi adicionado, removido ou alterado. O Industrial Works continua reutilizando `esi-assets.read_assets.v1`, `esi-skills.read_skills.v1`, `esi-search.search_structures.v1` e `esi-universe.read_structures.v1`.
+
+
+## Alterações na 0.9.9
+
+Nenhum scope ESI autenticado foi adicionado, removido ou alterado. Os ajustes da Industrial Works são locais de interface/estado e continuam reutilizando os scopes de assets e skills já presentes.

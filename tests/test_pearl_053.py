@@ -32,9 +32,9 @@ def _details(names: list[str]) -> dict[str, dict[str, object]]:
 
 
 def test_version_and_network_identity_are_053() -> None:
-    assert '__version__ = "0.8.9"' in source("app/__init__.py")
-    assert "PEARL/0.8.9" in source("app/killfeed.py")
-    assert "PEARL/0.8.9" in source("app/universe.py")
+    assert '__version__ = "0.9.9"' in source("app/__init__.py")
+    assert "PEARL/0.9.9" in source("app/killfeed.py")
+    assert "PEARL/0.9.9" in source("app/universe.py")
 
 
 def test_clearing_map_routes_suppresses_cached_esi_route_overlay() -> None:

@@ -23,6 +23,7 @@ RETAINED: dict[tuple[str, str], str] = {
     ("app/main_window.py", "message_marks_offer_unavailable"): "tested history/business helper API",
     ("app/main_window.py", "market_reply_action"): "tested history/business helper API",
     ("app/main_window.py", "wheelEvent"): "Qt event override",
+    ("app/industry_widget.py", "wheelEvent"): "Qt event override",
     ("app/main_window.py", "fullText"): "Qt completer override",
     ("app/main_window.py", "_route_cyno_waypoints"): "route compatibility helper retained for older integrations",
     ("app/main_window.py", "_escalation_send_character"): "primary-pilot compatibility alias",

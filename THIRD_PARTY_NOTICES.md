@@ -8,7 +8,7 @@ Copyright (c) 2023 Slazanger
 
 Licensed under the MIT License. The complete license text is included at `data/SMT_LICENSE.txt`.
 
-Only static system metadata and visual layout coordinates are reused. The WPF user interface and runtime services are not embedded in PEARL.
+Only static system metadata and visual layout coordinates are reused. PEARL 0.9.0 also bundles SMT's static `JoveSystems.csv` and `iceSystems.csv` lists to mark Jove Observatory/Unidentified-Wormhole-capable and ice systems on the map. The WPF user interface and runtime services are not embedded in PEARL.
 
 ## Pathfinder
 
@@ -35,3 +35,11 @@ Python.NET is installed as a third-party dependency and is not modified in the P
 Project/license information: https://pypi.org/project/pythonnet/
 
 The Microsoft Edge WebView2 Runtime is supplied/maintained by Microsoft/Windows. PEARL does not bundle a Chromium browser runtime.
+
+## Fuzzwork SDE conversions (runtime industry data source)
+
+Industrial Works > Production can download selected CSV/BZip2 table conversions from `https://www.fuzzwork.co.uk/dump/latest/csv/` at runtime. PEARL uses these conversions for EVE type names, market-group hierarchy and manufacturing/reaction recipe data, then builds its own local SQLite cache.
+
+The downloaded SDE tables are user-data cache files and are not bundled inside the PEARL executable or source release. PEARL does not embed Fuzzwork application code.
+
+Industrial Works can also query Fuzzwork's public market aggregates API for a lightweight Jita 4-4 cost/sale estimate. The response is used only as transient market data and is not bundled with PEARL.

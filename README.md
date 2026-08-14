@@ -1,4 +1,4 @@
-# PEARL 0.8.8
+# PEARL 0.9.8
 
 **PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
 
@@ -36,6 +36,54 @@ PEARL stores its own settings in:
    - per-client crops, layouts, hotkeys, snap and always-on-top modes;
    - continuous live previews even when a cropped area is visually static.
 
+5. **Industrial Works**
+   - dedicated industrial workspace beside Pathfinder;
+   - separate **Mining** and **Production** sub-tabs;
+   - Production can recursively expand manufacturing and reaction recipes from a selected final item down to non-blueprint base inputs;
+   - per-blueprint Material Efficiency (ME), required runs, output per run and unavoidable surplus are shown in the production table;
+   - the item browser follows EVE market-group paths and also provides a compact buildable-item search;
+   - industry reference data is downloaded on first use into a local SQLite cache instead of being bundled into every PEARL executable.
+
+
+## PEARL 0.9.8 highlights
+
+- Makes the Mining planner deterministic: Border/A0 ores (Ducinium, Eifyrium, Mordunium, Ytirium) and Spodumain are reference-only and are never selected automatically.
+- Corrects grouped Resource Processing skill families and uses ESI Reprocessing, Reprocessing Efficiency, family ore/moon/ice skills and the manual reprocessing implant in raw-resource estimates.
+- Adds Gas as a Mining resource. Compressed gas stock is discounted using the selected refinery type plus ESI Gas Decompression Efficiency.
+- Widens the space selector, doubles Production and Mining table heights and shows the actually selected ore grade in the main Mining table.
+- Changes industrial copy output to tab-separated Item/Quantity rows suitable for Excel and EVE Multi-Buy; construction rows retain extra Excel-friendly columns after the first two fields.
+- Automatic ESI/asset refreshes now recalculate silently without showing/hiding progress widgets. Visible progress is reserved for user-triggered calculations and station/space changes.
+- Keeps Prismaticite/Unrefined mechanics excluded from normal mining planning and preserves persistent per-location station profiles/favorites.
+- No authenticated ESI scope was added, removed or changed in 0.9.8.
+
+## PEARL 0.9.5 highlights
+
+- Makes the Production chain inventory-aware: owned or manually acquired intermediates subtract from the quantity that still needs to be built and prune their lower material branches.
+- Adds reusable station profiles with structure presets, manual rigs, manual implant bonuses and reprocessing fields.
+- Allows Manufacturing and Reactions to use different station profiles while keeping one default profile at the top.
+- Adds blueprint Time Efficiency (TE) and effective job-time calculations using the selected character's Industry, Advanced Industry and Reactions skills.
+- Widens manufacturing character/location controls, adds favorite inventory locations and improves acquired/satisfied row feedback.
+- Adds `esi-skills.read_skills.v1`; reconnect the manufacturing character once to grant the new permission.
+
+## PEARL 0.9.3 highlights
+
+- Reorganizes **Industrial Works > Production** into **Resource collection** and **Construction** views.
+- Resource collection acts as a from-zero shopping list and shows only terminal/base inputs, grouped by asteroid minerals, moon materials, ice, gas, PI, exploration/salvage and other base resources.
+- Construction separates Manufacturing and Reactions while preserving required quantity, runs, output per run, produced amount, surplus and editable manufacturing ME.
+- Adds a global **Copy base items for the production line** action that copies only the true starting ingredients, excluding every intermediate that will be produced later.
+- Adds copy actions for each whole view and for every individual resource/production category.
+- Keeps recursive Manufacturing/Reaction expansion, shared-demand aggregation, fixed-run rounding and the compact SDE SQLite cache from 0.9.1/0.9.2.
+- PI remains a base input and is not recursively decomposed.
+- No authenticated ESI scopes were added, removed or changed.
+
+## PEARL 0.9.0 highlights
+
+- Adds optional **Regional gates** to jump-drive/conduit routing. Cross-region stargates can be used as shortcuts without consuming the separate ordinary-gate allowance.
+- Keeps the Regional gates option independent between A→B routes and suggested escalation routes and disabled by default.
+- Marks Jove Observatory systems with a compact symbol inside the system node and ice systems with a small ice/snowflake symbol beside the node.
+- Adds the main **Industrial Works** tab beside Pathfinder with empty **Mining** and **Production** pages, ready for the next industrial-development steps.
+- Keeps the stable 0.8.10 A→B/escalation-origin split, manual cyno-only sending and Preview foreground changes.
+- No authenticated ESI scopes were added, removed or changed.
 
 ## PEARL 0.8.8 highlights
 

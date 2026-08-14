@@ -16,9 +16,9 @@ def source(path: str) -> str:
 
 
 def test_078_version_identity() -> None:
-    assert '__version__ = "0.8.9"' in source("app/__init__.py")
-    assert "PEARL/0.8.9" in source("app/universe.py")
-    assert "PEARL 0.8.9" in source("build_exe.bat")
+    assert '__version__ = "0.9.9"' in source("app/__init__.py")
+    assert "PEARL/0.9.9" in source("app/universe.py")
+    assert "PEARL 0.9.9" in source("build_exe.bat")
 
 
 def test_078_teamwork_adds_to_current_run_without_resetting_existing_choices() -> None:

@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Mapping
 
-USER_AGENT = "PEARL/0.8.9 (regional kill feed; contact Plunder Skol in EVE Online)"
+USER_AGENT = "PEARL/0.9.9 (regional kill feed; contact Plunder Skol in EVE Online)"
 
 
 @dataclass(frozen=True)

@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 )
 
 from .data import MapDataRepository
+from .static_markers import ice_systems, jove_observatory_systems
 from .markers import (
     INTEL_TTL_SECONDS,
     MARKET_TTL_SECONDS,
@@ -138,6 +139,36 @@ class InteractiveMapView(QGraphicsView):
         self._context_frozen_v_scroll = 0
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
+
+        # Tiny overlay legend control. It belongs to the viewport instead of a
+        # layout, so it never changes the map size and follows the same live
+        # QGraphicsView when the map is detached into its floating window.
+        self._map_help_button = QToolButton(self.viewport())
+        self._map_help_button.setText("?")
+        self._map_help_button.setFixedSize(22, 22)
+        self._map_help_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._map_help_button.setCursor(Qt.CursorShape.WhatsThisCursor)
+        self._map_help_button.setStyleSheet(
+            "QToolButton { background: rgba(15, 28, 21, 205); color: #e7eee9; "
+            "border: 1px solid #638271; border-radius: 11px; font-weight: 800; padding: 0; }"
+            "QToolButton:hover { background: rgba(43, 75, 57, 235); border-color: #d8b65a; }"
+        )
+        self._position_map_help_button()
+
+    def set_help_tooltip(self, text: str) -> None:
+        self._map_help_button.setToolTip(str(text or ""))
+
+    def _position_map_help_button(self) -> None:
+        if not hasattr(self, "_map_help_button"):
+            return
+        margin = 6
+        x = max(margin, self.viewport().width() - self._map_help_button.width() - margin)
+        self._map_help_button.move(x, margin)
+        self._map_help_button.raise_()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._position_map_help_button()
 
     def set_background_opacity(self, value: int) -> None:
         alpha = max(0, min(255, round(int(value) * 2.55)))
@@ -1432,6 +1463,7 @@ class MapToolWidget(QWidget):
         self.route_legend_toggle.setText(self.text("map_route_legend"))
         self.route_legend_group.setTitle(self.text("map_route_legend"))
         self.route_legend_label.setText(self.text("map_route_legend_text"))
+        self.view.set_help_tooltip(self.text("map_overlay_help_tooltip"))
         self.route_plan_checkbox.setText(self.text("map_route_plan_layer"))
         self.route_current_checkbox.setText(self.text("map_route_current_layer"))
         self.route_ansiblex_checkbox.setText(self.text("map_route_ansiblex_layer"))
@@ -3144,6 +3176,8 @@ class MapToolWidget(QWidget):
             QColor("#55a7ff"), QColor("#b78cff"), QColor("#ffb75e"),
             QColor("#6bd6c2"), QColor("#ef7da8"), QColor("#d7cf69"),
         )
+        jove_marker_systems = jove_observatory_systems()
+        ice_marker_systems = ice_systems()
         for name, point in positions.items():
             system_overlay_tooltip_items: list[object] = []
             system_details = self.data.system(name)
@@ -3415,7 +3449,56 @@ class MapToolWidget(QWidget):
             item.setData(ROLE_NAME, name)
             item.setData(ROLE_KIND, "system")
             item.setCursor(Qt.CursorShape.PointingHandCursor)
+
+            # Compact static-resource glyphs. The Jove marker sits inside the
+            # system sphere; ice is kept just outside so both remain readable
+            # when a system has both properties. They behave like the node for
+            # hit-testing and inherit its complete tooltip below.
+            if name in jove_marker_systems:
+                jove_icon = self.scene.addSimpleText(
+                    "⌬",
+                    QFont(
+                        "Segoe UI Symbol",
+                        max(5, int(float(calibration["system_font"]) * 0.58)),
+                        QFont.Weight.DemiBold,
+                    ),
+                )
+                jove_icon.setBrush(QBrush(QColor("#e3d5ff")))
+                bounds = jove_icon.boundingRect()
+                jove_icon.setPos(
+                    point.x() - bounds.width() * 0.5,
+                    point.y() - bounds.height() * 0.52,
+                )
+                jove_icon.setData(ROLE_NAME, name)
+                jove_icon.setData(ROLE_KIND, "system")
+                jove_icon.setCursor(Qt.CursorShape.PointingHandCursor)
+                jove_icon.setZValue(2.4)
+                system_overlay_tooltip_items.append(jove_icon)
+            if name in ice_marker_systems:
+                ice_icon = self.scene.addSimpleText(
+                    "❄",
+                    QFont(
+                        "Segoe UI Symbol",
+                        max(5, int(float(calibration["system_font"]) * 0.60)),
+                        QFont.Weight.DemiBold,
+                    ),
+                )
+                ice_icon.setBrush(QBrush(QColor("#c9f2ff")))
+                ice_icon.setPos(
+                    point.x() + radius * 0.62,
+                    point.y() - radius * 1.48,
+                )
+                ice_icon.setData(ROLE_NAME, name)
+                ice_icon.setData(ROLE_KIND, "system")
+                ice_icon.setCursor(Qt.CursorShape.PointingHandCursor)
+                ice_icon.setZValue(2.5)
+                system_overlay_tooltip_items.append(ice_icon)
+
             tooltip = [name, f"{self.data.system_region(name)} · {security:.2f}"]
+            if name in jove_marker_systems:
+                tooltip.append(self.text("map_jove_observatory_tooltip"))
+            if name in ice_marker_systems:
+                tooltip.append(self.text("map_ice_system_tooltip"))
             adm_entry = self._adm_data.get(name)
             if isinstance(adm_entry, dict):
                 tooltip.append(self._adm_tooltip(name, adm_entry))

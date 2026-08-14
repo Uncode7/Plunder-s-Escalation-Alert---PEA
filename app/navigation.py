@@ -1186,13 +1186,17 @@ def plan_hybrid_jump_route(
     maximum_gate_jumps: int = 0,
     character_id: int | None = None,
     use_ansiblex: bool = True,
+    allow_regional_gates: bool = False,
     allow_highsec_gate_tail: bool = False,
 ) -> HybridRoute | None:
-    """Plan a jump-drive route that may use Ansiblex and a limited gate budget.
+    """Plan a jump-drive route with optional shortcut gates.
 
-    The search prioritizes fewer jump-drive activations, then fewer normal gates,
-    then fewer Ansiblex crossings and finally shorter jump distance. Ansiblex
-    crossings never consume the normal-gate budget.
+    The search prioritizes fewer jump-drive activations, then fewer gate crossings,
+    then fewer Ansiblex crossings and finally shorter jump distance. Ansiblex never
+    consumes the normal-gate budget. When ``allow_regional_gates`` is enabled, a
+    stargate whose endpoints belong to different regions may also be used without
+    consuming that budget. This makes long inter-region gates useful as capital/
+    conduit shortcuts while keeping the user's ordinary-gate allowance separate.
     """
     start = origin.strip().upper()
     target = destination.strip().upper()
@@ -1251,7 +1255,9 @@ def plan_hybrid_jump_route(
         jump_neighbors_cache[name] = found
         return found
 
-    shortcuts_enabled = bool(ansiblex_graph) or maximum_gates > 0 or target_highsec
+    shortcuts_enabled = (
+        bool(ansiblex_graph) or maximum_gates > 0 or bool(allow_regional_gates) or target_highsec
+    )
 
     def heuristic(name: str) -> int:
         if shortcuts_enabled:
@@ -1313,7 +1319,21 @@ def plan_hybrid_jump_route(
         for neighbor in stargates.get(current, ()):
             normalized = str(neighbor).upper()
             neighbor_highsec = is_highsec_system(system_details, normalized)
-            if not in_highsec_tail and state_gates < maximum_gates:
+            current_region = str(system_details.get(current, {}).get("region", "") or "").strip()
+            neighbor_region = str(system_details.get(normalized, {}).get("region", "") or "").strip()
+            regional_gate = bool(
+                current_region and neighbor_region and current_region.casefold() != neighbor_region.casefold()
+            )
+            if not in_highsec_tail and allow_regional_gates and regional_gate:
+                # Regional gates are an independent shortcut class. They count as
+                # real gate travel in the route score/display, but do not consume
+                # the user's optional ordinary-gate budget.
+                transitions.append((
+                    normalized, state_gates, False,
+                    HybridStep(current, normalized, "gate"),
+                    (0, 1, 0, 0.0),
+                ))
+            elif not in_highsec_tail and state_gates < maximum_gates:
                 transitions.append((
                     normalized, state_gates + 1, False,
                     HybridStep(current, normalized, "gate"),
@@ -1388,6 +1408,7 @@ def plan_hybrid_multi_stop_route(
     maximum_gate_jumps: int = 0,
     character_id: int | None = None,
     use_ansiblex: bool = True,
+    allow_regional_gates: bool = False,
     final_destination: str = "",
     preserve_order: bool = False,
     allow_highsec_gate_targets: bool = False,
@@ -1413,6 +1434,7 @@ def plan_hybrid_multi_stop_route(
                 maximum_gate_jumps,
                 character_id,
                 use_ansiblex,
+                allow_regional_gates=allow_regional_gates,
                 allow_highsec_gate_tail=(
                     allow_highsec_gate_targets
                     and is_highsec_system(system_details, nodes[target_index])

@@ -9,7 +9,7 @@ def source(relative: str) -> str:
 
 
 def test_version_and_official_identity_are_current() -> None:
-    assert '__version__ = "0.8.9"' in source("app/__init__.py")
+    assert '__version__ = "0.9.9"' in source("app/__init__.py")
     assert "PEARL" in source("README.md")
 
 
@@ -131,12 +131,14 @@ def test_detached_map_has_no_user_controls_and_keeps_transparent_scene() -> None
     assert "view.viewport().setAttribute" in widget
 
 
-def test_preview_foreground_hook_includes_pearl_events_and_confirms_twice() -> None:
+def test_preview_foreground_hook_coalesces_native_switch_bursts() -> None:
     preview = source("app/preview_tool.py")
     assert "self.WINEVENT_OUTOFCONTEXT" in preview
     assert "structural_flags = self.WINEVENT_OUTOFCONTEXT | self.WINEVENT_SKIPOWNPROCESS" in preview
     assert "_confirm_foreground_change" in preview
-    assert "QTimer.singleShot(45" in preview
+    assert "self.foreground_refresh_timer.setInterval(30)" in preview
+    assert "self.foreground_refresh_timer.start()" in preview
+    assert "QTimer.singleShot(45" not in preview
     assert "WindowsApi.is_iconic(root)" in preview
     block = preview[preview.index("    def _top_context_active"):preview.index("    def _display_topmost")]
     assert "last_activated_hwnd" not in block

@@ -125,6 +125,8 @@ from .pharolux_access import (
     pharolux_owner_allowed,
 )
 from .pathfinder_widget import PathfinderWidget
+from .industry_widget import IndustryProductionWidget
+from .industry_mining_widget import IndustryMiningWidget
 from .detached_map import DetachedMapWindow
 from .killfeed import (
     MiniBattleReport,
@@ -1503,6 +1505,22 @@ class MainWindow(QMainWindow):
         self.pathfinder_tool = PathfinderWidget(self.config, self.tr, self)
         self.pathfinder_tool.snapshotChanged.connect(self._on_pathfinder_snapshot)
         self.tabs.addTab(self.pathfinder_tool, "")
+
+        # Industrial Works shares one production chain and inventory snapshot.
+        # Mining consumes the refined-material requirements from Production and
+        # converts them into raw asteroid/moon/ice targets using reprocessing
+        # station, rig, implant and ESI skill bonuses.
+        self.industrial_tabs = QTabWidget()
+        self.industrial_tabs.setObjectName("industrialWorksTabBar")
+        self.industrial_production_page = IndustryProductionWidget(
+            self.config, self.tr, self.background_tasks, self.esi_client, self
+        )
+        self.industrial_mining_page = IndustryMiningWidget(
+            self.config, self.tr, self.industrial_production_page, self
+        )
+        self.industrial_tabs.addTab(self.industrial_mining_page, "")
+        self.industrial_tabs.addTab(self.industrial_production_page, "")
+        self.tabs.addTab(self.industrial_tabs, "")
         self.tabs.currentChanged.connect(self.on_main_tab_changed)
         try:
             self.preview_tool.manager.window_events.foregroundChanged.connect(
@@ -1536,6 +1554,7 @@ class MainWindow(QMainWindow):
         self.teamwork_planner_tab_index = 2
         self.regions_filters_planner_tab_index = 3
         self.pathfinder_tab_index = 5
+        self.industrial_works_tab_index = 6
         root.addWidget(self.tabs, 1)
 
         self.app_settings_group = QGroupBox()
@@ -3749,20 +3768,26 @@ class MainWindow(QMainWindow):
         self.route_jump_ansiblex_checkbox = QCheckBox()
         self.route_jump_ansiblex_checkbox.toggled.connect(self._sync_route_jump_ansiblex)
         route_form.addWidget(self.route_jump_ansiblex_checkbox, 2, 0, 1, 2)
+        self.route_regional_gates_checkbox = QCheckBox()
+        self.route_regional_gates_checkbox.toggled.connect(self.on_route_hybrid_settings_changed)
+        route_form.addWidget(self.route_regional_gates_checkbox, 3, 0, 1, 2)
         self.route_use_pharolux_checkbox = QCheckBox()
         self.route_use_pharolux_checkbox.toggled.connect(
             lambda enabled: self._on_pharolux_option_toggled("route", enabled)
         )
-        route_form.addWidget(self.route_use_pharolux_checkbox, 3, 0, 1, 2)
-        route_form.addWidget(self.route_max_gates_label, 4, 0)
-        route_form.addWidget(self.route_max_gates_combo, 4, 1)
-        route_form.addWidget(self.route_pharolux_distance_label, 5, 0)
-        route_form.addWidget(self.route_pharolux_distance_combo, 5, 1)
+        route_form.addWidget(self.route_use_pharolux_checkbox, 4, 0, 1, 2)
+        route_form.addWidget(self.route_max_gates_label, 5, 0)
+        route_form.addWidget(self.route_max_gates_combo, 5, 1)
+        route_form.addWidget(self.route_pharolux_distance_label, 6, 0)
+        route_form.addWidget(self.route_pharolux_distance_combo, 6, 1)
         self.route_hybrid_warning_checkbox = QCheckBox()
         self.route_hybrid_warning_checkbox.toggled.connect(
             self._set_hybrid_warning_enabled
         )
-        route_form.addWidget(self.route_hybrid_warning_checkbox, 6, 0, 1, 2)
+        route_form.addWidget(self.route_hybrid_warning_checkbox, 7, 0, 1, 2)
+        self.route_mode_tip_checkbox = QCheckBox()
+        self.route_mode_tip_checkbox.toggled.connect(self._set_route_mode_tip_enabled)
+        route_form.addWidget(self.route_mode_tip_checkbox, 8, 0, 1, 2)
         self.quick_route_auto_show_map_checkbox = QCheckBox()
         self.quick_route_auto_show_map_checkbox.setChecked(
             bool(self.config.get("quick_route_auto_show_map", True))
@@ -3770,7 +3795,7 @@ class MainWindow(QMainWindow):
         self.quick_route_auto_show_map_checkbox.toggled.connect(
             lambda checked: self.config.set("quick_route_auto_show_map", bool(checked))
         )
-        route_form.addWidget(self.quick_route_auto_show_map_checkbox, 7, 0, 1, 2)
+        route_form.addWidget(self.quick_route_auto_show_map_checkbox, 9, 0, 1, 2)
         route_dialog_layout.addLayout(route_form)
         route_dialog_layout.addWidget(self.fuel_group)
         self.find_pharolux_button = QPushButton()
@@ -3791,6 +3816,8 @@ class MainWindow(QMainWindow):
         escalation_form.setColumnStretch(1, 1)
         self.escalation_ship_label = QLabel()
         self.escalation_ship_combo = ClickOnlyComboBox()
+        self.escalation_origin_character_label = QLabel()
+        self.escalation_origin_character_combo = ClickOnlyComboBox()
         self.escalation_destination_character_label = QLabel()
         self.escalation_destination_character_combo = ClickOnlyComboBox()
         self.escalation_jdc_label = QLabel()
@@ -3814,6 +3841,7 @@ class MainWindow(QMainWindow):
         )
         self.escalation_conduit_checkbox = QCheckBox()
         self.escalation_jump_ansiblex_checkbox = QCheckBox()
+        self.escalation_regional_gates_checkbox = QCheckBox()
         self.escalation_use_pharolux_checkbox = QCheckBox()
         self.escalation_use_pharolux_checkbox.toggled.connect(
             lambda enabled: self._on_pharolux_option_toggled("escalation", enabled)
@@ -3829,32 +3857,40 @@ class MainWindow(QMainWindow):
         self.escalation_note_label.setWordWrap(True)
         escalation_form.addWidget(self.escalation_ship_label, 0, 0)
         escalation_form.addWidget(self.escalation_ship_combo, 0, 1)
-        escalation_form.addWidget(self.escalation_destination_character_label, 1, 0)
-        escalation_form.addWidget(self.escalation_destination_character_combo, 1, 1)
-        escalation_form.addWidget(self.escalation_jdc_label, 2, 0)
-        escalation_form.addWidget(self.escalation_jdc_combo, 2, 1)
-        escalation_form.addWidget(self.escalation_jfc_label, 3, 0)
-        escalation_form.addWidget(self.escalation_jfc_combo, 3, 1)
-        escalation_form.addWidget(self.escalation_price_label, 4, 0)
-        escalation_form.addWidget(self.escalation_price_edit, 4, 1)
-        escalation_form.addWidget(self.escalation_consumption_label, 5, 0)
+        escalation_form.addWidget(self.escalation_origin_character_label, 1, 0)
+        escalation_form.addWidget(self.escalation_origin_character_combo, 1, 1)
+        escalation_form.addWidget(self.escalation_destination_character_label, 2, 0)
+        escalation_form.addWidget(self.escalation_destination_character_combo, 2, 1)
+        escalation_form.addWidget(self.escalation_jdc_label, 3, 0)
+        escalation_form.addWidget(self.escalation_jdc_combo, 3, 1)
+        escalation_form.addWidget(self.escalation_jfc_label, 4, 0)
+        escalation_form.addWidget(self.escalation_jfc_combo, 4, 1)
+        escalation_form.addWidget(self.escalation_price_label, 5, 0)
+        escalation_form.addWidget(self.escalation_price_edit, 5, 1)
+        escalation_form.addWidget(self.escalation_consumption_label, 6, 0)
         consumption_row = QHBoxLayout()
         consumption_row.addWidget(self.escalation_consumption_edit, 1)
         consumption_row.addWidget(self.escalation_reset_consumption_button)
-        escalation_form.addLayout(consumption_row, 5, 1)
-        escalation_form.addWidget(self.escalation_conduit_checkbox, 6, 0, 1, 2)
-        escalation_form.addWidget(self.escalation_jump_ansiblex_checkbox, 7, 0, 1, 2)
-        escalation_form.addWidget(self.escalation_use_pharolux_checkbox, 8, 0, 1, 2)
-        escalation_form.addWidget(self.ansiblex_max_gates_label, 9, 0)
-        escalation_form.addWidget(self.ansiblex_max_gates_combo, 9, 1)
-        escalation_form.addWidget(self.escalation_pharolux_distance_label, 10, 0)
-        escalation_form.addWidget(self.escalation_pharolux_distance_combo, 10, 1)
+        escalation_form.addLayout(consumption_row, 6, 1)
+        escalation_form.addWidget(self.escalation_conduit_checkbox, 7, 0, 1, 2)
+        escalation_form.addWidget(self.escalation_jump_ansiblex_checkbox, 8, 0, 1, 2)
+        escalation_form.addWidget(self.escalation_regional_gates_checkbox, 9, 0, 1, 2)
+        escalation_form.addWidget(self.escalation_use_pharolux_checkbox, 10, 0, 1, 2)
+        escalation_form.addWidget(self.ansiblex_max_gates_label, 11, 0)
+        escalation_form.addWidget(self.ansiblex_max_gates_combo, 11, 1)
+        escalation_form.addWidget(self.escalation_pharolux_distance_label, 12, 0)
+        escalation_form.addWidget(self.escalation_pharolux_distance_combo, 12, 1)
         self.escalation_hybrid_warning_checkbox = QCheckBox()
         self.escalation_hybrid_warning_checkbox.toggled.connect(
             self._set_hybrid_warning_enabled
         )
         escalation_form.addWidget(
-            self.escalation_hybrid_warning_checkbox, 11, 0, 1, 2
+            self.escalation_hybrid_warning_checkbox, 13, 0, 1, 2
+        )
+        self.escalation_route_mode_tip_checkbox = QCheckBox()
+        self.escalation_route_mode_tip_checkbox.toggled.connect(self._set_route_mode_tip_enabled)
+        escalation_form.addWidget(
+            self.escalation_route_mode_tip_checkbox, 14, 0, 1, 2
         )
         escalation_dialog_layout.addLayout(escalation_form)
         escalation_dialog_layout.addWidget(self.escalation_note_label)
@@ -3866,6 +3902,7 @@ class MainWindow(QMainWindow):
         self.fuel_price_edit.setMaximumWidth(16777215)
         self.fuel_ship_combo.currentIndexChanged.connect(self._update_route_ship_fields)
         self.escalation_ship_combo.currentIndexChanged.connect(self._update_escalation_ship_fields)
+        self.escalation_origin_character_combo.currentIndexChanged.connect(self._on_escalation_origin_character_changed)
         self.escalation_destination_character_combo.currentIndexChanged.connect(self.save_settings)
         self.escalation_destination_character_combo.currentIndexChanged.connect(
             lambda _index: self.map_tool.sync_dynamic_state(force=True)
@@ -3874,6 +3911,7 @@ class MainWindow(QMainWindow):
         self.escalation_jfc_combo.currentIndexChanged.connect(self.save_settings)
         self.escalation_conduit_checkbox.toggled.connect(self.save_settings)
         self.escalation_jump_ansiblex_checkbox.toggled.connect(self._sync_escalation_jump_ansiblex)
+        self.escalation_regional_gates_checkbox.toggled.connect(self.on_ansiblex_settings_changed)
         self.escalation_price_edit.editingFinished.connect(self._save_escalation_fuel_price)
         # Consumption is fixed by the hull/SDE and JFC skill. Per-isotope price
         # remains editable and is shared by every hull using that isotope.
@@ -5324,6 +5362,48 @@ class MainWindow(QMainWindow):
             checkbox.setChecked(bool(enabled))
             checkbox.blockSignals(False)
 
+    def _set_route_mode_tip_enabled(self, enabled: bool) -> None:
+        if self._restoring_settings:
+            return
+        previous = bool(self.config.get("route_mode_tip_enabled", True))
+        self.config.set("route_mode_tip_enabled", bool(enabled))
+        if bool(enabled) and not previous:
+            # Re-enabling the tutorial in settings makes it available once more.
+            self.config.set("route_mode_tip_seen", False)
+        for checkbox in (
+            self.route_mode_tip_checkbox,
+            self.escalation_route_mode_tip_checkbox,
+        ):
+            checkbox.blockSignals(True)
+            checkbox.setChecked(bool(enabled))
+            checkbox.blockSignals(False)
+
+    def _maybe_show_route_mode_tip(self) -> None:
+        if not bool(self.config.get("route_mode_tip_enabled", True)):
+            return
+        if bool(self.config.get("route_mode_tip_seen", False)):
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle(self.tr("navigation_route_mode_tip_title"))
+        box.setText(self.tr("navigation_route_mode_tip_body"))
+        box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        dont_show = box.addButton(
+            self.tr("navigation_route_mode_tip_dont_show"),
+            QMessageBox.ButtonRole.ActionRole,
+        )
+        box.exec()
+        self.config.set("route_mode_tip_seen", True)
+        if box.clickedButton() is dont_show:
+            self.config.set("route_mode_tip_enabled", False)
+            for checkbox in (
+                self.route_mode_tip_checkbox,
+                self.escalation_route_mode_tip_checkbox,
+            ):
+                checkbox.blockSignals(True)
+                checkbox.setChecked(False)
+                checkbox.blockSignals(False)
+
     def _maybe_warn_hybrid_route_result(self, result: dict[str, object]) -> None:
         if not bool(self.config.get("hybrid_route_warning_enabled", True)):
             return
@@ -5690,6 +5770,11 @@ class MainWindow(QMainWindow):
         self.tabs.setTabText(3, self.tr("tab_timers"))
         self.tabs.setTabText(4, self.tr("tab_preview_multibox"))
         self.tabs.setTabText(5, self.tr("tab_pathfinder"))
+        self.tabs.setTabText(6, self.tr("tab_industrial_works"))
+        self.industrial_tabs.setTabText(0, self.tr("industrial_mining"))
+        self.industrial_tabs.setTabText(1, self.tr("industrial_production"))
+        self.industrial_production_page.retranslate_ui()
+        self.industrial_mining_page.retranslate_ui()
         self.timers_widget.apply_translations()
         self.teamwork_tool.retranslate_ui()
         self.pathfinder_tool.retranslate_ui()
@@ -6033,8 +6118,12 @@ class MainWindow(QMainWindow):
         self.escalation_jump_ansiblex_checkbox.setText(
             self.tr("navigation_jump_hybrid_option")
         )
+        self.route_regional_gates_checkbox.setText(self.tr("navigation_regional_gates_option"))
+        self.escalation_regional_gates_checkbox.setText(self.tr("navigation_regional_gates_option"))
         self.route_jump_ansiblex_checkbox.setToolTip(self.route_jump_ansiblex_checkbox.text())
         self.escalation_jump_ansiblex_checkbox.setToolTip(self.escalation_jump_ansiblex_checkbox.text())
+        self.route_regional_gates_checkbox.setToolTip(self.tr("navigation_regional_gates_tooltip"))
+        self.escalation_regional_gates_checkbox.setToolTip(self.tr("navigation_regional_gates_tooltip"))
         self.route_hybrid_warning_checkbox.setText(
             self.tr("navigation_hybrid_warning_option")
         )
@@ -6043,7 +6132,12 @@ class MainWindow(QMainWindow):
             self.tr("navigation_hybrid_warning_option")
         )
         self.escalation_hybrid_warning_checkbox.setToolTip(self.escalation_hybrid_warning_checkbox.text())
+        self.route_mode_tip_checkbox.setText(self.tr("navigation_route_mode_tip_option"))
+        self.route_mode_tip_checkbox.setToolTip(self.tr("navigation_route_mode_tip_option_tooltip"))
+        self.escalation_route_mode_tip_checkbox.setText(self.tr("navigation_route_mode_tip_option"))
+        self.escalation_route_mode_tip_checkbox.setToolTip(self.tr("navigation_route_mode_tip_option_tooltip"))
         self.escalation_ship_label.setText(self.tr("jump_ship_label"))
+        self.escalation_origin_character_label.setText(self.tr("navigation_escalation_origin_character"))
         self.escalation_destination_character_label.setText(self.tr("navigation_destination_character"))
         self.escalation_jdc_label.setText(self.tr("navigation_jdc"))
         self.escalation_jfc_label.setText(self.tr("fuel_jfc"))
@@ -6530,6 +6624,9 @@ class MainWindow(QMainWindow):
         escalation_jump_use_ansiblex = bool(
             self.config.get("escalation_jump_hybrid_use_ansiblex", False)
         )
+        escalation_use_regional_gates = bool(
+            self.config.get("escalation_jump_hybrid_use_regional_gates", False)
+        )
         escalation_max_gates = int(
             self.config.get("escalation_jump_hybrid_max_normal_gates", 0) or 0
         )
@@ -6547,6 +6644,9 @@ class MainWindow(QMainWindow):
         )
         route_jump_use_ansiblex = bool(
             self.config.get("route_jump_hybrid_use_ansiblex", False)
+        )
+        route_use_regional_gates = bool(
+            self.config.get("route_jump_hybrid_use_regional_gates", False)
         )
         route_max_gates = int(
             self.config.get("route_jump_hybrid_max_normal_gates", 0) or 0
@@ -6590,9 +6690,15 @@ class MainWindow(QMainWindow):
         self.route_jump_ansiblex_checkbox.blockSignals(True)
         self.route_jump_ansiblex_checkbox.setChecked(route_jump_use_ansiblex)
         self.route_jump_ansiblex_checkbox.blockSignals(False)
+        self.route_regional_gates_checkbox.blockSignals(True)
+        self.route_regional_gates_checkbox.setChecked(route_use_regional_gates)
+        self.route_regional_gates_checkbox.blockSignals(False)
         self.escalation_jump_ansiblex_checkbox.blockSignals(True)
         self.escalation_jump_ansiblex_checkbox.setChecked(escalation_jump_use_ansiblex)
         self.escalation_jump_ansiblex_checkbox.blockSignals(False)
+        self.escalation_regional_gates_checkbox.blockSignals(True)
+        self.escalation_regional_gates_checkbox.setChecked(escalation_use_regional_gates)
+        self.escalation_regional_gates_checkbox.blockSignals(False)
         self.route_use_pharolux_checkbox.blockSignals(True)
         self.route_use_pharolux_checkbox.setChecked(
             bool(self.config.get("route_use_pharolux", False))
@@ -6610,6 +6716,14 @@ class MainWindow(QMainWindow):
         ):
             checkbox.blockSignals(True)
             checkbox.setChecked(warning_enabled)
+            checkbox.blockSignals(False)
+        route_mode_tip_enabled = bool(self.config.get("route_mode_tip_enabled", True))
+        for checkbox in (
+            self.route_mode_tip_checkbox,
+            self.escalation_route_mode_tip_checkbox,
+        ):
+            checkbox.blockSignals(True)
+            checkbox.setChecked(route_mode_tip_enabled)
             checkbox.blockSignals(False)
         self.refresh_ansiblex_list()
         for combo, value in (
@@ -6803,9 +6917,11 @@ class MainWindow(QMainWindow):
             "escalation_jdc_level": int(self.escalation_jdc_combo.currentData() or 5),
             "escalation_jump_fuel_conservation_level": int(self.escalation_jfc_combo.currentData() or 5),
             "escalation_use_conduit": self.escalation_conduit_checkbox.isChecked(),
+            "escalation_origin_character_id": self.escalation_origin_character_combo.currentData(),
             "escalation_destination_character_id": self.escalation_destination_character_combo.currentData(),
             "escalation_gate_use_ansiblex": self.ansiblex_use_checkbox.isChecked(),
             "escalation_jump_hybrid_use_ansiblex": self.escalation_jump_ansiblex_checkbox.isChecked(),
+            "escalation_jump_hybrid_use_regional_gates": self.escalation_regional_gates_checkbox.isChecked(),
             "escalation_jump_hybrid_max_normal_gates": int(self.ansiblex_max_gates_combo.currentData() or 0),
             "escalation_pharolux_waypoint_distance": int(self.escalation_pharolux_distance_combo.currentData() or 0),
             "route_gate_use_ansiblex": self.route_ansiblex_use_checkbox.isChecked(),
@@ -6813,6 +6929,7 @@ class MainWindow(QMainWindow):
             "route_use_pathfinder_wormholes": self.route_pathfinder_use_checkbox.isChecked(),
             "route_persist_on_close": self.route_persist_checkbox.isChecked(),
             "route_jump_hybrid_use_ansiblex": self.route_jump_ansiblex_checkbox.isChecked(),
+            "route_jump_hybrid_use_regional_gates": self.route_regional_gates_checkbox.isChecked(),
             "route_jump_hybrid_max_normal_gates": int(self.route_max_gates_combo.currentData() or 0),
             "route_pharolux_waypoint_distance": int(self.route_pharolux_distance_combo.currentData() or 0),
             "route_use_pharolux": self.route_use_pharolux_checkbox.isChecked(),
@@ -6840,6 +6957,7 @@ class MainWindow(QMainWindow):
             "settings_panel_expanded": self.app_settings_toggle.isChecked(),
             "detached_map_handles_visible": self.map_handles_checkbox.isChecked(),
             "hybrid_route_warning_enabled": self.route_hybrid_warning_checkbox.isChecked(),
+            "route_mode_tip_enabled": self.route_mode_tip_checkbox.isChecked(),
             "ui_splitter_sizes": {
                 name: splitter.sizes()
                 for name, splitter in self._named_splitters().items()
@@ -8186,6 +8304,8 @@ class MainWindow(QMainWindow):
     ) -> None:
         if hasattr(self, "teamwork_tool"):
             self.teamwork_tool.refresh_esi_characters()
+        if hasattr(self, "industrial_production_page"):
+            self.industrial_production_page.refresh_esi_characters()
         if not hasattr(self, "navigation_origin_combo"):
             return
         characters = self._esi_characters()
@@ -8196,6 +8316,11 @@ class MainWindow(QMainWindow):
         selected_escalation_destination = (
             self.escalation_destination_character_combo.currentData()
             or self.config.get("escalation_destination_character_id")
+        )
+        selected_escalation_origin = (
+            self.escalation_origin_character_combo.currentData()
+            or self.config.get("escalation_origin_character_id")
+            or self._navigation_origin_character_id()
         )
         selected_origin = (
             self.navigation_origin_combo.currentData()
@@ -8209,12 +8334,14 @@ class MainWindow(QMainWindow):
         self._loading_navigation_ui = True
         for combo in (
             self.navigation_destination_character_combo,
+            self.escalation_origin_character_combo,
             self.escalation_destination_character_combo,
             self.navigation_origin_combo,
             self.mail_sync_sender_combo,
         ):
             combo.blockSignals(True)
         self.navigation_destination_character_combo.clear()
+        self.escalation_origin_character_combo.clear()
         self.escalation_destination_character_combo.clear()
         self.navigation_origin_combo.clear()
         self.esi_manage_character_combo.clear()
@@ -8227,6 +8354,7 @@ class MainWindow(QMainWindow):
             location = str(character.get("current_system_name", "") or "")
             label = f"{name} — {location or self.tr('location_not_refreshed')}"
             self.navigation_destination_character_combo.addItem(label, character_id)
+            self.escalation_origin_character_combo.addItem(label, character_id)
             self.escalation_destination_character_combo.addItem(label, character_id)
             self.navigation_origin_combo.addItem(label, f"character:{character_id}")
             self.esi_manage_character_combo.addItem(label, character_id)
@@ -8264,6 +8392,12 @@ class MainWindow(QMainWindow):
         self.escalation_destination_character_combo.setCurrentIndex(
             max(0, escalation_destination_index)
         )
+        escalation_origin_index = self.escalation_origin_character_combo.findData(
+            selected_escalation_origin
+        )
+        self.escalation_origin_character_combo.setCurrentIndex(
+            max(0, escalation_origin_index)
+        )
         origin_index = self.navigation_origin_combo.findData(str(selected_origin))
         self.navigation_origin_combo.setCurrentIndex(max(0, origin_index))
         managed_index = self.esi_manage_character_combo.findData(selected_managed)
@@ -8272,6 +8406,7 @@ class MainWindow(QMainWindow):
         self.mail_sync_sender_combo.setCurrentIndex(max(0, sender_index))
         for combo in (
             self.navigation_destination_character_combo,
+            self.escalation_origin_character_combo,
             self.escalation_destination_character_combo,
             self.navigation_origin_combo,
             self.mail_sync_sender_combo,
@@ -8731,6 +8866,11 @@ class MainWindow(QMainWindow):
         elif index == self.pathfinder_tab_index:
             self.pathfinder_tool.ensure_loaded()
             QTimer.singleShot(0, self.pathfinder_tool.poll_snapshot)
+        elif index == self.industrial_works_tab_index:
+            # One ESI refresh per entry keeps assets/locations/industrial skills
+            # current without adding a permanent Industrial Works polling loop.
+            QTimer.singleShot(0, self.industrial_production_page.on_industrial_works_activated)
+            QTimer.singleShot(180, self.industrial_mining_page.refresh_from_production)
 
     def on_planner_tab_changed(self, index: int) -> None:
         if index == getattr(self, "teamwork_planner_tab_index", 2):
@@ -9422,6 +9562,7 @@ class MainWindow(QMainWindow):
         self.config.data.update({
             "escalation_gate_use_ansiblex": self.ansiblex_use_checkbox.isChecked(),
             "escalation_navigation_use_ansiblex": self.ansiblex_use_checkbox.isChecked(),
+            "escalation_jump_hybrid_use_regional_gates": self.escalation_regional_gates_checkbox.isChecked(),
             "escalation_jump_hybrid_max_normal_gates": int(self.ansiblex_max_gates_combo.currentData() or 0),
             "escalation_pharolux_waypoint_distance": int(self.escalation_pharolux_distance_combo.currentData() or 0),
         })
@@ -9453,6 +9594,7 @@ class MainWindow(QMainWindow):
             "route_use_thera_turnur": self.route_wormhole_use_checkbox.isChecked(),
             "route_use_pathfinder_wormholes": self.route_pathfinder_use_checkbox.isChecked(),
             "route_persist_on_close": self.route_persist_checkbox.isChecked(),
+            "route_jump_hybrid_use_regional_gates": self.route_regional_gates_checkbox.isChecked(),
             "route_jump_hybrid_max_normal_gates": int(self.route_max_gates_combo.currentData() or 0),
             "route_pharolux_waypoint_distance": int(self.route_pharolux_distance_combo.currentData() or 0),
         })
@@ -9467,6 +9609,39 @@ class MainWindow(QMainWindow):
             self.tr("navigation_route_mode_required")
         )
         return False
+
+    def _escalation_origin_character_id(self) -> int | None:
+        combo = getattr(self, "escalation_origin_character_combo", None)
+        raw = (
+            combo.currentData()
+            if combo is not None
+            else self.config.get("escalation_origin_character_id")
+        )
+        if raw in (None, ""):
+            # One-time compatibility fallback for configurations created before
+            # 0.8.10, when both planners silently shared the A -> B origin.
+            return self._navigation_origin_character_id()
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
+    def _escalation_origin_system(self) -> str:
+        character = self._character_by_id(self._escalation_origin_character_id())
+        if character is None:
+            return ""
+        return str(character.get("current_system_name", "") or "").strip().upper()
+
+    def _on_escalation_origin_character_changed(self, *_args: object) -> None:
+        if self._loading_navigation_ui or self._restoring_settings:
+            return
+        self.save_settings()
+        self._update_navigation_send_button_state()
+        # A route calculated from another pilot's location must never be sent to
+        # the newly selected pilot. Recalculate in place while preserving the
+        # visible result until the replacement is ready.
+        if isinstance(self.recommended_route_result, dict) and len(self._active_route_entries()) >= 2:
+            QTimer.singleShot(0, lambda: self.calculate_recommended_route(preserve_existing=True))
 
     def _route_black_ops_character(self) -> dict[str, object] | None:
         character_id = self._navigation_origin_character_id()
@@ -9484,7 +9659,7 @@ class MainWindow(QMainWindow):
         return self._character_by_id(character_id)
 
     def _escalation_black_ops_character(self) -> dict[str, object] | None:
-        character_id = self._navigation_origin_character_id()
+        character_id = self._escalation_origin_character_id()
         return self._character_by_id(character_id) if character_id else None
 
     def _escalation_cyno_character(self) -> dict[str, object] | None:
@@ -9524,6 +9699,9 @@ class MainWindow(QMainWindow):
         self.route_pathfinder_use_checkbox.setToolTip(self.tr("navigation_use_pathfinder_wormholes_tooltip"))
         self.route_jump_ansiblex_checkbox.setText(self.tr("navigation_jump_hybrid_option"))
         self.route_jump_ansiblex_checkbox.setToolTip(self.route_jump_ansiblex_checkbox.text())
+        self.route_regional_gates_checkbox.setVisible(not route_gates)
+        self.route_regional_gates_checkbox.setText(self.tr("navigation_regional_gates_option"))
+        self.route_regional_gates_checkbox.setToolTip(self.tr("navigation_regional_gates_tooltip"))
         self.route_max_gates_label.setVisible(not route_gates)
         self.route_max_gates_combo.setVisible(not route_gates)
         self.route_pharolux_distance_label.setVisible(not route_gates)
@@ -9541,6 +9719,9 @@ class MainWindow(QMainWindow):
         self.ansiblex_use_checkbox.setToolTip(self.ansiblex_use_checkbox.text())
         self.escalation_jump_ansiblex_checkbox.setText(self.tr("navigation_jump_hybrid_option"))
         self.escalation_jump_ansiblex_checkbox.setToolTip(self.escalation_jump_ansiblex_checkbox.text())
+        self.escalation_regional_gates_checkbox.setVisible(not escalation_gates)
+        self.escalation_regional_gates_checkbox.setText(self.tr("navigation_regional_gates_option"))
+        self.escalation_regional_gates_checkbox.setToolTip(self.tr("navigation_regional_gates_tooltip"))
         self.ansiblex_max_gates_label.setVisible(not escalation_gates)
         self.ansiblex_max_gates_combo.setVisible(not escalation_gates)
         self.escalation_pharolux_distance_label.setVisible(not escalation_gates)
@@ -9587,6 +9768,8 @@ class MainWindow(QMainWindow):
         route_ship = str(self.fuel_ship_combo.currentData() or "")
         if route_profile == "gates":
             route_text = self.tr("navigation_send_route")
+        elif self._route_black_ops_character() is None:
+            route_text = self.tr("navigation_send_cyno_only")
         else:
             route_text = self.tr("navigation_send_ship_and_cyno", ship=route_ship or JUMP_PROFILES.get(route_profile, JUMP_PROFILES["black_ops"]).label)
         escalation_profile = self._escalation_profile_key()
@@ -9618,9 +9801,11 @@ class MainWindow(QMainWindow):
             )
         )
         route_uses_wormholes = bool((self.temporary_route_result or {}).get("uses_wormholes", False))
+        route_primary_ready = self._route_black_ops_character() is not None
+        route_manual_cyno_only = route_needs_cyno and not route_primary_ready
         self.navigation_set_destination_button.setEnabled(
             route_ready
-            and self._route_black_ops_character() is not None
+            and (route_primary_ready or route_manual_cyno_only)
             and route_cyno_ready
             and not route_uses_wormholes
         )
@@ -12977,6 +13162,9 @@ class MainWindow(QMainWindow):
             if profile_key == "gates"
             else int(self.route_max_gates_combo.currentData() or 0)
         )
+        route_use_regional_gates = bool(
+            profile_key != "gates" and self.route_regional_gates_checkbox.isChecked()
+        )
         route_use_pharolux = (
             profile_key != "gates" and self.route_use_pharolux_checkbox.isChecked()
         )
@@ -13096,6 +13284,7 @@ class MainWindow(QMainWindow):
                 route_maximum_gates,
                 origin_character_id,
                 route_use_ansiblex,
+                allow_regional_gates=route_use_regional_gates,
                 allow_highsec_gate_tail=allow_highsec_gate_tail,
             )
             jump_legs = list(route.jump_leg_distances_ly) if route else []
@@ -13412,11 +13601,9 @@ class MainWindow(QMainWindow):
             return
         if not skip_location_refresh:
             characters: list[dict[str, object]] = []
-            origin_value = str(self.navigation_origin_combo.currentData() or "manual")
-            if origin_value.startswith("character:"):
-                character = self._character_by_id(origin_value.split(":", 1)[1])
-                if character is not None:
-                    characters.append(character)
+            character = self._escalation_black_ops_character()
+            if character is not None:
+                characters.append(character)
             if self._escalation_profile_key() != "gates":
                 cyno = self._character_by_id(
                     self.escalation_destination_character_combo.currentData()
@@ -13428,7 +13615,7 @@ class MainWindow(QMainWindow):
                 self.refresh_esi_locations(automatic=True)
                 return
 
-        jump_origin = self._navigation_origin_system()
+        jump_origin = self._escalation_origin_system()
         profile_key = self._escalation_profile_key()
         cyno_origin = (
             jump_origin if profile_key == "gates"
@@ -13487,7 +13674,10 @@ class MainWindow(QMainWindow):
             if profile_key == "gates"
             else int(self.ansiblex_max_gates_combo.currentData() or 0)
         )
-        origin_character_id = self._navigation_origin_character_id()
+        use_regional_gates = bool(
+            profile_key != "gates" and self.escalation_regional_gates_checkbox.isChecked()
+        )
+        origin_character_id = self._escalation_origin_character_id()
         cyno_character = self._character_by_id(
             self.escalation_destination_character_combo.currentData()
         )
@@ -13650,8 +13840,9 @@ class MainWindow(QMainWindow):
                 maximum_gates,
                 origin_character_id,
                 use_ansiblex,
-                final_destination,
-                prioritize_expiring,
+                allow_regional_gates=use_regional_gates,
+                final_destination=final_destination,
+                preserve_order=prioritize_expiring,
                 allow_highsec_gate_targets=allow_highsec_gate_targets,
             )
             if route is None:
@@ -13697,6 +13888,7 @@ class MainWindow(QMainWindow):
                     maximum_gates,
                     origin_character_id,
                     use_ansiblex,
+                    allow_regional_gates=use_regional_gates,
                     allow_highsec_gate_tail=(
                         allow_highsec_gate_targets
                         and is_highsec_system(self.universe.system_details, system)
@@ -13853,6 +14045,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, lambda values=dict(payload): self._refresh_pharolux_for_route(values))
         self.populate_my_escalations()
         self.display_recommended_route(payload)
+        self._maybe_show_route_mode_tip()
         self.navigation_status_label.setText(
             self.tr("navigation_route_optimized")
             if bool(payload.get("cyno_route_available", True))
@@ -14169,6 +14362,7 @@ class MainWindow(QMainWindow):
         # result and remains the displayed route until another explicit action.
         self.temporary_route_result = None
         self.display_navigation_result(result)
+        self._maybe_show_route_mode_tip()
         self.navigation_status_label.setText(self.tr("navigation_calculated"))
 
     def _format_hybrid_steps_plain(
@@ -14500,9 +14694,14 @@ class MainWindow(QMainWindow):
         systems = result.get("black_ops_route", result.get("jump_route", []))
         if profile == "gates":
             systems = result.get("jump_route", result.get("gate_route", []))
-        requests: list[tuple[dict[str, object] | None, object, str]] = [
-            (self._route_black_ops_character(), systems, ship_name if profile != "gates" else self.tr("navigation_route_role")),
-        ]
+        requests: list[tuple[dict[str, object] | None, object, str]] = []
+        primary_character = self._route_black_ops_character()
+        if primary_character is not None:
+            requests.append((
+                primary_character,
+                systems,
+                ship_name if profile != "gates" else self.tr("navigation_route_role"),
+            ))
         if profile != "gates":
             requests.append((
                 self._route_cyno_character(),

@@ -72,6 +72,7 @@ LANGUAGE_NEUTRAL_KEYS = {
     "sound_quick_adventure",
     "sound_stay_calm",
     "sound_twenty_minutes",
+    "tab_industrial_works",
     "tab_pathfinder",
     "tab_preview_multibox",
     "tab_teamwork_fc",
@@ -102,6 +103,7 @@ IDENTICAL_OK = {
         "preview_column_actions", "teamwork_participants",
         "teamwork_participants_title", "teamwork_payment_total", "timers_pause",
         "wormhole_map_detail", "my_navigation_tab", "intel_state_alert",
+        "industrial_production",
         "timers_date", "map_kill_classification",
     },
     "de": {

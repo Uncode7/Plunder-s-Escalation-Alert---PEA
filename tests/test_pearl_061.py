@@ -8,9 +8,9 @@ def source(path: str) -> str:
 
 
 def test_version_and_network_identity_are_061():
-    assert '__version__ = "0.8.9"' in source("app/__init__.py")
-    assert "PEARL/0.8.9" in source("app/universe.py")
-    assert "PEARL/0.8.9" in source("app/killfeed.py")
+    assert '__version__ = "0.9.9"' in source("app/__init__.py")
+    assert "PEARL/0.9.9" in source("app/universe.py")
+    assert "PEARL/0.9.9" in source("app/killfeed.py")
 
 
 def test_ab_cached_refresh_does_not_hide_fuel_before_redrawing():

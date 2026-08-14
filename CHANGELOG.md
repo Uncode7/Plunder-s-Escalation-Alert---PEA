@@ -1,3 +1,105 @@
+## PEARL 0.9.9
+
+- Consolidated Industrial Works Production and Mining planning, including inventory-aware chain pruning, station profiles, ME/TE, reprocessing and mining requirements.
+- Restored refined minerals, moon materials, ice products and gas to Resource Collection; Mining now consumes the same remaining base-material deficits.
+- Added deterministic space-aware ore/moon/ice/gas selection, rare-source warnings and alternative acquisition guidance.
+- Added Excel/EVE Multi-Buy compatible base/full-chain copy and background Jita 4-4 cost/sale estimates.
+- Made Industrial Works dropdowns wheel-safe, improved layout sizing, and kept automatic ESI refresh/progress UI silent.
+- No authenticated ESI scope was added, removed or changed in 0.9.9 itself.
+
+# 0.9.8
+
+- Made Mining source selection deterministic and excluded Border/A0 ores and Spodumain from automatic plans.
+- Corrected Resource Processing skill-family mappings and added gas decompression support.
+- Added Gas to the Mining workspace, including compressed-gas stock conversion through refinery + ESI skill efficiency.
+- Doubled Production/Mining table heights, widened the space selector and display the selected ore grade directly.
+- Changed industrial clipboard output to Excel/Multi-Buy-friendly tab-separated rows.
+- Made background ESI asset refresh silent so progress bars no longer cause layout jumps.
+
+## PEARL 0.9.7
+
+- Fixed Industrial Works Mining source selection so only real asteroid ore, moon ore and ice families are considered; modules/charges and Prismaticite/Unrefined mechanics are excluded.
+- Added High-sec/Low-sec/Null-sec/Wormhole/Pochven source filtering, red incompatibility warnings and a Where to obtain fallback view.
+- Main Mining lists now use base ore families; double-click opens non-compressed grade/variant selection with required-quantity comparison.
+- Moved heavy Production/Mining calculations to background workers with progress and coalescing; target item/quantity changes apply only when Calculate chain is pressed.
+- Added a dedicated favorite-location shortcut and persistent per-structure industrial profiles with structure-type detection where ESI provides it.
+- No authenticated ESI scope changed.
+
+## PEARL 0.9.6
+
+- Reorganized Industrial Works production tables and merged ME/TE editing.
+- Added preconfigured station/rig profiles with editable bonuses.
+- Added Mining targets from the active production chain using reprocessing skills, station/rig/implant bonuses and existing raw inventory.
+- Industrial Works refreshes assets/locations/skills once when entered.
+
+## PEARL 0.9.5
+
+- Industrial Works Production is now inventory-aware: owned/acquired intermediate items prune their lower material branches, including partial stock.
+- Added reusable manual station profiles with structure presets, rigs, implants and future reprocessing fields.
+- Manufacturing and Reaction groups can use different station profiles.
+- Added effective production-time calculations with blueprint TE and ESI Industry / Advanced Industry / Reactions skills.
+- Expanded manufacturing-character/inventory-location controls and added favorite inventory locations.
+- Added clearer acquired/satisfied row feedback.
+- Added `esi-skills.read_skills.v1`; existing characters must reconnect once to load industrial skill levels.
+
+## PEARL 0.9.4
+
+- Reorganiza **Industrial Works > Produção** para dar prioridade às listas: o seletor de item/quantidade/ME/SDE agora abre em uma janela separada pelo botão compacto **Selecionar item**.
+- Aumenta a altura mínima das tabelas para aproximadamente oito linhas visíveis por categoria e compacta a largura do produto; **Usado por** mostra o conteúdo completo no hover.
+- Remove os textos explicativos redundantes da área principal de Produção.
+- Adiciona marcação manual **adquirido** para cada item das listas.
+- Adiciona seleção de personagem de fabricação e local de estoque, com leitura opcional dos ativos pessoais via ESI e colunas **Estoque** / **Falta**.
+- Itens dentro de containers/ships são atribuídos ao local ESI raiz antes de somar o estoque.
+- Adiciona o scope autenticado `esi-assets.read_assets.v1`; personagens existentes precisam de uma reconexão ESI para usar a comparação de estoque.
+
+## PEARL 0.9.3
+
+- Reorganiza **Industrial Works > Produção** em duas visões: **Coleta de recursos** e **Construção**.
+- Coleta de recursos mostra somente as matérias-primas finais da cadeia, agrupadas por asteroides/minerais, lua, gelo, gás, PI, exploração/salvage e outros recursos base.
+- Construção separa Manufacturing e Reactions e mantém quantidade necessária, runs, saída por run, produzido, sobra e ME.
+- Adiciona **Copiar itens base da linha de produção**, copiando apenas os ingredientes iniciais necessários para produzir o item do zero, sem intermediários.
+- Adiciona cópia da janela inteira e de cada categoria individual em Coleta e Construção.
+- Mantém PI como recurso base sem decompor a cadeia de PI.
+- Nenhum scope ESI alterado.
+
+## PEARL 0.9.2
+
+- Corrige HTTP 404 ao baixar os dados industriais após mudança do layout do dump do Fuzzwork.
+- Usa o novo caminho `dump/latest/csv/*.csv`.
+- Mantém fallback automático para os formatos antigos `.csv.bz2`, `.csv.gz` e `.csv`.
+- O parser industrial agora aceita CSV puro, gzip e bzip2 sem alterar o cache SQLite final.
+- Nenhum scope ESI alterado.
+
+## PEARL 0.9.1
+
+- Added the first functional **Industrial Works > Production** planner.
+- Added compact buildable-item browsing by EVE market-group hierarchy plus text search.
+- Added recursive manufacturing/reaction expansion down to non-blueprint inputs, leaving PI and resource inputs as base materials in this first version.
+- Added exact fixed-batch planning: required amount, minimum runs, output per run, produced quantity and surplus are tracked for every intermediate.
+- Added Material Efficiency support with a configurable default BPO ME and editable per-product manufacturing ME overrides. Tech II products default to invented-BPC ME 2 until changed; reactions use ME 0.
+- Shared intermediate requirements are aggregated before selecting downstream runs, avoiding independent over-rounding of the same reaction/component used by multiple parents.
+- Added first-use selective SDE download and a local SQLite industry cache instead of bundling the full EVE catalog into the executable.
+- Mining remains a reserved empty Industrial Works page for the next iteration.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.9.0
+
+- Added optional **Regional gates** to jump-drive/conduit routing. Stargates that cross a region boundary can be used as long-range shortcuts without consuming the ordinary hybrid-gate budget.
+- Kept A→B and suggested-escalation Regional gates settings independent and disabled by default.
+- Added compact map markers for Jove Observatory systems (Unidentified Wormhole-capable locations) and ice systems.
+- Added the new main **Industrial Works** workspace beside Pathfinder with empty **Mining** and **Production** sub-tabs ready for incremental industrial tooling.
+- Bundled the static `JoveSystems.csv` and `iceSystems.csv` marker datasets from SMT under the existing MIT attribution.
+- Preserved 0.8.10 route-origin separation, manual cyno-only sending and Preview foreground cleanup.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.8.10
+
+- Separated A→B and suggested escalation route origin characters so changing one planner cannot alter the other.
+- Manual-origin A→B jump routes can now send only the registered cyno route when the traveling ship is not registered in PEARL.
+- Coalesced Preview foreground events and skipped redundant native topmost/name-overlay operations while preserving the known-good 0.8.8 activation path.
+- Added Preview timing diagnostics for unusually slow foreground activation/state refreshes.
+- No authenticated ESI scope was added, removed or changed.
+
 ## PEARL 0.8.9
 
 ## 0.8.9

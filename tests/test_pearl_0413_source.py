@@ -8,9 +8,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_0414() -> None:
-    assert '__version__ = "0.8.9"' in source("app/__init__.py")
-    assert "PEARL/0.8.9" in source("app/killfeed.py")
-    assert "PEARL/0.8.9" in source("app/universe.py")
+    assert '__version__ = "0.9.9"' in source("app/__init__.py")
+    assert "PEARL/0.9.9" in source("app/killfeed.py")
+    assert "PEARL/0.9.9" in source("app/universe.py")
 
 
 def test_black_ops_and_cyno_routes_share_one_send_action_but_keep_independent_outputs() -> None:

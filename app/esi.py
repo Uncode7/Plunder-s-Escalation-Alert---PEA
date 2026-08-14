@@ -22,6 +22,7 @@ from .esi_settings import (
     ESI_SCOPES,
     OPTIONAL_STRUCTURE_INFO_SCOPE,
     OPTIONAL_STRUCTURE_SEARCH_SCOPE,
+    SKILL_ESI_SCOPE,
 )
 from .secure_store import protect_secret, unprotect_secret
 
@@ -549,6 +550,56 @@ class EsiClient:
                 total_pages = 1
             page += 1
         return values
+
+
+    def character_assets(
+        self,
+        record: dict[str, object],
+        client_id: str,
+    ) -> list[dict[str, object]]:
+        character_id = int(record.get("character_id", 0) or 0)
+        if character_id <= 0:
+            return []
+        return self._authenticated_paged_list(
+            record,
+            client_id,
+            f"/characters/{character_id}/assets/",
+            "esi-assets.read_assets.v1",
+        )
+
+    def character_skills(
+        self,
+        record: dict[str, object],
+        client_id: str,
+    ) -> dict[int, int]:
+        character_id = int(record.get("character_id", 0) or 0)
+        if character_id <= 0:
+            return {}
+        token = self._access_token(record, client_id, (SKILL_ESI_SCOPE,))
+        headers = dict(self.headers)
+        headers["Authorization"] = f"Bearer {token}"
+        response = requests.get(
+            f"{ESI_BASE_URL}/characters/{character_id}/skills/",
+            params={"datasource": "tranquility"},
+            headers=headers,
+            timeout=(ESI_CONNECT_TIMEOUT_SECONDS, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        skills = payload.get("skills", []) if isinstance(payload, dict) else []
+        result: dict[int, int] = {}
+        if isinstance(skills, list):
+            for item in skills:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    skill_id = int(item.get("skill_id", 0) or 0)
+                    level = int(item.get("trained_skill_level", 0) or 0)
+                except (TypeError, ValueError):
+                    continue
+                if skill_id > 0:
+                    result[skill_id] = max(0, min(5, level))
+        return result
 
     def character_contacts(
         self,

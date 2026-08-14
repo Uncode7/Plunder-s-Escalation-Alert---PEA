@@ -1870,13 +1870,14 @@ class PreviewDisplay(QWidget):
 
     def set_topmost_state(self, enabled: bool, force: bool = False) -> None:
         value = bool(enabled)
-        if force or self._topmost_state is None or value != self._topmost_state:
-            WindowsApi.set_topmost(int(self.winId()), value)
-            self._topmost_state = value
+        changed = force or self._topmost_state is None or value != self._topmost_state
+        if not changed:
+            return
+        WindowsApi.set_topmost(int(self.winId()), value)
+        self._topmost_state = value
         if self.name_overlay.isVisible():
             WindowsApi.set_topmost(int(self.name_overlay.winId()), value)
             WindowsApi.raise_no_activate(int(self.name_overlay.winId()), value)
-            self.name_overlay.raise_()
 
     def set_active(self, active: bool) -> None:
         value = bool(active)
@@ -2282,6 +2283,16 @@ class PreviewManager(QWidget):
         self.client_refresh_debounce.setSingleShot(True)
         self.client_refresh_debounce.setInterval(750 if self._lite_mode else 250)
         self.client_refresh_debounce.timeout.connect(self.refresh_clients)
+        # Foreground changes arrive in bursts when Windows switches between an
+        # external application, PEARL and one of the EVE clients. Coalesce them
+        # into one Qt-side refresh instead of forcing SetWindowPos on every
+        # preview several times per switch.
+        self.foreground_refresh_timer = QTimer(self)
+        self.foreground_refresh_timer.setSingleShot(True)
+        self.foreground_refresh_timer.setInterval(30)
+        self.foreground_refresh_timer.timeout.connect(
+            lambda: self.update_active_states(force=False)
+        )
         self.window_events = WindowsEventBridge(self)
         # Force native WinEvent callbacks to hand work back to the Qt event loop.
         # Never run window enumeration, DWM thumbnail work or SetWindowPos while
@@ -2702,9 +2713,8 @@ class PreviewManager(QWidget):
                 display._update_name_overlay()
 
     def _confirm_foreground_change(self) -> None:
-        """Refresh immediately and once more after the foreground transition settles."""
-        self.update_active_states(force=True)
-        QTimer.singleShot(45, lambda: self.update_active_states(force=True))
+        """Coalesce native foreground bursts into one lightweight Qt refresh."""
+        self.foreground_refresh_timer.start()
 
     def activate_client(self, hwnd: int) -> None:
         current = WindowsApi.foreground_window()
@@ -2712,7 +2722,24 @@ class PreviewManager(QWidget):
         target = next((client for client in self.clients.values() if client.hwnd == hwnd), None)
         if current in managed_hwnds and current != hwnd:
             self.last_activated_hwnd = current
-        WindowsApi.activate_window(hwnd, bool(self.settings.get("restore_on_activate", True)))
+        started = time.perf_counter()
+        activated = WindowsApi.activate_window(
+            hwnd, bool(self.settings.get("restore_on_activate", True))
+        )
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        if elapsed_ms >= 150.0 or not activated:
+            import logging
+            logger = logging.getLogger("pearl.preview")
+            if elapsed_ms >= 150.0:
+                logger.warning(
+                    "Preview foreground activation took %.1f ms (target=%s, previous=%s)",
+                    elapsed_ms, hwnd, current,
+                )
+            if not activated:
+                logger.warning(
+                    "Preview foreground activation was not confirmed (target=%s, foreground=%s)",
+                    hwnd, WindowsApi.foreground_window(),
+                )
         if target is not None and target.is_eve:
             self._last_active_eve_key = next(
                 (key for key, value in self.clients.items() if value.hwnd == target.hwnd),
@@ -2724,10 +2751,10 @@ class PreviewManager(QWidget):
             for client in self.clients.values():
                 if client.is_eve and client.hwnd != hwnd:
                     WindowsApi.minimize_window(client.hwnd)
-        # The preview uses MA_NOACTIVATE, so active state can be refreshed on
-        # the next event-loop turn without waiting for the polling timer.
-        QTimer.singleShot(0, lambda: self.update_active_states(force=True))
-        QTimer.singleShot(16, lambda: self.update_active_states(force=True))
+        # Native foreground hooks and this explicit request share the same
+        # coalesced timer, so one switch never fans out into several forced
+        # topmost/overlay updates.
+        self._confirm_foreground_change()
 
     def _top_context_active(self, foreground: int) -> bool:
         """Return true only when the *current* foreground window is EVE or PEARL."""
@@ -2761,6 +2788,7 @@ class PreviewManager(QWidget):
         )
 
     def update_active_states(self, force: bool = False) -> None:
+        started = time.perf_counter()
         foreground = WindowsApi.foreground_window()
         if not force and foreground == self._last_foreground:
             return
@@ -2800,8 +2828,14 @@ class PreviewManager(QWidget):
                 display.ensure_thumbnail(force=True)
             elif not desired and display.isVisible():
                 display.hide()
-            elif desired:
-                display._update_name_overlay()
+
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        if elapsed_ms >= 150.0:
+            import logging
+            logging.getLogger("pearl.preview").warning(
+                "Preview foreground-state refresh took %.1f ms (%d displays)",
+                elapsed_ms, len(self.displays),
+            )
 
     def watchdog(self) -> None:
         """Low-cost round-robin health check; never rebuild every preview in one tick."""
@@ -3195,6 +3229,7 @@ class PreviewManager(QWidget):
         self.watchdog_timer.stop()
         self.location_timer.stop()
         self.client_refresh_debounce.stop()
+        self.foreground_refresh_timer.stop()
         self.window_events.shutdown()
         self.keyboard_hook.uninstall()
         for display in list(self.displays.values()):

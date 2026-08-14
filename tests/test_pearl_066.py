@@ -12,11 +12,11 @@ def source(rel: str) -> str:
 
 
 def test_version_and_network_identity_are_066() -> None:
-    assert '__version__ = "0.8.9"' in source("app/__init__.py")
-    assert "PEARL/0.8.9" in source("app/universe.py")
-    assert "PEARL/0.8.9" in source("app/killfeed.py")
-    assert "PEARL/0.8.9" in source("app/map_live_data.py")
-    assert "PEARL 0.8.9" in source("build_exe.bat")
+    assert '__version__ = "0.9.9"' in source("app/__init__.py")
+    assert "PEARL/0.9.9" in source("app/universe.py")
+    assert "PEARL/0.9.9" in source("app/killfeed.py")
+    assert "PEARL/0.9.9" in source("app/map_live_data.py")
+    assert "PEARL 0.9.9" in source("build_exe.bat")
 
 
 def test_live_metric_set_matches_requested_public_layers() -> None:

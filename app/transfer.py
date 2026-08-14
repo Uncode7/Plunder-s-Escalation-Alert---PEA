@@ -44,6 +44,7 @@ PORTABLE_SETTING_KEYS = (
     "escalation_jdc_level",
     "escalation_jump_fuel_conservation_level",
     "escalation_use_conduit",
+    "escalation_origin_character_id",
     "escalation_destination_character_id",
     "escalation_gate_use_ansiblex",
     "escalation_jump_hybrid_use_ansiblex",
