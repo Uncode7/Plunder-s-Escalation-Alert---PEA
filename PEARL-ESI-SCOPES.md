@@ -2,9 +2,9 @@
 
 Arquivo informativo separado do aplicativo.
 
-**Base verificada:** PEARL 0.9.8  
-**Última revisão:** 2026-08-14  
-**Total de scopes autenticados atualmente:** 12
+**Base verificada:** PEARL 1.0.6  
+**Última revisão:** 2026-08-16  
+**Total de scopes autenticados atualmente:** 14
 
 > Regra de manutenção: sempre que um scope ESI for adicionado, removido ou alterado no PEARL, este arquivo deve ser atualizado e a mudança deve ser informada explicitamente antes da release.
 
@@ -22,6 +22,8 @@ Arquivo informativo separado do aplicativo.
 | Fleet | `esi-fleets.read_fleet.v1` | Importar a fleet atual para funções como Teamwork FC. |
 | Inventário | `esi-assets.read_assets.v1` | Ler os ativos pessoais do personagem de fabricação para comparar estoque e faltas no Industrial Works. |
 | Skills | `esi-skills.read_skills.v1` | Ler Industry, Advanced Industry, Reactions e demais skills industriais do personagem selecionado para calcular tempos e preparar os cálculos de reprocessamento. |
+| Blueprints | `esi-characters.read_blueprints.v1` | Ler BPOs/BPCs pessoais para usar ME/TE reais e runs disponíveis no planejamento industrial. |
+| Industry Jobs | `esi-industry.read_character_jobs.v1` | Ler jobs pessoais ativos/concluíveis para considerar produção já em andamento e seus locais de saída. |
 | Estruturas | `esi-search.search_structures.v1` | Pesquisar estruturas acessíveis, incluindo estruturas usadas em rotas e Pharolux/Ansiblex. |
 | Estruturas | `esi-universe.read_structures.v1` | Ler informações de estruturas acessíveis encontradas pelo PEARL. |
 
@@ -38,6 +40,8 @@ esi-alliances.read_contacts.v1
 esi-fleets.read_fleet.v1
 esi-assets.read_assets.v1
 esi-skills.read_skills.v1
+esi-characters.read_blueprints.v1
+esi-industry.read_character_jobs.v1
 esi-search.search_structures.v1
 esi-universe.read_structures.v1
 ```
@@ -58,10 +62,39 @@ As funções abaixo usam endpoints públicos e não exigem adicionar permissões
 - resolução pública de nomes de alianças usada pela política de acesso dos Pharolux;
 - resolução pública de nomes de personagens, corporações e alianças usada para montar os destinatários dos recibos Teamwork;
 - conexões Thera e Turnur obtidas pela API pública do EVE-Scout.
+- preços ajustados públicos usados no EIV industrial (`/markets/prices/`);
+- índices públicos de custo industrial por sistema usados na estimativa de job (`/industry/systems/`);
 
 Esses recursos podem fazer requisições HTTP, mas não adicionam permissões à conta do personagem.
 
 ## Histórico de scopes
+
+### PEARL 1.0.6
+Nenhum scope autenticado foi adicionado, removido ou alterado. A correção de hotkeys/hotswap troca apenas o mecanismo local de teclado/foreground no Windows e reutiliza exatamente os mesmos endpoints ESI da 1.0.5.
+
+Scopes autenticados nesta revisão: **14**.
+
+### PEARL 1.0.5
+Nenhum scope autenticado foi adicionado, removido ou alterado. A correção restaura hotkeys dentro do cliente EVE usando o HWND raiz gerenciado como critério principal de contexto, mantendo os mesmos 14 scopes da 1.0.4.
+
+
+### PEARL 1.0.4
+Nenhum scope autenticado foi adicionado, removido ou alterado. As correções de congelamento do Preview, isolamento do hook de teclado, refresh incremental de localização e redução de pressão da thread de UI são locais ao cliente Windows e reutilizam os mesmos endpoints existentes.
+
+Scopes autenticados nesta revisão: **14**.
+
+### PEARL 1.0.3
+Nenhum scope autenticado foi adicionado, removido ou alterado. A correção de estoque do Industrial Works apenas separa quantidade real disponível da parcela consumida pelo plano e torna explícito o cache do endpoint de assets.
+
+Scopes autenticados nesta revisão: **14**.
+
+### PEARL 1.0.1
+Nenhum scope autenticado foi adicionado, removido ou alterado. A auditoria do código confirmou os mesmos **14 scopes** da 1.0.0.
+
+### PEARL 1.0.0
+Adicionados `esi-characters.read_blueprints.v1` e `esi-industry.read_character_jobs.v1` para o Industrial Works usar ME/TE e runs dos blueprints reais do personagem e considerar jobs pessoais já em andamento nos respectivos locais de saída. Personagens conectados antes da 1.0.0 precisam reconectar o ESI uma vez para conceder esses dois scopes.
+
+Scopes autenticados nesta revisão: **14**.
 
 ### PEARL 0.9.8
 Nenhum scope autenticado foi adicionado, removido ou alterado. A Mineração reutiliza `esi-skills.read_skills.v1` para skills de reprocessamento e Gas Decompression Efficiency, e `esi-assets.read_assets.v1` para descontar estoque de minério/gelo/gás.

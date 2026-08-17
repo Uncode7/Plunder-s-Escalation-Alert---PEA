@@ -6,11 +6,11 @@ def source(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 def test_099_version_identity() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
-    assert "PEARL/0.9.9" in source("app/map_live_data.py")
-    assert "PEARL 0.9.9" in source("build_exe.bat")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert "PEARL 1.0.6" in source("build_exe.bat")
 
 def test_all_industrial_comboboxes_are_wheel_safe() -> None:
     production = source("app/industry_widget.py")

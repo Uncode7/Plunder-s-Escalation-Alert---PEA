@@ -706,7 +706,7 @@ class MapToolWidget(QWidget):
         # never rebuilds the static map scene and stops doing work when hidden.
         self.animation_timer = QTimer(self)
         self.animation_timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self.animation_timer.setInterval(16)
+        self.animation_timer.setInterval(33)
         self.animation_timer.timeout.connect(self._update_animated_markers)
         if not self._lite_mode:
             self.animation_timer.start()

@@ -23,11 +23,11 @@ def system(system_id: int, x_ly: float, region: str) -> dict[str, object]:
 
 
 def test_090_version_identity() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
-    assert "PEARL/0.9.9" in source("app/map_live_data.py")
-    assert "PEARL 0.9.9" in source("build_exe.bat")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert "PEARL 1.0.6" in source("build_exe.bat")
 
 
 def test_regional_gate_can_bridge_regions_without_spending_normal_gate_budget() -> None:

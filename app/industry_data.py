@@ -36,7 +36,7 @@ SDE_TABLES: dict[str, str] = {
     "industryActivity": "industryActivity.csv",
     "invTypeMaterials": "invTypeMaterials.csv",
 }
-SDE_USER_AGENT = "PEARL/0.9.9 (Industrial Works SDE cache)"
+SDE_USER_AGENT = "PEARL/1.0.6 (Industrial Works SDE cache)"
 
 
 class IndustryDataError(RuntimeError):
@@ -97,10 +97,18 @@ class ProductionPlanRow:
 
 
 @dataclass(frozen=True)
+class ProductionPlanEdge:
+    parent_type_id: int
+    material_type_id: int
+    quantity: int
+
+
+@dataclass(frozen=True)
 class ProductionPlan:
     root_type_id: int
     target_quantity: int
     rows: tuple[ProductionPlanRow, ...]
+    edges: tuple[ProductionPlanEdge, ...] = ()
 
 
 def industry_cache_dir() -> Path:
@@ -724,6 +732,19 @@ class IndustryDatabase:
             ).fetchone()
         return self._product_from_row(row) if row is not None else None
 
+    def type_volume(self, type_id: int) -> float:
+        if not self.is_ready():
+            return 0.0
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT volume FROM types WHERE type_id=?",
+                (int(type_id),),
+            ).fetchone()
+        try:
+            return max(0.0, float(row[0] if row is not None else 0.0))
+        except (TypeError, ValueError):
+            return 0.0
+
     def _product_from_row(self, row: sqlite3.Row) -> IndustryProduct:
         market_group_id = int(row[2]) if row[2] is not None else None
         return IndustryProduct(
@@ -887,6 +908,8 @@ class IndustryDatabase:
         manufacturing_time_reductions_for_product: Callable[[IndustryProduct | None], Iterable[float]] | None = None,
         reaction_material_reductions_for_product: Callable[[IndustryProduct | None], Iterable[float]] | None = None,
         reaction_time_reductions_for_product: Callable[[IndustryProduct | None], Iterable[float]] | None = None,
+        available_quantity_resolver: Callable[[int, IndustryRecipe | None, tuple[int, ...]], int] | None = None,
+        blueprint_efficiency_resolver: Callable[[int, IndustryRecipe, int], tuple[int, int] | None] | None = None,
         progress: Callable[[int, int], None] | None = None,
     ) -> ProductionPlan:
         if not self.is_ready():
@@ -926,10 +949,32 @@ class IndustryDatabase:
                 recipes[type_id] = self.recipe_for_product(type_id)
             return recipes[type_id]
 
-        def supplied(type_id: int, demand: int) -> int:
+        def stock_available(type_id: int, recipe: IndustryRecipe | None = None) -> int:
+            """Return the real stock visible to this plan, without demand clipping.
+
+            ``available_quantity`` is displayed to the user as Stock/Estoque, so it
+            must remain the complete ESI quantity.  The old implementation used
+            ``min(demand, stock)`` for both planning and display, which made 64
+            owned units appear as 20 whenever the current plan only needed 20.
+            """
+            quantity = int(available.get(int(type_id), 0))
+            if available_quantity_resolver is not None:
+                try:
+                    quantity = max(0, int(available_quantity_resolver(
+                        int(type_id),
+                        recipe,
+                        tuple(sorted(parents.get(int(type_id), set()))),
+                    )))
+                except (TypeError, ValueError):
+                    quantity = 0
+            return max(0, quantity)
+
+        def supplied(type_id: int, demand: int, recipe: IndustryRecipe | None = None) -> int:
+            # Manual "acquired" means the plan is intentionally satisfied, but
+            # it must not fabricate an ESI stock number in the Stock column.
             if int(type_id) in acquired:
                 return max(0, int(demand))
-            return min(max(0, int(demand)), int(available.get(int(type_id), 0)))
+            return min(max(0, int(demand)), stock_available(type_id, recipe))
 
         while queue:
             update_count += 1
@@ -942,20 +987,25 @@ class IndustryDatabase:
             if recipe is None:
                 continue
             gross_required = int(demands[type_id])
-            build_required = max(0, gross_required - supplied(type_id, gross_required))
+            build_required = max(0, gross_required - supplied(type_id, gross_required, recipe))
             output_per_run = max(1, recipe.output_quantity)
             required_runs = int(math.ceil(float(build_required) / float(output_per_run))) if build_required else 0
             previous_runs = runs[type_id]
             if required_runs <= previous_runs:
                 continue
-            me = me_values_override.get(
-                type_id,
-                self.default_me_for_product(type_id, recipe.activity_id, default_me),
-            )
-            te = te_values_override.get(
-                type_id,
-                self.default_te_for_product(type_id, recipe.activity_id, default_te),
-            )
+            suggested_efficiency: tuple[int, int] | None = None
+            if recipe.activity_id == MANUFACTURING_ACTIVITY_ID and blueprint_efficiency_resolver is not None:
+                suggested_efficiency = blueprint_efficiency_resolver(type_id, recipe, required_runs)
+            me_default = self.default_me_for_product(type_id, recipe.activity_id, default_me)
+            te_default = self.default_te_for_product(type_id, recipe.activity_id, default_te)
+            if suggested_efficiency is not None:
+                try:
+                    me_default = min(10, max(0, int(suggested_efficiency[0])))
+                    te_default = min(20, max(0, int(suggested_efficiency[1])))
+                except (TypeError, ValueError, IndexError):
+                    pass
+            me = me_values_override.get(type_id, me_default)
+            te = te_values_override.get(type_id, te_default)
             me_values[type_id] = me
             te_values[type_id] = te
             runs[type_id] = required_runs
@@ -999,7 +1049,8 @@ class IndustryDatabase:
             product = products.get(type_id)
             recipe = recipe_for(type_id)
             required = int(demands[type_id])
-            available_used = supplied(type_id, required)
+            available_quantity = stock_available(type_id, recipe)
+            available_used = supplied(type_id, required, recipe)
             build_required = max(0, required - available_used)
             parent_names = tuple(
                 sorted(
@@ -1061,7 +1112,7 @@ class IndustryDatabase:
                     time_efficiency=te_value,
                     base_time_seconds=base_time,
                     effective_time_seconds=effective_time,
-                    available_quantity=available_used,
+                    available_quantity=available_quantity,
                     build_quantity=build_required,
                     blueprint_type_id=blueprint_type_id,
                     activity_id=activity_id,
@@ -1075,9 +1126,19 @@ class IndustryDatabase:
                 row.name.casefold(),
             )
         )
+        edges = tuple(
+            ProductionPlanEdge(
+                parent_type_id=int(parent_type_id),
+                material_type_id=int(material_type_id),
+                quantity=max(0, int(quantity)),
+            )
+            for (parent_type_id, material_type_id), quantity in sorted(material_totals.items())
+            if int(quantity) > 0
+        )
         return ProductionPlan(
             root_type_id=root_type_id,
             target_quantity=target_quantity,
             rows=tuple(rows),
+            edges=edges,
         )
 

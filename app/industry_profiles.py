@@ -2,11 +2,44 @@ from __future__ import annotations
 
 
 STRUCTURE_PRESETS: dict[str, dict[str, float | str]] = {
+    # Citadels can host manufacturing/research services and engineering rigs,
+    # but do not receive the Engineering Complex innate industry role bonuses.
+    "astrahus": {
+        "label": "Astrahus",
+        "rig_size": "medium",
+        "manufacturing_material_pct": 0.0,
+        "manufacturing_time_pct": 0.0,
+        "manufacturing_cost_pct": 0.0,
+        "reaction_time_pct": 0.0,
+        "reprocessing_role_pct": 0.0,
+        "reprocessing_base_pct": 50.0,
+    },
+    "fortizar": {
+        "label": "Fortizar",
+        "rig_size": "large",
+        "manufacturing_material_pct": 0.0,
+        "manufacturing_time_pct": 0.0,
+        "manufacturing_cost_pct": 0.0,
+        "reaction_time_pct": 0.0,
+        "reprocessing_role_pct": 0.0,
+        "reprocessing_base_pct": 50.0,
+    },
+    "keepstar": {
+        "label": "Keepstar",
+        "rig_size": "x-large",
+        "manufacturing_material_pct": 0.0,
+        "manufacturing_time_pct": 0.0,
+        "manufacturing_cost_pct": 0.0,
+        "reaction_time_pct": 0.0,
+        "reprocessing_role_pct": 0.0,
+        "reprocessing_base_pct": 50.0,
+    },
     "npc": {
         "label": "NPC Station",
         "rig_size": "none",
         "manufacturing_material_pct": 0.0,
         "manufacturing_time_pct": 0.0,
+        "manufacturing_cost_pct": 0.0,
         "reaction_time_pct": 0.0,
         "reprocessing_role_pct": 0.0,
         "reprocessing_base_pct": 50.0,
@@ -16,6 +49,7 @@ STRUCTURE_PRESETS: dict[str, dict[str, float | str]] = {
         "rig_size": "medium",
         "manufacturing_material_pct": 1.0,
         "manufacturing_time_pct": 15.0,
+        "manufacturing_cost_pct": 3.0,
         "reaction_time_pct": 0.0,
         "reprocessing_role_pct": 0.0,
         "reprocessing_base_pct": 50.0,
@@ -25,6 +59,7 @@ STRUCTURE_PRESETS: dict[str, dict[str, float | str]] = {
         "rig_size": "large",
         "manufacturing_material_pct": 1.0,
         "manufacturing_time_pct": 20.0,
+        "manufacturing_cost_pct": 4.0,
         "reaction_time_pct": 0.0,
         "reprocessing_role_pct": 0.0,
         "reprocessing_base_pct": 50.0,
@@ -34,6 +69,7 @@ STRUCTURE_PRESETS: dict[str, dict[str, float | str]] = {
         "rig_size": "x-large",
         "manufacturing_material_pct": 1.0,
         "manufacturing_time_pct": 30.0,
+        "manufacturing_cost_pct": 5.0,
         "reaction_time_pct": 0.0,
         "reprocessing_role_pct": 0.0,
         "reprocessing_base_pct": 50.0,
@@ -43,6 +79,7 @@ STRUCTURE_PRESETS: dict[str, dict[str, float | str]] = {
         "rig_size": "medium",
         "manufacturing_material_pct": 0.0,
         "manufacturing_time_pct": 0.0,
+        "manufacturing_cost_pct": 0.0,
         "reaction_time_pct": 0.0,
         # Upwell reprocessing structure modifier (Sm), not a flat yield.
         "reprocessing_role_pct": 2.0,
@@ -53,6 +90,7 @@ STRUCTURE_PRESETS: dict[str, dict[str, float | str]] = {
         "rig_size": "large",
         "manufacturing_material_pct": 0.0,
         "manufacturing_time_pct": 0.0,
+        "manufacturing_cost_pct": 0.0,
         "reaction_time_pct": 25.0,
         "reprocessing_role_pct": 5.5,
         "reprocessing_base_pct": 50.0,
@@ -62,28 +100,38 @@ STRUCTURE_PRESETS: dict[str, dict[str, float | str]] = {
         "rig_size": "any",
         "manufacturing_material_pct": 0.0,
         "manufacturing_time_pct": 0.0,
+        "manufacturing_cost_pct": 0.0,
         "reaction_time_pct": 0.0,
         "reprocessing_role_pct": 0.0,
         "reprocessing_base_pct": 50.0,
     },
 }
 
-# Values are the T1 rig's base bonuses before the location security multiplier.
-# Manufacturing rigs use the normal Upwell 1.0 / 1.9 / 2.1 multiplier. Reactor
-# rigs use 1.0 / 1.0 / 1.1. Reprocessing rigs use the dedicated +1 percentage
-# point T1 modifier with 1.00 / 1.06 / 1.12 security multiplier.
+# Structure rig bonuses are stored at their base High-sec value.  Security
+# multipliers are applied exactly once by rig_effective_bonus().  T2 engineering
+# rigs use 120% of the T1 material/time bonus.  Reprocessing rigs are special:
+# T1 contributes Rm=1 and T2 contributes Rm=3 before the refinery security
+# multiplier (1.00 / 1.06 / 1.12).
 RIG_PRESETS: dict[str, dict[str, object]] = {
     # Medium engineering rigs.
+    "m-ammunition-me-i": {"name": "Standup M-Set Ammunition Manufacturing Material Efficiency I", "size": "medium", "scope": "equipment", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
+    "m-ammunition-te-i": {"name": "Standup M-Set Ammunition Manufacturing Time Efficiency I", "size": "medium", "scope": "equipment", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "m-drone-fighter-me-i": {"name": "Standup M-Set Drone and Fighter Manufacturing Material Efficiency I", "size": "medium", "scope": "equipment", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
+    "m-drone-fighter-te-i": {"name": "Standup M-Set Drone and Fighter Manufacturing Time Efficiency I", "size": "medium", "scope": "equipment", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "m-equipment-me-i": {"name": "Standup M-Set Equipment Manufacturing Material Efficiency I", "size": "medium", "scope": "equipment", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
     "m-equipment-te-i": {"name": "Standup M-Set Equipment Manufacturing Time Efficiency I", "size": "medium", "scope": "equipment", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "m-advanced-component-me-i": {"name": "Standup M-Set Advanced Component Manufacturing Material Efficiency I", "size": "medium", "scope": "advanced_component", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
     "m-advanced-component-te-i": {"name": "Standup M-Set Advanced Component Manufacturing Time Efficiency I", "size": "medium", "scope": "advanced_component", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "m-basic-capital-component-me-i": {"name": "Standup M-Set Basic Capital Component Manufacturing Material Efficiency I", "size": "medium", "scope": "basic_capital_component", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
+    "m-basic-capital-component-te-i": {"name": "Standup M-Set Basic Capital Component Manufacturing Time Efficiency I", "size": "medium", "scope": "basic_capital_component", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "m-basic-small-ship-me-i": {"name": "Standup M-Set Basic Small Ship Manufacturing Material Efficiency I", "size": "medium", "scope": "basic_small_ship", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
     "m-basic-small-ship-te-i": {"name": "Standup M-Set Basic Small Ship Manufacturing Time Efficiency I", "size": "medium", "scope": "basic_small_ship", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "m-basic-medium-ship-me-i": {"name": "Standup M-Set Basic Medium Ship Manufacturing Material Efficiency I", "size": "medium", "scope": "basic_medium_ship", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
     "m-basic-medium-ship-te-i": {"name": "Standup M-Set Basic Medium Ship Manufacturing Time Efficiency I", "size": "medium", "scope": "basic_medium_ship", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "m-basic-large-ship-me-i": {"name": "Standup M-Set Basic Large Ship Manufacturing Material Efficiency I", "size": "medium", "scope": "basic_large_ship", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
     "m-basic-large-ship-te-i": {"name": "Standup M-Set Basic Large Ship Manufacturing Time Efficiency I", "size": "medium", "scope": "basic_large_ship", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "m-advanced-small-ship-me-i": {"name": "Standup M-Set Advanced Small Ship Manufacturing Material Efficiency I", "size": "medium", "scope": "advanced_small_ship", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
+    "m-advanced-small-ship-te-i": {"name": "Standup M-Set Advanced Small Ship Manufacturing Time Efficiency I", "size": "medium", "scope": "advanced_small_ship", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "m-advanced-medium-ship-me-i": {"name": "Standup M-Set Advanced Medium Ship Manufacturing Material Efficiency I", "size": "medium", "scope": "advanced_medium_ship", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
     "m-advanced-medium-ship-te-i": {"name": "Standup M-Set Advanced Medium Ship Manufacturing Time Efficiency I", "size": "medium", "scope": "advanced_medium_ship", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "m-advanced-large-ship-me-i": {"name": "Standup M-Set Advanced Large Ship Manufacturing Material Efficiency I", "size": "medium", "scope": "advanced_large_ship", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
@@ -91,17 +139,30 @@ RIG_PRESETS: dict[str, dict[str, object]] = {
     "m-structure-me-i": {"name": "Standup M-Set Structure Manufacturing Material Efficiency I", "size": "medium", "scope": "structure_component", "manufacturing_material_pct": 2.0, "security_family": "manufacturing"},
     "m-structure-te-i": {"name": "Standup M-Set Structure Manufacturing Time Efficiency I", "size": "medium", "scope": "structure_component", "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     # Medium refinery rigs.
-    "m-composite-reactor-me-i": {"name": "Standup M-Set Composite Reactor Material Efficiency I", "size": "medium", "scope": "reaction", "manufacturing_material_pct": 0.0, "reaction_material_pct": 2.0, "security_family": "reaction"},
+    "m-composite-reactor-me-i": {"name": "Standup M-Set Composite Reactor Material Efficiency I", "size": "medium", "scope": "reaction", "reaction_material_pct": 2.0, "security_family": "reaction"},
     "m-composite-reactor-te-i": {"name": "Standup M-Set Composite Reactor Time Efficiency I", "size": "medium", "scope": "reaction", "reaction_time_pct": 20.0, "security_family": "reaction"},
+    "m-biochemical-reactor-me-i": {"name": "Standup M-Set Biochemical Reactor Material Efficiency I", "size": "medium", "scope": "reaction", "reaction_material_pct": 2.0, "security_family": "reaction"},
+    "m-biochemical-reactor-te-i": {"name": "Standup M-Set Biochemical Reactor Time Efficiency I", "size": "medium", "scope": "reaction", "reaction_time_pct": 20.0, "security_family": "reaction"},
+    "m-hybrid-reactor-me-i": {"name": "Standup M-Set Hybrid Reactor Material Efficiency I", "size": "medium", "scope": "reaction", "reaction_material_pct": 2.0, "security_family": "reaction"},
+    "m-hybrid-reactor-te-i": {"name": "Standup M-Set Hybrid Reactor Time Efficiency I", "size": "medium", "scope": "reaction", "reaction_time_pct": 20.0, "security_family": "reaction"},
     "m-asteroid-grading-i": {"name": "Standup M-Set Asteroid Ore Grading Processor I", "size": "medium", "scope": "reprocessing", "reprocessing_flat_pct": 1.0, "security_family": "reprocessing"},
     "m-moon-grading-i": {"name": "Standup M-Set Moon Ore Grading Processor I", "size": "medium", "scope": "reprocessing", "reprocessing_flat_pct": 1.0, "security_family": "reprocessing"},
     "m-ice-grading-i": {"name": "Standup M-Set Ice Grading Processor I", "size": "medium", "scope": "reprocessing", "reprocessing_flat_pct": 1.0, "security_family": "reprocessing"},
-    # Large engineering/refinery rigs.
-    "l-equipment-i": {"name": "Standup L-Set Equipment Manufacturing Efficiency I", "size": "large", "scope": "equipment", "manufacturing_material_pct": 3.2, "manufacturing_time_pct": 32.0, "security_family": "manufacturing"},
-    "l-advanced-component-i": {"name": "Standup L-Set Advanced Component Manufacturing Efficiency I", "size": "large", "scope": "advanced_component", "manufacturing_material_pct": 3.2, "manufacturing_time_pct": 32.0, "security_family": "manufacturing"},
-    "l-basic-large-ship-i": {"name": "Standup L-Set Basic Large Ship Manufacturing Efficiency I", "size": "large", "scope": "basic_large_ship", "manufacturing_material_pct": 3.2, "manufacturing_time_pct": 32.0, "security_family": "manufacturing"},
-    "l-advanced-medium-ship-i": {"name": "Standup L-Set Advanced Medium Ship Manufacturing Efficiency I", "size": "large", "scope": "advanced_medium_ship", "manufacturing_material_pct": 3.2, "manufacturing_time_pct": 32.0, "security_family": "manufacturing"},
-    "l-structure-i": {"name": "Standup L-Set Structure Manufacturing Efficiency I", "size": "large", "scope": "structure_component", "manufacturing_material_pct": 3.2, "manufacturing_time_pct": 32.0, "security_family": "manufacturing"},
+    # Large engineering/refinery rigs. The base value is the same 2% / 20%;
+    # the stronger low/null result comes from the security multiplier.
+    "l-ammunition-i": {"name": "Standup L-Set Ammunition Manufacturing Efficiency I", "size": "large", "scope": "equipment", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-drone-fighter-i": {"name": "Standup L-Set Drone and Fighter Manufacturing Efficiency I", "size": "large", "scope": "equipment", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-equipment-i": {"name": "Standup L-Set Equipment Manufacturing Efficiency I", "size": "large", "scope": "equipment", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-advanced-component-i": {"name": "Standup L-Set Advanced Component Manufacturing Efficiency I", "size": "large", "scope": "advanced_component", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-basic-small-ship-i": {"name": "Standup L-Set Basic Small Ship Manufacturing Efficiency I", "size": "large", "scope": "basic_small_ship", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-basic-medium-ship-i": {"name": "Standup L-Set Basic Medium Ship Manufacturing Efficiency I", "size": "large", "scope": "basic_medium_ship", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-basic-large-ship-i": {"name": "Standup L-Set Basic Large Ship Manufacturing Efficiency I", "size": "large", "scope": "basic_large_ship", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-advanced-small-ship-i": {"name": "Standup L-Set Advanced Small Ship Manufacturing Efficiency I", "size": "large", "scope": "advanced_small_ship", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-advanced-medium-ship-i": {"name": "Standup L-Set Advanced Medium Ship Manufacturing Efficiency I", "size": "large", "scope": "advanced_medium_ship", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-advanced-large-ship-i": {"name": "Standup L-Set Advanced Large Ship Manufacturing Efficiency I", "size": "large", "scope": "advanced_large_ship", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-capital-ship-i": {"name": "Standup L-Set Capital Ship Manufacturing Efficiency I", "size": "large", "scope": "capital_ship", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-basic-capital-component-i": {"name": "Standup L-Set Basic Capital Component Manufacturing Efficiency I", "size": "large", "scope": "basic_capital_component", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
+    "l-structure-i": {"name": "Standup L-Set Structure Manufacturing Efficiency I", "size": "large", "scope": "structure_component", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "l-reactor-i": {"name": "Standup L-Set Reactor Efficiency I", "size": "large", "scope": "reaction", "reaction_material_pct": 2.0, "reaction_time_pct": 20.0, "security_family": "reaction"},
     "l-reprocessing-i": {"name": "Standup L-Set Reprocessing Monitor I", "size": "large", "scope": "reprocessing", "reprocessing_flat_pct": 1.0, "security_family": "reprocessing"},
     # X-Large rigs: broad scopes are useful Sotiyo defaults.
@@ -109,6 +170,31 @@ RIG_PRESETS: dict[str, dict[str, object]] = {
     "xl-equipment-i": {"name": "Standup XL-Set Equipment and Consumable Manufacturing Efficiency I", "size": "x-large", "scope": "equipment_consumable", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
     "xl-structure-component-i": {"name": "Standup XL-Set Structure and Component Manufacturing Efficiency I", "size": "x-large", "scope": "structure_component", "manufacturing_material_pct": 2.0, "manufacturing_time_pct": 20.0, "security_family": "manufacturing"},
 }
+
+
+def _install_t2_rig_presets() -> None:
+    additions: dict[str, dict[str, object]] = {}
+    for preset_id, preset in tuple(RIG_PRESETS.items()):
+        if not preset_id.endswith("-i"):
+            continue
+        t2_id = preset_id[:-2] + "-ii"
+        t2 = dict(preset)
+        name = str(t2.get("name") or "")
+        t2["name"] = name[:-2] + " II" if name.endswith(" I") else name + " II"
+        for key in ("manufacturing_material_pct", "manufacturing_time_pct", "reaction_material_pct", "reaction_time_pct"):
+            if float(t2.get(key, 0.0) or 0.0) > 0.0:
+                t2[key] = round(float(t2[key]) * 1.2, 3)
+        if str(t2.get("scope") or "") == "reprocessing":
+            t2["reprocessing_flat_pct"] = 3.0
+        t2["tech_level"] = 2
+        additions[t2_id] = t2
+    for preset in RIG_PRESETS.values():
+        preset.setdefault("tech_level", 1)
+    RIG_PRESETS.update(additions)
+
+
+_install_t2_rig_presets()
+
 
 SECURITY_MULTIPLIERS = {
     "high": {"manufacturing": 1.0, "reaction": 1.0, "reprocessing": 1.0},
@@ -141,6 +227,8 @@ def default_station_profile(profile_id: str = "default") -> dict[str, object]:
         "custom_reaction_time_pct": 0.0,
         "custom_reprocessing_role_pct": 0.0,
         "custom_reprocessing_base_pct": 50.0,
+        "manual_bonus_override": False,
+        "facility_tax_pct": 0.0,
         "implant_manufacturing_time_pct": 0.0,
         "implant_reaction_time_pct": 0.0,
         "implant_reprocessing_yield_pct": 0.0,
@@ -175,6 +263,8 @@ def normalize_station_profile(raw: object, profile_id: str = "default") -> dict[
     profile["structure_type"] = structure if structure in STRUCTURE_PRESETS else "custom"
     security = str(profile.get("security_band") or "high").casefold()
     profile["security_band"] = security if security in SECURITY_MULTIPLIERS else "high"
+    profile["manual_bonus_override"] = bool(profile.get("manual_bonus_override", False))
+    profile["facility_tax_pct"] = _pct(profile.get("facility_tax_pct", 0.0))
     for key in (
         "custom_manufacturing_material_pct",
         "custom_manufacturing_time_pct",
@@ -238,11 +328,18 @@ def compatible_rig_presets(structure_type: object) -> list[tuple[str, dict[str, 
 
 def structure_bonus(profile: dict[str, object], key: str) -> float:
     structure = str(profile.get("structure_type") or "npc").casefold()
-    if structure == "custom":
-        custom_key = f"custom_{key}"
+    custom_key = f"custom_{key}"
+    if structure == "custom" or bool(profile.get("manual_bonus_override", False)):
         return _pct(profile.get(custom_key, 50.0 if key == "reprocessing_base_pct" else 0.0))
     preset = STRUCTURE_PRESETS.get(structure, STRUCTURE_PRESETS["npc"])
     return _pct(preset.get(key, 0.0))
+
+
+def official_structure_bonus(profile: dict[str, object], key: str) -> float:
+    """Return the built-in Upwell/NPC value, ignoring manual overrides."""
+    structure = str(profile.get("structure_type") or "npc").casefold()
+    preset = STRUCTURE_PRESETS.get(structure, STRUCTURE_PRESETS["custom"])
+    return _pct(preset.get(key, 50.0 if key == "reprocessing_base_pct" else 0.0))
 
 
 def _product_scope(product: object | None) -> set[str]:
@@ -252,10 +349,29 @@ def _product_scope(product: object | None) -> set[str]:
     group = str(getattr(product, "group_name", "") or "")
     category = str(getattr(product, "category_name", "") or "")
     meta_group = getattr(product, "meta_group_id", None)
+    market_folded = market_path.casefold()
+    group_folded = group.casefold()
+    category_folded = category.casefold()
     text = " ".join((market_path, group, category)).casefold()
     values = {"all"}
-    if "ship" in category.casefold() or "ships" in market_path.casefold():
+
+    # Exact rig families matter.  Do not let an Advanced Component rig apply to
+    # capital construction components just because both contain "component".
+    if "capital construction component" in group_folded:
+        values.update({"basic_capital_component", "structure_component"})
+    elif "advanced component" in market_folded or group_folded in {"construction components", "advanced capital construction components"}:
+        values.add("advanced_component")
+    elif "structure component" in group_folded or "structure components" in market_folded:
+        values.add("structure_component")
+
+    if "ship" in category_folded or "ships" in market_folded:
         values.add("ship")
+        capital_groups = {
+            "dreadnought", "carrier", "capital industrial ship", "force auxiliary",
+            "lancer dreadnought", "command carrier",
+        }
+        if group_folded in capital_groups:
+            values.add("capital_ship")
         advanced = meta_group not in (None, 1)
         size = ""
         if any(word in text for word in ("frigate", "destroyer", "shuttle")):
@@ -266,14 +382,11 @@ def _product_scope(product: object | None) -> set[str]:
             size = "large"
         if size:
             values.add(("advanced_" if advanced else "basic_") + size + "_ship")
-    if any(word in text for word in ("component", "tool", "data interface")):
-        values.add("advanced_component")
-        values.add("structure_component")
-    if any(word in text for word in ("structure", "fuel block", "starbase")):
+
+    if any(word in text for word in ("structure", "fuel block", "starbase", "skyhook")):
         values.add("structure_component")
     if any(word in text for word in ("module", "ammunition", "charge", "rig", "implant", "deployable", "container", "drone", "fighter")):
-        values.add("equipment")
-        values.add("equipment_consumable")
+        values.update({"equipment", "equipment_consumable"})
     return values
 
 

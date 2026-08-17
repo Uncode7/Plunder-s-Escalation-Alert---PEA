@@ -10,6 +10,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -37,13 +38,19 @@ from PySide6.QtWidgets import (
 from .background_tasks import BackgroundTaskHub
 from .config import ConfigStore
 from .esi import EsiClient
-from .esi_settings import ASSET_ESI_SCOPE, DEFAULT_ESI_CLIENT_ID, SKILL_ESI_SCOPE
+from .esi_settings import (
+    ASSET_ESI_SCOPE,
+    BLUEPRINT_ESI_SCOPE,
+    DEFAULT_ESI_CLIENT_ID,
+    INDUSTRY_JOBS_ESI_SCOPE,
+    SKILL_ESI_SCOPE,
+)
 from .industry_inventory import aggregate_all_locations, build_location_quantities
 from .industry_market import JitaMarketQuote, fetch_jita_quotes
+from .industry_cost import NPC_FACILITY_TAX_PCT, industry_job_installation_fee
 from .industry_data import (
     MANUFACTURING_ACTIVITY_ID,
     REACTION_ACTIVITY_ID,
-    IndustryDataError,
     IndustryDatabase,
     ProductionPlan,
     ProductionPlanRow,
@@ -66,7 +73,7 @@ from .industry_profiles import (
     default_station_profile,
     default_station_profiles,
     normalize_station_profiles,
-    reprocessing_parameters,
+    official_structure_bonus,
     structure_bonus,
 )
 
@@ -133,13 +140,25 @@ class IndustryProductionWidget(QWidget):
         self._calculation_generation = 0
         self._calculation_pending = False
         self._skill_levels: dict[int, int] = {}
+        self._character_blueprints: list[dict[str, object]] = []
+        self._industry_jobs: list[dict[str, object]] = []
+        self._incoming_by_location: dict[int, dict[int, int]] = {}
         self._jita_quotes: dict[int, JitaMarketQuote] = {}
         self._jita_quotes_updated_at = 0.0
         self._jita_quote_signature: tuple[int, ...] = ()
+        self._industry_job_fee_signature: tuple[object, ...] = ()
+        self._industry_job_fee_total = 0.0
+        self._industry_job_fee_complete = False
+        self._station_profiles_dialog: QDialog | None = None
         self.database = IndustryDatabase()
         self._refreshing_table = False
         self._current_plan: ProductionPlan | None = None
         self._current_products: dict[int, str] = {}
+        self._last_logistics_rows: list[tuple[str, int, str, str, str, float]] = []
+        self._last_plan_inventory_snapshot: dict[int, dict[int, int]] = {}
+        self._last_plan_incoming_snapshot: dict[int, dict[int, int]] = {}
+        self._last_plan_scope_locations: set[int] = set()
+        self._last_plan_station_locations: dict[str, int] = {}
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(220)
@@ -147,7 +166,7 @@ class IndustryProductionWidget(QWidget):
         self._calculate_timer = QTimer(self)
         self._calculate_timer.setSingleShot(True)
         self._calculate_timer.setInterval(100)
-        self._calculate_timer.timeout.connect(self.calculate_plan)
+        self._calculate_timer.timeout.connect(lambda: self.calculate_plan(show_progress=False))
 
         root = QVBoxLayout(self)
         root.setContentsMargins(8, 8, 8, 8)
@@ -229,7 +248,7 @@ class IndustryProductionWidget(QWidget):
         self.selection_calculation_progress.hide()
         selection.addWidget(self.selection_calculation_progress, 4, 0, 1, 4)
         self.calculate_button = QPushButton()
-        self.calculate_button.clicked.connect(self.calculate_plan)
+        self.calculate_button.clicked.connect(lambda: self.calculate_plan(show_progress=True))
         selection.addWidget(self.calculate_button, 4, 4, 1, 2)
         selection.setColumnStretch(1, 1)
         selection.setColumnStretch(4, 1)
@@ -319,13 +338,14 @@ class IndustryProductionWidget(QWidget):
         self.market_estimate_label = QLabel()
         self.market_estimate_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.market_estimate_label.setToolTip("")
-        top_grid.addWidget(self.market_estimate_label, 1, 0, 1, 4)
+        top_grid.addWidget(self.market_estimate_label, 1, 0, 1, 3)
         self.calculation_progress = QProgressBar()
         self.calculation_progress.setRange(0, 100)
         self.calculation_progress.setValue(0)
         self.calculation_progress.setTextVisible(True)
+        self.calculation_progress.setFixedWidth(180)
         self.calculation_progress.hide()
-        top_grid.addWidget(self.calculation_progress, 2, 0, 1, 4)
+        top_grid.addWidget(self.calculation_progress, 1, 3, 1, 1)
         top_grid.setColumnStretch(1, 1)
         root.addWidget(top_group, 0)
 
@@ -420,6 +440,23 @@ class IndustryProductionWidget(QWidget):
         construction_root.addWidget(self.construction_scroll, 1)
         self.result_tabs.addTab(self.construction_page, "")
 
+        self.logistics_page = QWidget()
+        logistics_root = QVBoxLayout(self.logistics_page)
+        logistics_root.setContentsMargins(6, 6, 6, 6)
+        logistics_root.setSpacing(6)
+        logistics_actions = QHBoxLayout()
+        self.logistics_summary_label = QLabel()
+        self.logistics_summary_label.setWordWrap(True)
+        logistics_actions.addWidget(self.logistics_summary_label, 1)
+        self.copy_logistics_button = QPushButton()
+        self.copy_logistics_button.clicked.connect(self._copy_logistics)
+        logistics_actions.addWidget(self.copy_logistics_button)
+        logistics_root.addLayout(logistics_actions)
+        self.logistics_table = self._make_table(6)
+        self.logistics_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        logistics_root.addWidget(self.logistics_table, 1)
+        self.result_tabs.addTab(self.logistics_page, "")
+
         self._seed_default_station_profiles()
         self._refresh_station_profile_combos()
         self.retranslate_ui()
@@ -467,6 +504,16 @@ class IndustryProductionWidget(QWidget):
         self.calculate_button.setText(self.tr("industrial_calculate"))
         self.copy_base_button.setText(self.tr("industrial_copy_base_line"))
         self.copy_resource_window_button.setText(self.tr("industrial_copy_window"))
+        self.copy_logistics_button.setText(self.tr("industrial_copy_logistics"))
+        self.result_tabs.setTabText(self.result_tabs.indexOf(self.logistics_page), self.tr("industrial_logistics"))
+        self.logistics_table.setHorizontalHeaderLabels([
+            self.tr("industrial_logistics_item"),
+            self.tr("industrial_logistics_quantity"),
+            self.tr("industrial_logistics_from"),
+            self.tr("industrial_logistics_to"),
+            self.tr("industrial_logistics_source"),
+            self.tr("industrial_logistics_volume"),
+        ])
         if self._current_plan is None:
             self.market_estimate_label.setText(self.tr("industrial_market_waiting"))
         self.manufacturing_character_label.setText(self.tr("industrial_manufacturing_character"))
@@ -478,7 +525,7 @@ class IndustryProductionWidget(QWidget):
         self.station_profiles_button.setToolTip(self.tr("industrial_station_profiles"))
         self.favorite_location_button.setToolTip(self.tr("industrial_favorite_location"))
         self.refresh_inventory_button.setText("↻ " + self.tr("industrial_refresh_assets_short"))
-        self.refresh_inventory_button.setToolTip(self.tr("industrial_refresh_inventory"))
+        self.refresh_inventory_button.setToolTip(self.tr("industrial_refresh_assets_cache_tooltip"))
         self.result_tabs.setTabText(self.result_tabs.indexOf(self.resource_page), self.tr("industrial_resources_tab"))
         self.result_tabs.setTabText(self.result_tabs.indexOf(self.construction_page), self.tr("industrial_construction_tab"))
         for code, (box, table, copy_button) in self.resource_groups.items():
@@ -499,7 +546,7 @@ class IndustryProductionWidget(QWidget):
             box.setTitle(self._construction_group_text(code))
             station_label = box.findChild(QLabel)
             if station_label is not None and station_label.property("industrialStationLabel"):
-                station_label.setText(self.tr("industrial_station"))
+                station_label.setText(self.tr("industrial_category_station_warehouse"))
             table.setHorizontalHeaderLabels([self.tr(key) for key in self.CONSTRUCTION_COLUMNS])
             construction_header = table.horizontalHeader()
             construction_header.setSectionResizeMode(self.CONSTRUCTION_ACQUIRED_COLUMN, QHeaderView.ResizeMode.Fixed)
@@ -545,6 +592,7 @@ class IndustryProductionWidget(QWidget):
     def _set_copy_enabled(self, enabled: bool) -> None:
         self.copy_base_button.setEnabled(enabled)
         self.copy_resource_window_button.setEnabled(enabled)
+        self.copy_logistics_button.setEnabled(bool(enabled and self._last_logistics_rows))
         for _box, _table, button in self.resource_groups.values():
             button.setEnabled(enabled)
         for _box, _table, button, _station in self.construction_groups.values():
@@ -651,6 +699,9 @@ class IndustryProductionWidget(QWidget):
         self._inventory_structure_info = {}
         self._inventory_loaded_character_id = 0
         self._skill_levels: dict[int, int] = {}
+        self._character_blueprints = []
+        self._industry_jobs = []
+        self._incoming_by_location = {}
         self.inventory_location_combo.blockSignals(True)
         self.inventory_location_combo.clear()
         self.inventory_location_combo.addItem(self.tr("industrial_inventory_all_locations"), 0)
@@ -707,15 +758,44 @@ class IndustryProductionWidget(QWidget):
             record = dict(character)
             assets = self.esi_client.character_assets(record, DEFAULT_ESI_CLIENT_ID)
             skills = self.esi_client.character_skills(record, DEFAULT_ESI_CLIENT_ID) if EsiClient.record_has_scopes(record, (SKILL_ESI_SCOPE,)) else {}
+            blueprints = self.esi_client.character_blueprints(record, DEFAULT_ESI_CLIENT_ID) if EsiClient.record_has_scopes(record, (BLUEPRINT_ESI_SCOPE,)) else []
+            jobs = self.esi_client.character_industry_jobs(record, DEFAULT_ESI_CLIENT_ID) if EsiClient.record_has_scopes(record, (INDUSTRY_JOBS_ESI_SCOPE,)) else []
             quantities, location_types = build_location_quantities(assets)
-            low_ids = [location_id for location_id in quantities if location_id < 1_000_000_000_000]
+            extra_location_ids: set[int] = set()
+            for blueprint in blueprints:
+                try:
+                    extra_location_ids.add(int(blueprint.get("location_id", 0) or 0))
+                except (TypeError, ValueError):
+                    pass
+            for job in jobs:
+                for key in ("output_location_id", "facility_id", "station_id"):
+                    try:
+                        value = int(job.get(key, 0) or 0)
+                    except (TypeError, ValueError):
+                        value = 0
+                    if value > 0:
+                        extra_location_ids.add(value)
+            all_location_ids = set(quantities) | {value for value in extra_location_ids if value > 0}
+            low_ids = [location_id for location_id in all_location_ids if location_id < 1_000_000_000_000]
             names = self.esi_client.resolve_names(low_ids)
             resolved: dict[int, str] = {int(key): str(value) for key, value in names.items()}
             structures: dict[int, dict[str, object]] = {}
-            for location_id in quantities:
+            # NPC stations have a public station endpoint; keep their system id
+            # too so 1.0 can calculate system cost indices for physical sites.
+            for location_id in all_location_ids:
+                location_type = str(location_types.get(location_id, "other"))
+                if location_id < 1_000_000_000_000 and location_type.casefold() == "station":
+                    try:
+                        station_info = self.esi_client.universe_station_info(location_id)
+                        if isinstance(station_info, dict):
+                            station_info = dict(station_info)
+                            if station_info.get("system_id") and not station_info.get("solar_system_id"):
+                                station_info["solar_system_id"] = station_info.get("system_id")
+                            structures[int(location_id)] = station_info
+                    except Exception:
+                        pass
                 if location_id in resolved:
                     continue
-                location_type = str(location_types.get(location_id, "other"))
                 if location_id >= 1_000_000_000_000:
                     try:
                         info = self.esi_client.accessible_structure_info(record, DEFAULT_ESI_CLIENT_ID, location_id)
@@ -729,6 +809,27 @@ class IndustryProductionWidget(QWidget):
                         pass
                 prefix = fallback_location_label
                 resolved[location_id] = f"{prefix} {location_id}"
+            # Structure ESI gives solar_system_id but not security status. Resolve
+            # each unique system through the public endpoint so rig multipliers
+            # cannot silently default a null/low structure to high-sec.
+            system_cache: dict[int, dict[str, object]] = {}
+            for info in structures.values():
+                try:
+                    system_id = int(info.get("solar_system_id", 0) or 0)
+                except (TypeError, ValueError):
+                    system_id = 0
+                if system_id <= 0:
+                    continue
+                if system_id not in system_cache:
+                    try:
+                        system_cache[system_id] = self.esi_client.universe_system_info(system_id)
+                    except Exception:
+                        system_cache[system_id] = {}
+                system_info = system_cache.get(system_id, {})
+                try:
+                    info["security_status"] = float(system_info.get("security_status"))
+                except (TypeError, ValueError):
+                    pass
             return {
                 "character": record,
                 "user_visible": bool(user_visible),
@@ -738,6 +839,8 @@ class IndustryProductionWidget(QWidget):
                 "location_types": location_types,
                 "structures": structures,
                 "skills": skills,
+                "blueprints": blueprints,
+                "jobs": jobs,
             }
 
         self.background_tasks.start(
@@ -778,13 +881,18 @@ class IndustryProductionWidget(QWidget):
         self._inventory_loaded_character_id = character_id
         raw_skills = payload.get("skills", {})
         self._skill_levels = {int(key): int(value) for key, value in raw_skills.items()} if isinstance(raw_skills, dict) else {}
+        raw_blueprints = payload.get("blueprints", [])
+        self._character_blueprints = [dict(value) for value in raw_blueprints if isinstance(value, dict)] if isinstance(raw_blueprints, list) else []
+        raw_jobs = payload.get("jobs", [])
+        self._industry_jobs = [dict(value) for value in raw_jobs if isinstance(value, dict)] if isinstance(raw_jobs, list) else []
+        self._incoming_by_location = self._build_incoming_job_quantities(self._industry_jobs)
         self._update_skill_status()
         self._ensure_location_station_profiles()
 
         remembered_location = int(self.config.get("industry_inventory_location_id", 0) or 0)
         self._repopulate_inventory_locations(remembered_location)
         self.inventory_status_label.setText(
-            self.tr("industrial_inventory_loaded", locations=len(self._inventory_by_location))
+            self.tr("industrial_inventory_loaded_cache_notice", locations=len(self._inventory_by_location))
         )
         self.inventoryChanged.emit()
         if self._current_plan is not None:
@@ -796,6 +904,27 @@ class IndustryProductionWidget(QWidget):
     def _inventory_refresh_failed(self, error: str) -> None:
         self.inventory_status_label.setText(self.tr("industrial_inventory_failed", error=error))
 
+    def _build_incoming_job_quantities(self, jobs: list[dict[str, object]]) -> dict[int, dict[int, int]]:
+        incoming: dict[int, dict[int, int]] = {}
+        for job in jobs:
+            status = str(job.get("status") or "").casefold()
+            if status not in {"active", "paused", "ready"}:
+                continue
+            try:
+                activity_id = int(job.get("activity_id", 0) or 0)
+                product_type_id = int(job.get("product_type_id", 0) or 0)
+                runs = max(0, int(job.get("runs", 0) or 0))
+                location_id = int(job.get("output_location_id", 0) or job.get("facility_id", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            if activity_id not in {MANUFACTURING_ACTIVITY_ID, REACTION_ACTIVITY_ID} or product_type_id <= 0 or location_id <= 0 or runs <= 0:
+                continue
+            recipe = self.database.recipe_for_product(product_type_id) if self.database.is_ready() else None
+            output_per_run = max(1, int(recipe.output_quantity)) if recipe is not None else 1
+            bucket = incoming.setdefault(location_id, {})
+            bucket[product_type_id] = int(bucket.get(product_type_id, 0)) + runs * output_per_run
+        return incoming
+
     def _owned_quantities(self) -> dict[int, int] | None:
         if self._inventory_loaded_character_id <= 0:
             return None
@@ -803,12 +932,6 @@ class IndustryProductionWidget(QWidget):
         if location_id > 0:
             return dict(self._inventory_by_location.get(location_id, {}))
         return aggregate_all_locations(self._inventory_by_location)
-
-    def _owned_quantity(self, type_id: int) -> int | None:
-        values = self._owned_quantities()
-        if values is None:
-            return None
-        return int(values.get(int(type_id), 0) or 0)
 
     def _acquired_key(self, type_id: int) -> str:
         if self._current_plan is None:
@@ -956,7 +1079,7 @@ class IndustryProductionWidget(QWidget):
             product = self.database.product(type_id)
             type_name = str(product.name if product is not None else "")
         text = f"{type_name} {self._inventory_location_names.get(int(location_id), '')}".casefold()
-        for value in ("sotiyo", "azbel", "raitaru", "tatara", "athanor"):
+        for value in ("sotiyo", "azbel", "raitaru", "tatara", "athanor", "keepstar", "fortizar", "astrahus"):
             if value in text:
                 return value
         if int(location_id) < 1_000_000_000_000 and self._inventory_location_types.get(int(location_id), "").casefold() == "station":
@@ -972,14 +1095,28 @@ class IndustryProductionWidget(QWidget):
             if location_id < 1_000_000_000_000 and location_type != "station":
                 continue
             detected = self._detect_location_structure_type(location_id)
+            info = self._inventory_structure_info.get(int(location_id), {})
+            detected_security = ""
+            if isinstance(info, dict):
+                try:
+                    security_status = float(info.get("security_status"))
+                    detected_security = "high" if security_status >= 0.45 else "low" if security_status > 0.0 else "null"
+                except (TypeError, ValueError):
+                    detected_security = ""
             profile = by_location.get(location_id)
             if profile is None:
                 profile = default_station_profile(f"location-{location_id}")
+                try:
+                    solar_system_id = int(info.get("solar_system_id", 0) or 0) if isinstance(info, dict) else 0
+                except (TypeError, ValueError):
+                    solar_system_id = 0
                 profile.update({
                     "id": f"location-{location_id}",
                     "name": name,
                     "structure_type": detected,
+                    "security_band": detected_security or "high",
                     "location_id": int(location_id),
+                    "solar_system_id": solar_system_id,
                     # Rigs on alliance/public structures are intentionally manual.
                     "rigs": [],
                 })
@@ -993,6 +1130,16 @@ class IndustryProductionWidget(QWidget):
                 current_type = str(profile.get("structure_type") or "custom")
                 if detected != "custom" and current_type in {"custom", "npc"} and current_type != detected:
                     profile["structure_type"] = detected
+                    changed = True
+                if detected_security and str(profile.get("security_band") or "") != detected_security:
+                    profile["security_band"] = detected_security
+                    changed = True
+                try:
+                    solar_system_id = int(info.get("solar_system_id", 0) or 0) if isinstance(info, dict) else 0
+                except (TypeError, ValueError):
+                    solar_system_id = 0
+                if solar_system_id > 0 and int(profile.get("solar_system_id", 0) or 0) != solar_system_id:
+                    profile["solar_system_id"] = solar_system_id
                     changed = True
         if changed:
             self.config.set("industry_station_profiles", normalize_station_profiles(profiles))
@@ -1052,6 +1199,13 @@ class IndustryProductionWidget(QWidget):
         if not hasattr(self, "default_station_combo"):
             return
         profiles = self._station_profiles()
+        profiles = sorted(
+            profiles,
+            key=lambda profile: (
+                0 if int(profile.get("location_id", 0) or 0) > 0 else 1,
+                str(profile.get("name") or profile.get("id") or "").casefold(),
+            ),
+        )
         default_id = str(self.config.get("industry_default_station_profile_id", profiles[0].get("id", "default")) or profiles[0].get("id", "default"))
         ids = {str(profile.get("id")) for profile in profiles}
         if default_id not in ids:
@@ -1090,6 +1244,28 @@ class IndustryProductionWidget(QWidget):
             selected_id = str(self.default_station_combo.currentData() or "")
         return self._profile_by_id(selected_id)
 
+    def _station_location_id(self, code: str) -> int:
+        profile = self._selected_station_profile(str(code))
+        try:
+            location_id = int(profile.get("location_id", 0) or 0)
+        except (TypeError, ValueError):
+            location_id = 0
+        if location_id > 0:
+            return location_id
+        # Compatibility for generic presets: until a physical ESI station is
+        # selected, the explicit material warehouse is the only real location
+        # PEARL can safely associate with that production category.
+        try:
+            return int(self.inventory_location_combo.currentData() or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def _location_name(self, location_id: int) -> str:
+        location_id = int(location_id or 0)
+        if location_id <= 0:
+            return self.tr("industrial_inventory_all_locations")
+        return str(self._inventory_location_names.get(location_id) or f"{location_id}")
+
     def _default_station_changed(self, _index: int) -> None:
         profile_id = str(self.default_station_combo.currentData() or "")
         if profile_id:
@@ -1112,20 +1288,44 @@ class IndustryProductionWidget(QWidget):
         if not EsiClient.record_has_scopes(character, (SKILL_ESI_SCOPE,)):
             self.skill_status_label.setText(self.tr("industrial_skills_relogin_required"))
             return
-        self.skill_status_label.setText(
-            self.tr(
-                "industrial_skill_summary",
-                industry=int(self._skill_levels.get(self.INDUSTRY_SKILL_ID, 0)),
-                advanced=int(self._skill_levels.get(self.ADVANCED_INDUSTRY_SKILL_ID, 0)),
-                reactions=int(self._skill_levels.get(self.REACTIONS_SKILL_ID, 0)),
-            )
+        summary = self.tr(
+            "industrial_skill_summary",
+            industry=int(self._skill_levels.get(self.INDUSTRY_SKILL_ID, 0)),
+            advanced=int(self._skill_levels.get(self.ADVANCED_INDUSTRY_SKILL_ID, 0)),
+            reactions=int(self._skill_levels.get(self.REACTIONS_SKILL_ID, 0)),
         )
+        missing_industry_scopes = []
+        if not EsiClient.record_has_scopes(character, (BLUEPRINT_ESI_SCOPE,)):
+            missing_industry_scopes.append("BP")
+        if not EsiClient.record_has_scopes(character, (INDUSTRY_JOBS_ESI_SCOPE,)):
+            missing_industry_scopes.append("Jobs")
+        if missing_industry_scopes:
+            summary += " · " + self.tr("industrial_scope_industry_relogin", scopes=", ".join(missing_industry_scopes))
+        else:
+            summary += " · " + self.tr(
+                "industrial_scope_industry_ready",
+                blueprints=len(self._character_blueprints),
+                jobs=len(self._industry_jobs),
+            )
+        self.skill_status_label.setText(summary)
 
     def _open_station_profiles_dialog(self) -> None:
+        # Keep this window modeless: Preview thumbnails are separate PEARL
+        # top-level windows and must remain usable while an industrialist edits
+        # station/rig data. QDialog.exec() previously created an application
+        # modal loop that blocked those previews.
+        existing = self._station_profiles_dialog
+        if existing is not None and existing.isVisible():
+            existing.raise_()
+            existing.activateWindow()
+            return
         working = copy.deepcopy(self._station_profiles())
         dialog = QDialog(self)
+        dialog.setModal(False)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        self._station_profiles_dialog = dialog
         dialog.setWindowTitle(self.tr("industrial_station_profiles"))
-        dialog.resize(1040, 690)
+        dialog.resize(1100, 735)
         root = QVBoxLayout(dialog)
 
         chooser = QHBoxLayout()
@@ -1172,6 +1372,19 @@ class IndustryProductionWidget(QWidget):
             custom_spins[key] = spin
             form.addWidget(QLabel(self.tr(label_key)), row, 0)
             form.addWidget(spin, row, 1)
+
+        manual_override_check = QCheckBox(self.tr("industrial_profile_manual_override"))
+        manual_override_check.setToolTip(self.tr("industrial_profile_manual_override_tooltip"))
+        restore_official_button = QPushButton(self.tr("industrial_profile_restore_official"))
+        facility_tax_spin = QDoubleSpinBox()
+        facility_tax_spin.setRange(0.0, 100.0)
+        facility_tax_spin.setDecimals(3)
+        facility_tax_spin.setSuffix(" %")
+        facility_tax_spin.setToolTip(self.tr("industrial_profile_facility_tax_tooltip"))
+        form.addWidget(manual_override_check, 2, 2, 1, 2)
+        form.addWidget(restore_official_button, 2, 4, 1, 2)
+        form.addWidget(QLabel(self.tr("industrial_profile_facility_tax")), 3, 2)
+        form.addWidget(facility_tax_spin, 3, 3)
         root.addLayout(form)
 
         implant_box = QGroupBox(self.tr("industrial_profile_implants"))
@@ -1230,12 +1443,14 @@ class IndustryProductionWidget(QWidget):
 
         def update_role_summary() -> None:
             structure = str(structure_combo.currentData() or "npc")
-            custom = structure == "custom"
+            manual = bool(manual_override_check.isChecked()) or structure == "custom"
             for spin in custom_spins.values():
-                spin.setEnabled(custom)
+                spin.setEnabled(manual)
+            restore_official_button.setEnabled(structure != "custom")
             temp: dict[str, object] = {
                 "structure_type": structure,
                 "security_band": str(security_combo.currentData() or "high"),
+                "manual_bonus_override": manual_override_check.isChecked(),
             }
             for key, spin in custom_spins.items():
                 temp[key] = spin.value()
@@ -1246,6 +1461,23 @@ class IndustryProductionWidget(QWidget):
                 reaction=structure_bonus(temp, "reaction_time_pct"),
                 reprocess=structure_bonus(temp, "reprocessing_role_pct"),
             ))
+
+        def load_official_structure_values() -> None:
+            structure = str(structure_combo.currentData() or "npc")
+            temp = {"structure_type": structure}
+            mapping = {
+                "custom_manufacturing_material_pct": "manufacturing_material_pct",
+                "custom_manufacturing_time_pct": "manufacturing_time_pct",
+                "custom_reaction_time_pct": "reaction_time_pct",
+                "custom_reprocessing_role_pct": "reprocessing_role_pct",
+            }
+            for custom_key, bonus_key in mapping.items():
+                custom_spins[custom_key].setValue(official_structure_bonus(temp, bonus_key))
+
+        def restore_official() -> None:
+            manual_override_check.setChecked(False)
+            load_official_structure_values()
+            update_role_summary()
 
         def populate_preset_combo(combo: QComboBox, selected: str = "") -> None:
             combo.blockSignals(True)
@@ -1295,6 +1527,8 @@ class IndustryProductionWidget(QWidget):
             profile["name"] = name_edit.text().strip() or self.tr("industrial_profile_default_name")
             profile["structure_type"] = str(structure_combo.currentData() or "npc")
             profile["security_band"] = str(security_combo.currentData() or "high")
+            profile["manual_bonus_override"] = bool(manual_override_check.isChecked())
+            profile["facility_tax_pct"] = float(facility_tax_spin.value())
             for key, spin in custom_spins.items():
                 profile[key] = float(spin.value())
             for key, spin in implant_spins.items():
@@ -1333,8 +1567,13 @@ class IndustryProductionWidget(QWidget):
                 structure_combo.setCurrentIndex(max(0, structure_combo.findData(structure)))
                 security = str(profile.get("security_band") or "high")
                 security_combo.setCurrentIndex(max(0, security_combo.findData(security)))
-                for key, spin in custom_spins.items():
-                    spin.setValue(float(profile.get(key, 0.0) or 0.0))
+                manual_override_check.setChecked(bool(profile.get("manual_bonus_override", False)))
+                facility_tax_spin.setValue(float(profile.get("facility_tax_pct", 0.0) or 0.0))
+                if structure != "custom" and not manual_override_check.isChecked():
+                    load_official_structure_values()
+                else:
+                    for key, spin in custom_spins.items():
+                        spin.setValue(float(profile.get(key, 0.0) or 0.0))
                 for key, spin in implant_spins.items():
                     spin.setValue(float(profile.get(key, 0.0) or 0.0))
                 rigs = profile.get("rigs", []) if isinstance(profile.get("rigs"), list) else []
@@ -1384,41 +1623,59 @@ class IndustryProductionWidget(QWidget):
 
         def structure_changed(_index: int) -> None:
             if not reading_form["value"]:
+                if not manual_override_check.isChecked():
+                    load_official_structure_values()
                 repopulate_rig_presets(preserve=False)
             update_role_summary()
+
+        def manual_override_changed(_checked: bool) -> None:
+            if not reading_form["value"] and not manual_override_check.isChecked():
+                load_official_structure_values()
+            update_role_summary()
+
+        def save_profiles() -> None:
+            write_form(current_index["value"])
+            normalized = normalize_station_profiles(working)
+            self.config.set("industry_station_profiles", normalized)
+            valid_ids = {str(profile.get("id")) for profile in normalized}
+            default_id = str(self.config.get("industry_default_station_profile_id", "") or "")
+            if default_id not in valid_ids:
+                self.config.set("industry_default_station_profile_id", str(normalized[0].get("id")))
+            for code in self.CONSTRUCTION_ORDER:
+                selected = str(self.config.get(f"industry_station_profile_{code}", "") or "")
+                if selected and selected not in valid_ids:
+                    self.config.set(f"industry_station_profile_{code}", "")
+            reprocessing = str(self.config.get("industry_station_profile_reprocessing", "") or "")
+            if reprocessing and reprocessing not in valid_ids:
+                self.config.set("industry_station_profile_reprocessing", "")
+            self._refresh_station_profile_combos()
+            self.stationProfilesChanged.emit()
+            self._queue_calculation()
+            dialog.accept()
+
+        def dialog_finished(_result: int) -> None:
+            if self._station_profiles_dialog is dialog:
+                self._station_profiles_dialog = None
 
         profile_combo.currentIndexChanged.connect(change_profile)
         add_button.clicked.connect(add_profile)
         delete_button.clicked.connect(delete_profile)
         structure_combo.currentIndexChanged.connect(structure_changed)
         security_combo.currentIndexChanged.connect(lambda _index: update_role_summary())
+        manual_override_check.toggled.connect(manual_override_changed)
+        restore_official_button.clicked.connect(restore_official)
         for spin in custom_spins.values():
             spin.valueChanged.connect(lambda _value: update_role_summary())
         rebuild_combo(0)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(dialog.accept)
+        buttons.accepted.connect(save_profiles)
         buttons.rejected.connect(dialog.reject)
+        dialog.finished.connect(dialog_finished)
         root.addWidget(buttons)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        write_form(current_index["value"])
-        normalized = normalize_station_profiles(working)
-        self.config.set("industry_station_profiles", normalized)
-        valid_ids = {str(profile.get("id")) for profile in normalized}
-        default_id = str(self.config.get("industry_default_station_profile_id", "") or "")
-        if default_id not in valid_ids:
-            self.config.set("industry_default_station_profile_id", str(normalized[0].get("id")))
-        for code in self.CONSTRUCTION_ORDER:
-            selected = str(self.config.get(f"industry_station_profile_{code}", "") or "")
-            if selected and selected not in valid_ids:
-                self.config.set(f"industry_station_profile_{code}", "")
-        reprocessing = str(self.config.get("industry_station_profile_reprocessing", "") or "")
-        if reprocessing and reprocessing not in valid_ids:
-            self.config.set("industry_station_profile_reprocessing", "")
-        self._refresh_station_profile_combos()
-        self.stationProfilesChanged.emit()
-        self._queue_calculation()
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
 
     @staticmethod
     def _duration(seconds: int | None) -> str:
@@ -1730,7 +1987,7 @@ class IndustryProductionWidget(QWidget):
             self._calculation_pending_visible = False
             QTimer.singleShot(20, lambda: self.calculate_plan(show_progress=pending_visible))
 
-    def calculate_plan(self, _checked: bool = False, *, show_progress: bool = True) -> None:
+    def calculate_plan(self, _checked: bool = False, *, show_progress: bool = False) -> None:
         type_id = self.item_combo.currentData()
         if type_id is None or not self.database.is_ready():
             return
@@ -1746,13 +2003,43 @@ class IndustryProductionWidget(QWidget):
         te_overrides = self._te_overrides()
         default_me = int(self.default_me_spin.value())
         default_te = int(self.default_te_spin.value())
-        available = dict(self._owned_quantities() or {})
+        # 1.0 Industrialist treats production stations as physical warehouses.
+        # Snapshot every location before leaving the GUI thread so the worker can
+        # decide what is local/remote without ever touching Qt widgets.
+        inventory_snapshot = {
+            int(location_id): {int(item_id): int(amount) for item_id, amount in values.items()}
+            for location_id, values in self._inventory_by_location.items()
+        }
+        incoming_snapshot = {
+            int(location_id): {int(item_id): int(amount) for item_id, amount in values.items()}
+            for location_id, values in self._incoming_by_location.items()
+        }
+        global_inventory_location = int(self.inventory_location_combo.currentData() or 0)
+        station_locations = {code: int(self._station_location_id(code)) for code in self.CONSTRUCTION_ORDER}
+        if global_inventory_location > 0:
+            scope_locations = {global_inventory_location} | {value for value in station_locations.values() if value > 0}
+        else:
+            scope_locations = set(inventory_snapshot) | set(incoming_snapshot)
+        available = aggregate_all_locations({
+            location_id: values for location_id, values in inventory_snapshot.items() if location_id in scope_locations
+        })
+        for location_id in scope_locations:
+            for item_id, amount in incoming_snapshot.get(location_id, {}).items():
+                available[item_id] = int(available.get(item_id, 0)) + int(amount)
+        blueprints_snapshot = [dict(value) for value in self._character_blueprints]
         acquired = self._manual_acquired_type_ids(root_type_id, quantity)
         manufacturing_profile = copy.deepcopy(self._selected_station_profile("manufacturing"))
         reaction_profile = copy.deepcopy(self._selected_station_profile("reaction"))
         industry_level = int(self._skill_levels.get(self.INDUSTRY_SKILL_ID, 0))
         advanced_level = int(self._skill_levels.get(self.ADVANCED_INDUSTRY_SKILL_ID, 0))
         reactions_level = int(self._skill_levels.get(self.REACTIONS_SKILL_ID, 0))
+        # Keep the exact stock/location snapshot used by this calculation.
+        # Logistics must explain this plan, not a newer ESI refresh that may
+        # finish while the worker is still calculating.
+        self._last_plan_inventory_snapshot = copy.deepcopy(inventory_snapshot)
+        self._last_plan_incoming_snapshot = copy.deepcopy(incoming_snapshot)
+        self._last_plan_scope_locations = set(scope_locations)
+        self._last_plan_station_locations = dict(station_locations)
         self._calculation_generation += 1
         generation = self._calculation_generation
         self._active_calculation_visible = bool(show_progress)
@@ -1768,6 +2055,58 @@ class IndustryProductionWidget(QWidget):
                 if value > last_value:
                     last_value = value
                     self.background_tasks.post(self._calculation_progress_update, generation, value)
+
+            def activity_location(activity_id: int | None) -> int:
+                return int(station_locations.get("reaction" if int(activity_id or 0) == REACTION_ACTIVITY_ID else "manufacturing", 0) or 0)
+
+            def available_for(type_id: int, recipe, parent_ids: tuple[int, ...]) -> int:  # type: ignore[no-untyped-def]
+                # In "Todos os locais" mode every owned copy can satisfy the
+                # chain and Logistics tells the player what must be moved. With a
+                # specific warehouse selected, only that warehouse plus the two
+                # configured production locations are considered.
+                relevant = set(scope_locations)
+                if not relevant:
+                    return 0
+                total = 0
+                for location_id in relevant:
+                    total += int(inventory_snapshot.get(location_id, {}).get(int(type_id), 0) or 0)
+                    total += int(incoming_snapshot.get(location_id, {}).get(int(type_id), 0) or 0)
+                return total
+
+            def blueprint_efficiency(type_id: int, recipe, required_runs: int):  # type: ignore[no-untyped-def]
+                if int(getattr(recipe, "activity_id", 0) or 0) != MANUFACTURING_ACTIVITY_ID:
+                    return None
+                blueprint_type_id = int(getattr(recipe, "blueprint_type_id", 0) or 0)
+                if blueprint_type_id <= 0:
+                    return None
+                preferred_location = activity_location(MANUFACTURING_ACTIVITY_ID)
+                candidates: list[tuple[int, int, int, int, bool]] = []
+                grouped_runs: dict[tuple[int, int, int], int] = {}
+                for blueprint in blueprints_snapshot:
+                    try:
+                        if int(blueprint.get("type_id", 0) or 0) != blueprint_type_id:
+                            continue
+                        location_id = int(blueprint.get("location_id", 0) or 0)
+                        me = min(10, max(0, int(blueprint.get("material_efficiency", 0) or 0)))
+                        te = min(20, max(0, int(blueprint.get("time_efficiency", 0) or 0)))
+                        runs = int(blueprint.get("runs", 0) or 0)
+                        quantity_flag = int(blueprint.get("quantity", 0) or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    is_bpo = quantity_flag == -1 or runs == -1
+                    if is_bpo:
+                        candidates.append((1 if location_id == preferred_location else 0, me, te, 2_147_483_647, True))
+                    elif runs > 0:
+                        key = (location_id, me, te)
+                        grouped_runs[key] = grouped_runs.get(key, 0) + runs
+                for (location_id, me, te), runs in grouped_runs.items():
+                    if runs >= max(1, int(required_runs)):
+                        candidates.append((1 if location_id == preferred_location else 0, me, te, runs, False))
+                if not candidates:
+                    return None
+                candidates.sort(key=lambda value: (value[0], value[1], value[2], value[4], value[3]), reverse=True)
+                best = candidates[0]
+                return int(best[1]), int(best[2])
 
             plan = self.database.build_plan(
                 root_type_id,
@@ -1792,6 +2131,8 @@ class IndustryProductionWidget(QWidget):
                 reaction_time_reductions_for_product=lambda product: activity_reductions(
                     reaction_profile, "reaction_time", product
                 ),
+                available_quantity_resolver=available_for,
+                blueprint_efficiency_resolver=blueprint_efficiency,
                 progress=report,
             )
             return generation, plan
@@ -1831,6 +2172,85 @@ class IndustryProductionWidget(QWidget):
                 return f"{amount / divisor:.2f} {suffix} ISK"
         return f"{amount:.0f} ISK"
 
+    def _job_fee_signature(self, plan: ProductionPlan) -> tuple[object, ...]:
+        values: list[object] = [int(plan.root_type_id), int(plan.target_quantity)]
+        for code in self.CONSTRUCTION_ORDER:
+            profile = self._selected_station_profile(code)
+            values.extend((
+                code,
+                str(profile.get("id") or ""),
+                int(profile.get("solar_system_id", 0) or 0),
+                round(float(profile.get("facility_tax_pct", 0.0) or 0.0), 4),
+                str(profile.get("structure_type") or ""),
+            ))
+        values.extend((int(row.type_id), int(row.runs or 0)) for row in plan.rows if row.runs is not None)
+        return tuple(values)
+
+    def _calculate_industry_job_fees(
+        self,
+        plan: ProductionPlan,
+        adjusted_prices: dict[int, float],
+        cost_indices: dict[int, dict[str, float]],
+        manufacturing_profile: dict[str, object],
+        reaction_profile: dict[str, object],
+    ) -> tuple[float, bool, float, float]:
+        """Estimate current EVE job installation fees from EIV + SCI + taxes.
+
+        Formula: EIV * ((SCI * structure-cost multiplier) + facility tax +
+        4% SCC surcharge). Alpha clone tax is deliberately not assumed.
+        """
+        total = 0.0
+        manufacturing_total = 0.0
+        reaction_total = 0.0
+        complete = True
+        for row in plan.rows:
+            runs = int(row.runs or 0)
+            if runs <= 0 or int(row.activity_id or 0) not in {MANUFACTURING_ACTIVITY_ID, REACTION_ACTIVITY_ID}:
+                continue
+            recipe = self.database.recipe_for_product(int(row.type_id))
+            if recipe is None:
+                complete = False
+                continue
+            eiv_per_run = 0.0
+            for material_type_id, base_quantity in self.database.materials_for_recipe(recipe):
+                adjusted = float(adjusted_prices.get(int(material_type_id), 0.0) or 0.0)
+                if adjusted <= 0.0:
+                    complete = False
+                    continue
+                eiv_per_run += adjusted * int(base_quantity)
+            eiv = eiv_per_run * runs
+            if eiv <= 0.0:
+                complete = False
+                continue
+            profile = reaction_profile if int(row.activity_id or 0) == REACTION_ACTIVITY_ID else manufacturing_profile
+            system_id = int(profile.get("solar_system_id", 0) or 0)
+            activity_name = "reaction" if int(row.activity_id or 0) == REACTION_ACTIVITY_ID else "manufacturing"
+            sci_values = cost_indices.get(system_id, {}) if system_id > 0 else {}
+            sci = float(sci_values.get(activity_name, 0.0) or 0.0)
+            if system_id <= 0 or activity_name not in sci_values:
+                complete = False
+            structure_cost_reduction_pct = (
+                official_structure_bonus(profile, "manufacturing_cost_pct")
+                if activity_name == "manufacturing"
+                else 0.0
+            )
+            facility_tax_pct = float(profile.get("facility_tax_pct", 0.0) or 0.0)
+            if str(profile.get("structure_type") or "").casefold() == "npc":
+                facility_tax_pct = NPC_FACILITY_TAX_PCT
+            fee_result = industry_job_installation_fee(
+                eiv,
+                sci,
+                structure_cost_reduction_pct=structure_cost_reduction_pct,
+                facility_tax_pct=facility_tax_pct,
+            )
+            fee = fee_result.total
+            total += fee
+            if activity_name == "reaction":
+                reaction_total += fee
+            else:
+                manufacturing_total += fee
+        return total, complete, manufacturing_total, reaction_total
+
     def _render_market_estimate(self, plan: ProductionPlan) -> None:
         costs = self._market_cost_inputs(plan)
         root_quote = self._jita_quotes.get(int(plan.root_type_id))
@@ -1840,50 +2260,87 @@ class IndustryProductionWidget(QWidget):
         base_cost = sum(
             float(self._jita_quotes[type_id].sell_price) * int(required)
             for type_id, (required, _missing) in costs.items()
-            if float(self._jita_quotes[type_id].sell_price) > 0
+            if type_id in self._jita_quotes and float(self._jita_quotes[type_id].sell_price) > 0
         )
         missing_cost = sum(
             float(self._jita_quotes[type_id].sell_price) * int(missing)
             for type_id, (_required, missing) in costs.items()
-            if float(self._jita_quotes[type_id].sell_price) > 0
+            if type_id in self._jita_quotes and float(self._jita_quotes[type_id].sell_price) > 0
         )
         sale_value = float(root_quote.sell_price) * int(plan.target_quantity) if root_quote is not None else 0.0
-        margin = sale_value - base_cost
+        job_fees = max(0.0, float(self._industry_job_fee_total))
+        economic_cost = base_cost + job_fees
+        cash_needed = missing_cost + job_fees
+        margin = sale_value - economic_cost
         self.market_estimate_label.setText(self.tr(
             "industrial_market_summary",
             cost=self._isk(base_cost),
-            missing=self._isk(missing_cost),
+            cash=self._isk(cash_needed),
+            jobs=self._isk(job_fees),
             sale=self._isk(sale_value),
             margin=self._isk(abs(margin)),
             sign="+" if margin >= 0 else "-",
         ))
-        self.market_estimate_label.setToolTip(self.tr("industrial_market_tooltip"))
+        tooltip = self.tr("industrial_market_tooltip")
+        if not self._industry_job_fee_complete:
+            tooltip += "\n" + self.tr("industrial_market_job_fee_partial")
+        self.market_estimate_label.setToolTip(tooltip)
 
     def _update_market_estimate(self, plan: ProductionPlan) -> None:
         costs = self._market_cost_inputs(plan)
-        signature = tuple(sorted({int(plan.root_type_id), *costs.keys()}))
-        self._jita_quote_signature = signature
+        quote_signature = tuple(sorted({int(plan.root_type_id), *costs.keys()}))
+        fee_signature = self._job_fee_signature(plan)
+        self._jita_quote_signature = quote_signature
+        self._industry_job_fee_signature = fee_signature
         now = time.monotonic()
-        fresh = bool(signature) and all(type_id in self._jita_quotes for type_id in signature) and (now - self._jita_quotes_updated_at) < 300.0
-        if fresh:
+        fresh_quotes = bool(quote_signature) and all(type_id in self._jita_quotes for type_id in quote_signature) and (now - self._jita_quotes_updated_at) < 300.0
+        fresh_fee = bool(getattr(self, "_industry_job_fee_updated_at", 0.0)) and (now - float(getattr(self, "_industry_job_fee_updated_at", 0.0))) < 300.0 and getattr(self, "_industry_job_fee_rendered_signature", ()) == fee_signature
+        if fresh_quotes and fresh_fee:
             self._render_market_estimate(plan)
             return
         self.market_estimate_label.setText(self.tr("industrial_market_loading"))
         if self.background_tasks.is_active("industry_jita_prices"):
             return
 
-        def work() -> tuple[tuple[int, ...], dict[int, JitaMarketQuote]]:
-            return signature, fetch_jita_quotes(signature)
+        manufacturing_profile = copy.deepcopy(self._selected_station_profile("manufacturing"))
+        reaction_profile = copy.deepcopy(self._selected_station_profile("reaction"))
+        plan_snapshot = plan
+
+        def work() -> tuple[tuple[int, ...], tuple[object, ...], dict[int, JitaMarketQuote], float, bool, float, float]:
+            quotes = fetch_jita_quotes(quote_signature)
+            adjusted: dict[int, float] = {}
+            indices: dict[int, dict[str, float]] = {}
+            if self.esi_client is not None:
+                try:
+                    adjusted = self.esi_client.market_adjusted_prices()
+                    indices = self.esi_client.industry_system_cost_indices()
+                except Exception:
+                    adjusted = {}
+                    indices = {}
+            fees, complete, manufacturing_fees, reaction_fees = self._calculate_industry_job_fees(
+                plan_snapshot,
+                adjusted,
+                indices,
+                manufacturing_profile,
+                reaction_profile,
+            )
+            return quote_signature, fee_signature, quotes, fees, complete, manufacturing_fees, reaction_fees
 
         def complete(payload: object) -> None:
-            if not isinstance(payload, tuple) or len(payload) != 2:
+            if not isinstance(payload, tuple) or len(payload) != 7:
                 return
-            returned_signature, quotes = payload
+            returned_quotes, returned_fees, quotes, fees, fee_complete, manufacturing_fees, reaction_fees = payload
             if not isinstance(quotes, dict):
                 return
             self._jita_quotes.update({int(key): value for key, value in quotes.items() if isinstance(value, JitaMarketQuote)})
             self._jita_quotes_updated_at = time.monotonic()
-            if tuple(returned_signature) == self._jita_quote_signature and self._current_plan is not None:
+            if tuple(returned_fees) == self._industry_job_fee_signature:
+                self._industry_job_fee_total = max(0.0, float(fees or 0.0))
+                self._industry_job_fee_complete = bool(fee_complete)
+                self._industry_job_fee_updated_at = time.monotonic()
+                self._industry_job_fee_rendered_signature = tuple(returned_fees)
+                self._industry_job_fee_breakdown = (float(manufacturing_fees or 0.0), float(reaction_fees or 0.0))
+            if tuple(returned_quotes) == self._jita_quote_signature and self._current_plan is not None:
                 self._render_market_estimate(self._current_plan)
             elif self._current_plan is not None:
                 QTimer.singleShot(0, lambda: self._update_market_estimate(self._current_plan) if self._current_plan is not None else None)
@@ -1950,12 +2407,176 @@ class IndustryProductionWidget(QWidget):
                 box.setVisible(False)
         finally:
             self._refreshing_table = False
+        self._last_logistics_rows = []
+        if hasattr(self, "logistics_table"):
+            self.logistics_table.setRowCount(0)
+        if hasattr(self, "logistics_summary_label"):
+            self.logistics_summary_label.setText(self.tr("industrial_logistics_empty"))
         self._set_copy_enabled(False)
         self.market_estimate_label.setText(self.tr("industrial_market_waiting"))
         for button in self.resource_clear_buttons.values():
             button.setEnabled(False)
         for button in self.construction_clear_buttons.values():
             button.setEnabled(False)
+
+    def _render_logistics(self, plan: ProductionPlan) -> None:
+        """Explain which already-owned/planned materials must move between sites.
+
+        This allocator intentionally works from the exact inventory/job snapshot
+        used by build_plan(). It never invents hauling for materials that still
+        need to be bought or mined.
+        """
+        row_by_type = {int(row.type_id): row for row in plan.rows}
+        stock = {
+            int(location_id): {int(type_id): max(0, int(quantity)) for type_id, quantity in values.items()}
+            for location_id, values in self._last_plan_inventory_snapshot.items()
+            if int(location_id) in self._last_plan_scope_locations
+        }
+        incoming = {
+            int(location_id): {int(type_id): max(0, int(quantity)) for type_id, quantity in values.items()}
+            for location_id, values in self._last_plan_incoming_snapshot.items()
+            if int(location_id) in self._last_plan_scope_locations
+        }
+        planned: dict[tuple[int, int], int] = {}
+        for row in plan.rows:
+            if row.runs is None or int(row.produced_quantity) <= 0:
+                continue
+            code = "reaction" if int(row.activity_id or 0) == REACTION_ACTIVITY_ID else "manufacturing"
+            location_id = int(self._last_plan_station_locations.get(code, 0) or 0)
+            if location_id > 0:
+                planned[(location_id, int(row.type_id))] = max(0, int(row.produced_quantity))
+
+        transfers: dict[tuple[int, int, int, str], int] = {}
+
+        def consume(pool: dict[int, dict[int, int]], location_id: int, type_id: int, quantity: int) -> int:
+            if quantity <= 0 or location_id <= 0:
+                return 0
+            available = max(0, int(pool.get(location_id, {}).get(type_id, 0) or 0))
+            used = min(available, quantity)
+            if used:
+                pool.setdefault(location_id, {})[type_id] = available - used
+            return used
+
+        def add_transfer(type_id: int, quantity: int, source: int, target: int, source_kind: str) -> None:
+            if quantity <= 0 or source <= 0 or target <= 0 or source == target:
+                return
+            key = (int(type_id), int(source), int(target), str(source_kind))
+            transfers[key] = transfers.get(key, 0) + int(quantity)
+
+        def remote_locations(type_id: int, target: int, pool: dict[int, dict[int, int]]) -> list[int]:
+            return sorted(
+                (
+                    location_id for location_id in self._last_plan_scope_locations
+                    if location_id != target and int(pool.get(location_id, {}).get(type_id, 0) or 0) > 0
+                ),
+                key=lambda location_id: self._location_name(location_id).casefold(),
+            )
+
+        # Process parents from deepest construction stage toward the final item.
+        # This makes each stage reserve the inputs it actually consumes before a
+        # later edge can reuse the same stock on paper.
+        edges = sorted(
+            plan.edges,
+            key=lambda edge: int(row_by_type.get(int(edge.parent_type_id)).depth if row_by_type.get(int(edge.parent_type_id)) else 0),
+            reverse=True,
+        )
+        for edge in edges:
+            parent = row_by_type.get(int(edge.parent_type_id))
+            if parent is None or parent.runs is None or int(parent.runs) <= 0:
+                continue
+            parent_code = "reaction" if int(parent.activity_id or 0) == REACTION_ACTIVITY_ID else "manufacturing"
+            target = int(self._last_plan_station_locations.get(parent_code, 0) or 0)
+            if target <= 0:
+                continue
+            type_id = int(edge.material_type_id)
+            need = max(0, int(edge.quantity))
+            if need <= 0:
+                continue
+
+            # 1) Inventory and active-job output already at the consuming site.
+            need -= consume(stock, target, type_id, need)
+            need -= consume(incoming, target, type_id, need)
+
+            # 2) Remote owned inventory and remote active-job output.
+            for source in remote_locations(type_id, target, stock):
+                if need <= 0:
+                    break
+                used = consume(stock, source, type_id, need)
+                add_transfer(type_id, used, source, target, self.tr("industrial_logistics_source_stock"))
+                need -= used
+            for source in remote_locations(type_id, target, incoming):
+                if need <= 0:
+                    break
+                used = consume(incoming, source, type_id, need)
+                add_transfer(type_id, used, source, target, self.tr("industrial_logistics_source_job"))
+                need -= used
+
+            # 3) Output PEARL plans to manufacture/react at another production site.
+            if need > 0:
+                child = row_by_type.get(type_id)
+                if child is not None and child.runs is not None and int(child.runs) > 0:
+                    child_code = "reaction" if int(child.activity_id or 0) == REACTION_ACTIVITY_ID else "manufacturing"
+                    source = int(self._last_plan_station_locations.get(child_code, 0) or 0)
+                    key = (source, type_id)
+                    available = max(0, int(planned.get(key, 0) or 0))
+                    used = min(available, need)
+                    if used:
+                        planned[key] = available - used
+                        add_transfer(type_id, used, source, target, self.tr("industrial_logistics_source_planned"))
+                        need -= used
+
+        rows: list[tuple[str, int, str, str, str, float]] = []
+        for (type_id, source, target, source_kind), quantity in transfers.items():
+            product = self.database.product(type_id)
+            name = product.name if product is not None else str(type_id)
+            volume = max(0.0, float(self.database.type_volume(type_id))) * int(quantity)
+            rows.append((name, int(quantity), self._location_name(source), self._location_name(target), source_kind, volume))
+        rows.sort(key=lambda value: (value[3].casefold(), value[2].casefold(), value[0].casefold(), value[4].casefold()))
+        self._last_logistics_rows = rows
+        self.logistics_table.setRowCount(len(rows))
+        total_volume = 0.0
+        for row_index, values in enumerate(rows):
+            total_volume += float(values[5])
+            display = (
+                values[0],
+                self._number(values[1]),
+                values[2],
+                values[3],
+                values[4],
+                f"{float(values[5]):,.2f} m³".replace(",", "X").replace(".", ",").replace("X", "."),
+            )
+            for column, text in enumerate(display):
+                item = QTableWidgetItem(str(text))
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                if column in {1, 5}:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                else:
+                    item.setToolTip(str(text))
+                self.logistics_table.setItem(row_index, column, item)
+        if rows:
+            self.logistics_summary_label.setText(self.tr(
+                "industrial_logistics_summary",
+                transfers=len(rows),
+                volume=f"{total_volume:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."),
+            ))
+        else:
+            self.logistics_summary_label.setText(self.tr("industrial_logistics_empty"))
+        self.copy_logistics_button.setEnabled(bool(rows))
+
+    def _copy_logistics(self) -> None:
+        if not self._last_logistics_rows:
+            return
+        lines = ["\t".join((
+            self.tr("industrial_logistics_item"),
+            self.tr("industrial_logistics_quantity"),
+            self.tr("industrial_logistics_from"),
+            self.tr("industrial_logistics_to"),
+            self.tr("industrial_logistics_source"),
+            self.tr("industrial_logistics_volume"),
+        ))]
+        for name, quantity, source, target, source_kind, volume in self._last_logistics_rows:
+            lines.append(f"{name}\t{int(quantity)}\t{source}\t{target}\t{source_kind}\t{float(volume):.2f}")
+        self._copy_to_clipboard("\n".join(lines))
 
     def _render_plan(self, plan: ProductionPlan) -> None:
         self._refreshing_table = True
@@ -1969,7 +2590,7 @@ class IndustryProductionWidget(QWidget):
                 rows = self._rows_for_resource(code)
                 table.setRowCount(len(rows))
                 for row_index, row in enumerate(rows):
-                    owned = self._owned_quantity(row.type_id)
+                    owned = int(row.available_quantity)
                     satisfied = int(row.build_quantity) <= 0
                     partial = not satisfied and owned is not None and owned > 0
                     table.setCellWidget(
@@ -2002,7 +2623,7 @@ class IndustryProductionWidget(QWidget):
                 rows = self._rows_for_construction(code)
                 table.setRowCount(len(rows))
                 for row_index, row in enumerate(rows):
-                    owned = self._owned_quantity(row.type_id)
+                    owned = int(row.available_quantity)
                     satisfied = int(row.build_quantity) <= 0
                     partial = not satisfied and owned is not None and owned > 0
                     table.setCellWidget(
@@ -2058,6 +2679,7 @@ class IndustryProductionWidget(QWidget):
                     levels=max_depth + 1,
                 )
             )
+            self._render_logistics(plan)
             self._set_copy_enabled(bool(plan.rows))
             for code, (_box, _table, button) in self.resource_groups.items():
                 button.setEnabled(bool(self._rows_for_resource(code)))
@@ -2084,7 +2706,8 @@ class IndustryProductionWidget(QWidget):
             return
         dialog = QDialog(self)
         dialog.setWindowTitle(self.tr("industrial_me_te_dialog_title", item=plan_row.name))
-        dialog.setModal(True)
+        dialog.setModal(False)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         layout = QGridLayout(dialog)
         me_spin = QSpinBox()
         me_spin.setRange(0, 10)
@@ -2097,18 +2720,22 @@ class IndustryProductionWidget(QWidget):
         layout.addWidget(QLabel(self.tr("industrial_te_label")), 1, 0)
         layout.addWidget(te_spin, 1, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(dialog.accept)
+
+        def save_efficiency() -> None:
+            for config_key, value in (("industry_me_overrides", me_spin.value()), ("industry_te_overrides", te_spin.value())):
+                raw = self.config.get(config_key, {})
+                overrides = dict(raw) if isinstance(raw, dict) else {}
+                overrides[str(type_id)] = int(value)
+                self.config.set(config_key, overrides, save=False)
+            self.config.save()
+            self._queue_calculation()
+            dialog.accept()
+
+        buttons.accepted.connect(save_efficiency)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons, 2, 0, 1, 2)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        for config_key, value in (("industry_me_overrides", me_spin.value()), ("industry_te_overrides", te_spin.value())):
-            raw = self.config.get(config_key, {})
-            overrides = dict(raw) if isinstance(raw, dict) else {}
-            overrides[str(type_id)] = int(value)
-            self.config.set(config_key, overrides, save=False)
-        self.config.save()
-        self._queue_calculation()
+        dialog.show()
+        dialog.raise_()
 
     def _resource_copy_text(self, codes: Iterable[str]) -> str:
         lines: list[str] = []

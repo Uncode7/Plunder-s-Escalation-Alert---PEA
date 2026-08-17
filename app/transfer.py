@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable
+from typing import Iterable
 
 TRANSFER_FORMAT = "PEA escalation transfer"
 TRANSFER_VERSION = 1

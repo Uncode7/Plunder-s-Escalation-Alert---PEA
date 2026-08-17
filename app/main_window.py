@@ -7,7 +7,6 @@ import locale
 import re
 import time
 import uuid
-import sys
 from collections import Counter
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
@@ -16,7 +15,7 @@ from typing import Callable, Iterable
 
 LOGGER = logging.getLogger(__name__)
 
-from PySide6.QtCore import QByteArray, QEvent, QLocale, QMetaObject, QProcess, QThread, QTimer, Qt, QUrl
+from PySide6.QtCore import QByteArray, QEvent, QLocale, QMetaObject, QThread, QTimer, Qt, QUrl
 from PySide6.QtGui import QAction, QCloseEvent, QColor, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -26,7 +25,6 @@ from PySide6.QtWidgets import (
     QCompleter,
     QDialog,
     QFileDialog,
-    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -145,16 +143,13 @@ from .navigation import (
     JUMP_PROFILES,
     HybridStep,
     distance_ly,
-    gate_route,
     is_highsec_system,
     jump_profile_range_ly,
     jump_ship_can_enter_highsec,
-    plan_black_ops_route,
     plan_gate_multi_stop_route,
     plan_gate_route_with_ansiblex,
     plan_hybrid_jump_route,
     plan_hybrid_multi_stop_route,
-    plan_multi_stop_route,
     plan_cyno_support_route,
     pharolux_support_options,
 )
@@ -649,7 +644,7 @@ class MainWindow(QMainWindow):
     def _drain_background_tasks(self) -> None:
         # Only this GUI-thread timer executes completion callbacks. Worker
         # threads never own or manipulate Qt objects.
-        self.background_tasks.drain()
+        self.background_tasks.drain(maximum=24, time_budget_ms=8.0)
 
     def tr(self, key: str, **values: object) -> str:
         return translate(self.language, key, **values)
@@ -1134,7 +1129,7 @@ class MainWindow(QMainWindow):
 
         language_box = QHBoxLayout()
         self.language_label = QLabel()
-        self.language_combo = QComboBox()
+        self.language_combo = ClickOnlyComboBox()
         for code, name in LANGUAGE_OPTIONS:
             self.language_combo.addItem(name, code)
         self.language_combo.setMinimumWidth(160)
@@ -2712,7 +2707,7 @@ class MainWindow(QMainWindow):
         manual_layout.setContentsMargins(8, 7, 8, 7)
         manual_layout.setSpacing(6)
         self.manual_escalation_type_label = QLabel()
-        self.manual_escalation_type_combo = QComboBox()
+        self.manual_escalation_type_combo = ClickOnlyComboBox()
         self.manual_escalation_type_combo.setEditable(True)
         for escalation_type in ("10-10", "9-10", "8-10", "7-10"):
             self.manual_escalation_type_combo.addItem(escalation_type)
@@ -3025,7 +3020,7 @@ class MainWindow(QMainWindow):
         self.navigation_origin_label = QLabel()
         # A standard combo avoids the tiny detached-looking popup produced by
         # the previous custom source selector on some Windows styles.
-        self.navigation_origin_combo = QComboBox()
+        self.navigation_origin_combo = ClickOnlyComboBox()
         self.navigation_origin_combo.setMaxVisibleItems(8)
         self.navigation_origin_combo.setMinimumWidth(168)
         self.navigation_origin_combo.setSizePolicy(
@@ -7172,7 +7167,7 @@ class MainWindow(QMainWindow):
             custom_path = str(profile.get("custom_sound_path", "") or "")
             self.channel_custom_paths[channel] = custom_path
 
-            combo = QComboBox()
+            combo = ClickOnlyComboBox()
             self._populate_sound_combo(combo, preset)
             combo.currentIndexChanged.connect(lambda _index, name=channel: self.on_channel_sound_changed(name))
             self.channel_table.setCellWidget(row, 2, combo)
@@ -8442,6 +8437,76 @@ class MainWindow(QMainWindow):
         self.refresh_killfeed_reference_characters()
         if hasattr(self, "map_tool") and not preserve_navigation_display:
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=False))
+
+    def refresh_esi_location_labels(self) -> None:
+        """Update location-dependent labels without rebuilding every ESI consumer.
+
+        The 10-second location poll used to repopulate Teamwork, Industry, buyer,
+        intel, killfeed and six combo boxes. That work is unrelated to a system
+        name change and caused visible 0.5-0.8 s GUI stalls on the user's setup.
+        """
+        if not hasattr(self, "navigation_origin_combo"):
+            return
+        characters = self._esi_characters()
+        by_id = {int(item.get("character_id", 0) or 0): item for item in characters}
+        combos = (
+            self.navigation_destination_character_combo,
+            self.escalation_origin_character_combo,
+            self.escalation_destination_character_combo,
+            self.esi_manage_character_combo,
+        )
+        for combo in combos:
+            combo.blockSignals(True)
+            try:
+                for index in range(combo.count()):
+                    try:
+                        character_id = int(combo.itemData(index) or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    character = by_id.get(character_id)
+                    if character is None:
+                        continue
+                    name = str(character.get("name", character_id))
+                    location = str(character.get("current_system_name", "") or "")
+                    combo.setItemText(index, f"{name} — {location or self.tr('location_not_refreshed')}")
+            finally:
+                combo.blockSignals(False)
+
+        self.navigation_origin_combo.blockSignals(True)
+        try:
+            for index in range(self.navigation_origin_combo.count()):
+                data = str(self.navigation_origin_combo.itemData(index) or "")
+                if not data.startswith("character:"):
+                    continue
+                try:
+                    character_id = int(data.split(":", 1)[1])
+                except (TypeError, ValueError):
+                    continue
+                character = by_id.get(character_id)
+                if character is None:
+                    continue
+                name = str(character.get("name", character_id))
+                location = str(character.get("current_system_name", "") or "")
+                self.navigation_origin_combo.setItemText(
+                    index, f"{name} — {location or self.tr('location_not_refreshed')}"
+                )
+        finally:
+            self.navigation_origin_combo.blockSignals(False)
+
+        summary: list[str] = []
+        for character in characters:
+            character_id = int(character.get("character_id", 0) or 0)
+            name = str(character.get("name", character_id))
+            location = str(character.get("current_system_name", "") or "")
+            connected = bool(character.get("esi_connected", bool(str(character.get("refresh_token", "") or ""))))
+            status_text = self.tr("esi_status_connected" if connected else "esi_status_disconnected")
+            status_color = "#69d58b" if connected else "#ef7777"
+            summary.append(
+                f"{html.escape(name)} — {html.escape(location or self.tr('location_not_refreshed'))} — "
+                f'<span style="color:{status_color};font-weight:700">{html.escape(status_text)}</span>'
+            )
+        self.esi_characters_summary.setText("<br>".join(summary) if summary else self.tr("esi_no_characters"))
+        self._update_navigation_send_button_state()
 
     def _navigation_target_text(self, entry: dict[str, object]) -> str:
         system = str(entry.get("system", ""))
@@ -12170,7 +12235,7 @@ class MainWindow(QMainWindow):
                         "system_id": 0,
                         "error": str(exc),
                     })
-            return {"locations": results, "characters": characters}
+            return {"locations": results, "characters": characters, "automatic": bool(automatic)}
 
         self.run_location_task(task)
 
@@ -12800,29 +12865,40 @@ class MainWindow(QMainWindow):
         return entry_id if self._commit_fuel_events([event], update_status=False) else ""
 
     def _apply_buffered_location_ui(self) -> None:
-        """Apply background location results without rebuilding hidden heavy views."""
+        """Apply location changes with a small, timed GUI-only update."""
+        total_started = time.perf_counter()
+        stages: list[tuple[str, float]] = []
+
+        def run_stage(name: str, callback) -> None:  # type: ignore[no-untyped-def]
+            started = time.perf_counter()
+            callback()
+            stages.append((name, (time.perf_counter() - started) * 1000.0))
+
         if hasattr(self, "preview_tool"):
             try:
-                self.preview_tool.refresh_locations()
+                run_stage("preview_locations", self.preview_tool.refresh_locations)
             except RuntimeError:
-                # A preview may be closing while the buffered update is applied.
                 pass
 
-        map_visible = self._is_map_surface_visible()
-        if map_visible:
-            # Let the map signature decide whether a redraw is actually needed.
-            # Character location timestamps change every poll, but the signature
-            # contains only the system, so an unchanged position is effectively free.
-            self.map_tool.sync_dynamic_state(force=False)
-            self.refresh_map_route_context()
+        if self._is_map_surface_visible():
+            run_stage("map_sync", lambda: self.map_tool.sync_dynamic_state(force=False))
+            run_stage("map_context", self.refresh_map_route_context)
 
-        self.refresh_esi_character_widgets(preserve_navigation_display=True)
+        run_stage("esi_location_labels", self.refresh_esi_location_labels)
+        total_ms = (time.perf_counter() - total_started) * 1000.0
+        if total_ms >= 100.0 or any(elapsed >= 75.0 for _name, elapsed in stages):
+            LOGGER.warning(
+                "Location UI apply took %.1f ms (%s)",
+                total_ms,
+                ", ".join(f"{name}={elapsed:.1f}ms" for name, elapsed in stages),
+            )
 
     def on_locations_refreshed(self, result: object) -> None:
         payload = result if isinstance(result, dict) else {}
         results = payload.get("locations", [])
         if not isinstance(results, list):
             results = []
+        automatic = bool(payload.get("automatic", False))
         raw_characters = payload.get("characters", self._esi_characters())
         characters = (
             [dict(item) for item in raw_characters if isinstance(item, dict)]
@@ -12830,6 +12906,7 @@ class MainWindow(QMainWindow):
         )
         errors: list[str] = []
         detected_jumps: list[tuple[dict[str, object], str, str, str]] = []
+        state_changed = False
         origin_value = str(self.navigation_origin_combo.currentData() or "manual")
         tracked_character_id = (
             int(origin_value.split(":", 1)[1])
@@ -12843,42 +12920,47 @@ class MainWindow(QMainWindow):
                 if int(character.get("character_id", 0) or 0) != character_id:
                     continue
                 if location.get("error"):
-                    character["esi_connected"] = False
-                    character["esi_last_error"] = str(location["error"])
-                    errors.append(
-                        f"{character.get('name', character_id)}: {location['error']}"
-                    )
+                    error_text = str(location["error"])
+                    errors.append(f"{character.get('name', character_id)}: {error_text}")
+                    if bool(character.get("esi_connected", True)) or str(character.get("esi_last_error", "") or "") != error_text:
+                        character["esi_connected"] = False
+                        character["esi_last_error"] = error_text
+                        state_changed = True
                 else:
                     system_id = int(location.get("system_id", 0) or 0)
-                    previous_system = str(
-                        character.get("current_system_name", "") or ""
-                    ).upper()
+                    previous_system_id = int(character.get("current_system_id", 0) or 0)
+                    previous_system = str(character.get("current_system_name", "") or "").upper()
                     previous_updated_at = str(character.get("location_updated_at", "") or "")
-                    current_system = (
-                        self.universe.system_name(system_id) or str(system_id)
-                    ).upper()
+                    current_system = (self.universe.system_name(system_id) or str(system_id)).upper()
+                    location_changed = previous_system_id != system_id or previous_system != current_system
+                    connection_changed = not bool(character.get("esi_connected", False)) or bool(character.get("esi_last_error"))
                     if (
-                        character_id == tracked_character_id
+                        location_changed
+                        and character_id == tracked_character_id
                         and previous_system
                         and current_system
                         and previous_system != current_system
                     ):
-                        detected_jumps.append(
-                            (dict(character), previous_system, current_system, previous_updated_at)
-                        )
-                    character["current_system_id"] = system_id
-                    character["current_system_name"] = current_system
-                    character["location_updated_at"] = datetime.now().isoformat(
-                        timespec="seconds"
-                    )
-                    character["esi_connected"] = True
-                    character["esi_last_error"] = ""
+                        detected_jumps.append((dict(character), previous_system, current_system, previous_updated_at))
+                    if location_changed or connection_changed:
+                        character["current_system_id"] = system_id
+                        character["current_system_name"] = current_system
+                        character["location_updated_at"] = datetime.now().isoformat(timespec="seconds")
+                        character["esi_connected"] = True
+                        character["esi_last_error"] = ""
+                        state_changed = True
                 break
-        self._save_esi_characters(characters)
-        QTimer.singleShot(0, self._maybe_advance_sequential_route)
-        # Coalesce preview, map and character widgets into one short buffered
-        # update instead of injecting several expensive redraws at once.
-        self.location_ui_buffer_timer.start()
+
+        # The 0.9.9 diagnostic showed a location poll every ten seconds followed
+        # by repeated UI heartbeat delays.  An unchanged ESI location must not
+        # rewrite config, rebuild every character selector, refresh previews or
+        # ask the detached map to synchronize again.  Real location/connection
+        # changes still take the exact same path immediately.
+        if state_changed:
+            self._save_esi_characters(characters)
+            QTimer.singleShot(0, self._maybe_advance_sequential_route)
+            self.location_ui_buffer_timer.start()
+
         recorded_ids = {
             entry_id
             for character, origin, destination, previous_updated_at in detected_jumps
@@ -12896,10 +12978,10 @@ class MainWindow(QMainWindow):
             self.populate_my_escalations()
             for entry_id in recorded_ids:
                 self.update_history_fuel(entry_id, {})
-        self.navigation_status_label.setText(
-            self.tr("esi_locations_updated")
-            if not errors else self.tr("esi_locations_partial", errors=" | ".join(errors))
-        )
+        if errors:
+            self.navigation_status_label.setText(self.tr("esi_locations_partial", errors=" | ".join(errors)))
+        elif not automatic:
+            self.navigation_status_label.setText(self.tr("esi_locations_updated"))
 
     def _navigation_origin_system(self) -> str:
         origin = str(self.navigation_origin_combo.currentData() or "manual")

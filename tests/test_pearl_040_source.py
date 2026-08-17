@@ -9,7 +9,7 @@ def source(relative: str) -> str:
 
 
 def test_version_and_official_identity_are_current() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
     assert "PEARL" in source("README.md")
 
 
@@ -188,7 +188,7 @@ def test_system_inputs_have_five_item_prefix_autocomplete() -> None:
     assert "Qt.MatchFlag.MatchStartsWith" in main
     assert "completer.setMaxVisibleItems(5)" in main
     assert "_accept_first_system_completion" in main
-    assert "self.navigation_origin_combo = QComboBox()" in main
+    assert "self.navigation_origin_combo = ClickOnlyComboBox()" in main
 
 
 def test_escalation_route_requires_two_without_clearing_previous_plan() -> None:

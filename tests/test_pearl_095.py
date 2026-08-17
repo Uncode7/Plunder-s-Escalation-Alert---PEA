@@ -13,11 +13,11 @@ def source(relative: str) -> str:
 
 
 def test_095_version_identity() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
-    assert "PEARL/0.9.9" in source("app/map_live_data.py")
-    assert "PEARL 0.9.9" in source("build_exe.bat")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert "PEARL 1.0.6" in source("build_exe.bat")
 
 
 def test_station_profiles_cover_manufacturing_reactions_and_future_reprocessing() -> None:
@@ -43,7 +43,7 @@ def test_skills_endpoint_and_scope_are_present() -> None:
     assert 'SKILL_ESI_SCOPE = "esi-skills.read_skills.v1"' in settings
     assert 'f"{ESI_BASE_URL}/characters/{character_id}/skills/"' in esi
     assert "esi-skills.read_skills.v1" in scopes
-    assert "Total de scopes autenticados atualmente:** 12" in scopes
+    assert "Total de scopes autenticados atualmente:** 14" in scopes
 
 
 def test_production_workspace_has_wide_inventory_location_favorites_and_station_profiles() -> None:
@@ -61,9 +61,10 @@ def test_production_workspace_has_wide_inventory_location_favorites_and_station_
 def test_inventory_and_manual_acquired_state_feed_the_recursive_plan() -> None:
     widget = source("app/industry_widget.py")
     data = source("app/industry_data.py")
-    assert "available = dict(self._owned_quantities() or {})" in widget
+    assert "available = aggregate_all_locations" in widget
+    assert "available_quantity_resolver=available_for" in widget
     assert "acquired_type_ids=acquired" in widget
-    assert "build_required = max(0, gross_required - supplied(type_id, gross_required))" in data
+    assert "build_required = max(0, gross_required - supplied(type_id, gross_required, recipe))" in data
     assert "if required_runs <= previous_runs:" in data
     assert "self._queue_calculation()" in widget
 

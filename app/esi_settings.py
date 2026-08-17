@@ -28,6 +28,10 @@ ASSET_ESI_SCOPE = "esi-assets.read_assets.v1"
 ASSET_ESI_SCOPES = (ASSET_ESI_SCOPE,)
 SKILL_ESI_SCOPE = "esi-skills.read_skills.v1"
 SKILL_ESI_SCOPES = (SKILL_ESI_SCOPE,)
+BLUEPRINT_ESI_SCOPE = "esi-characters.read_blueprints.v1"
+BLUEPRINT_ESI_SCOPES = (BLUEPRINT_ESI_SCOPE,)
+INDUSTRY_JOBS_ESI_SCOPE = "esi-industry.read_character_jobs.v1"
+INDUSTRY_JOBS_ESI_SCOPES = (INDUSTRY_JOBS_ESI_SCOPE,)
 CONTACT_ESI_SCOPES = (
     "esi-characters.read_contacts.v1",
     "esi-corporations.read_contacts.v1",
@@ -40,5 +44,7 @@ ESI_SCOPES = (
     + FLEET_ESI_SCOPES
     + ASSET_ESI_SCOPES
     + SKILL_ESI_SCOPES
+    + BLUEPRINT_ESI_SCOPES
+    + INDUSTRY_JOBS_ESI_SCOPES
     + OPTIONAL_STRUCTURE_ESI_SCOPES
 )

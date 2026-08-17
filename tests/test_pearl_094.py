@@ -12,11 +12,11 @@ def source(relative: str) -> str:
 
 
 def test_094_version_identity() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
-    assert "PEARL/0.9.9" in source("app/map_live_data.py")
-    assert "PEARL 0.9.9" in source("build_exe.bat")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert "PEARL 1.0.6" in source("build_exe.bat")
 
 
 def test_production_selector_is_detached_from_the_main_workspace() -> None:
@@ -72,7 +72,7 @@ def test_industry_assets_use_one_explicit_esi_scope() -> None:
     assert 'ASSET_ESI_SCOPE = "esi-assets.read_assets.v1"' in settings
     assert 'f"/characters/{character_id}/assets/"' in esi
     assert "esi-assets.read_assets.v1" in scopes
-    assert "Total de scopes autenticados atualmente:** 12" in scopes
+    assert "Total de scopes autenticados atualmente:** 14" in scopes
     assert "self.config, self.tr, self.background_tasks, self.esi_client, self" in main
 
 

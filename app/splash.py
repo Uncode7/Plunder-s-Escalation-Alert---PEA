@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
 
 from .app_paths import resource_path
@@ -36,10 +36,18 @@ class PearlSplash(QWidget):
 
         image = QLabel(self)
         image.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        splash_path = resource_path("resources", "pearl_splash.png")
         icon_path = resource_path("resources", "pearl.ico")
-        if icon_path.exists():
-            pixmap = QIcon(str(icon_path)).pixmap(180, 180)
+        if splash_path.exists():
+            pixmap = QPixmap(str(splash_path)).scaled(
+                180,
+                180,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
             image.setPixmap(pixmap)
+        elif icon_path.exists():
+            image.setPixmap(QIcon(str(icon_path)).pixmap(180, 180))
         layout.addWidget(image, 0, Qt.AlignmentFlag.AlignCenter)
 
         credit = QLabel(self)

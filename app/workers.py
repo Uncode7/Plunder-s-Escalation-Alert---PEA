@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from .chatlogs import (
     ChatMessage,
@@ -16,7 +16,7 @@ from .chatlogs import (
     is_ignored_market_message,
     read_chat_log_tail,
 )
-from .matcher import AlertMatcher, MatchResult
+from .matcher import AlertMatcher
 
 LOGGER = logging.getLogger(__name__)
 PERFORMANCE_LOGGER = logging.getLogger("pearl.performance")

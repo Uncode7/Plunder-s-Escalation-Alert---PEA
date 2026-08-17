@@ -1,11 +1,79 @@
-## PEARL 0.9.9
+# Changelog
 
-- Consolidated Industrial Works Production and Mining planning, including inventory-aware chain pruning, station profiles, ME/TE, reprocessing and mining requirements.
-- Restored refined minerals, moon materials, ice products and gas to Resource Collection; Mining now consumes the same remaining base-material deficits.
-- Added deterministic space-aware ore/moon/ice/gas selection, rare-source warnings and alternative acquisition guidance.
-- Added Excel/EVE Multi-Buy compatible base/full-chain copy and background Jita 4-4 cost/sale estimates.
-- Made Industrial Works dropdowns wheel-safe, improved layout sizing, and kept automatic ESI refresh/progress UI silent.
-- No authenticated ESI scope was added, removed or changed in 0.9.9 itself.
+## PEARL 1.0.6
+
+- Corrige a falha real mostrada no log da 1.0.5: as hotkeys eram capturadas e o alvo correto era escolhido, porém `SetForegroundWindow` era recusado e o foreground permanecia no cliente anterior.
+- Usa `RegisterHotKey`/`WM_HOTKEY` como entrega principal das hotkeys, mantendo `WH_KEYBOARD_LL` apenas como fallback quando o Windows recusar registrar uma combinação.
+- Restaura `SetFocus` após `SetForegroundWindow` e, no fallback, conecta temporariamente a thread do PEARL tanto ao foreground quanto à thread do cliente alvo; ambos são desconectados imediatamente.
+- `BringWindowToTop` continua proibido e ausente do caminho de ativação por ter causado os congelamentos de vários segundos encontrados na 1.0.3.
+- Separa telemetria de hotswap/shared hotkey (`hotkey:shared`) e ciclo global (`hotkey:cycle`) e preserva a ordem configurada entre clientes que compartilham o mesmo atalho.
+- Nenhum scope ESI foi alterado; continuam 14 scopes autenticados.
+
+## PEARL 1.0.5
+
+- Corrige regressão da 1.0.4 em que hotkeys funcionavam com uma miniatura/PEARL em foreground, mas deixavam de responder depois de clicar diretamente dentro do cliente EVE.
+- O hook dedicado continua isolado da thread Qt, porém o contexto de hotkey passa a confiar primeiro no HWND raiz dos clientes EVE atualmente gerenciados pelo Preview; PID fica apenas como fallback.
+- Mantém removidos `BringWindowToTop`, `SetFocus` e qualquer espera síncrona longa da ativação de clientes.
+- Adiciona testes de regressão para foreground EVE por HWND, PEARL, fallback por PID, janela externa e janela minimizada.
+- Nenhum scope ESI foi alterado; continuam 14 scopes autenticados.
+
+## PEARL 1.0.4
+
+- Corrige o congelamento grave do Preview observado nos logs: `BringWindowToTop` chegou a bloquear a thread de UI por 15,26 s durante troca por hotkey. A chamada síncrona e `SetFocus` foram removidos do caminho de ativação.
+- O fallback de foreground mantém `AttachThreadInput` somente durante uma única chamada `SetForegroundWindow` e desconecta imediatamente.
+- Move o hook global `WH_KEYBOARD_LL` para uma thread Win32 dedicada, isolando hotkeys do event loop Qt e impedindo que stalls da interface atrasem o processamento global do teclado.
+- O refresh periódico de localização deixa de reconstruir Teamwork, Industry, Buyer, Intel, Killfeed e todos os combos ESI; agora atualiza apenas os rótulos dependentes da localização.
+- Limita o lote de callbacks concluídos na thread GUI e registra callbacks/etapas lentas para diagnóstico futuro.
+- Reduz polling de foreground do Preview de 120 ms para 500 ms, animações do mapa para ~30 FPS e captura ao vivo do editor de crop para 4 FPS; remove `DwmFlush` dessa captura.
+- Mantém os mesmos 14 scopes ESI. Nenhum scope foi adicionado, removido ou alterado.
+
+## PEARL 1.0.3
+
+- Corrige a coluna **Estoque** do Industrial Works para mostrar a quantidade total realmente disponível no snapshot ESI, em vez de limitar o valor ao quanto o plano atual precisa consumir.
+- Mantém **Falta** e a poda da cadeia baseadas apenas na parcela de estoque efetivamente utilizada pelo plano.
+- Marcação manual como adquirido deixa de fabricar um falso número de estoque; ela satisfaz o planejamento sem alterar a quantidade ESI exibida.
+- O botão/status de assets agora informa que o endpoint de assets do personagem pode ser cacheado pela CCP por até 1 hora; atualizar repetidamente ou dock/undock não força dados mais novos antes do cache expirar.
+- Adiciona regressões cobrindo os casos 64 em estoque / 20 necessários e mudança de 5000 → 3000 mantendo necessidade de 2561.
+- Nenhum scope ESI foi adicionado, removido ou alterado. Continuam 14 scopes autenticados.
+
+## PEARL 1.0.2
+
+- Fixes startup `ImportError` caused by `DEFAULT_REDIRECT_URI` being removed from the `app.esi` compatibility export surface during the 1.0.1 unused-import cleanup.
+- Adds direct import-contract regression coverage for `app.esi` and `app.main_window`.
+- Re-audits every 1.0.1 removed import for cross-module re-export use.
+- No authenticated ESI scope changed.
+
+## PEARL 1.0.1
+
+- Audited the full source/resource/config surface conservatively and removed only verified redundant generated top-level artifacts and unused imports.
+- Startup splash now prefers a transparent radar/ship PNG instead of rendering the opaque black-square ICO.
+- Remaining main-window combo boxes now ignore mouse-wheel selection changes.
+- Industrial Works automatic recalculation is silent; visible calculation progress is explicitly user-triggered and shares an existing row to prevent layout jumps.
+- Added external-window isolation policy coverage for Preview switching and inactive-client minimization.
+- ESI scope set remains unchanged at 14.
+
+## PEARL 1.0.0
+
+- Introduces the **Industrialist** workflow: physical production locations are persistent station profiles and category warehouses, with location-aware stock and a dedicated Logistics transfer plan.
+- Adds personal Blueprint and Industry Job ESI integration for real blueprint ME/TE/BPC runs and production already in progress. Authenticated scope total increases from 12 to 14.
+- Adds Tech II structure rig presets and corrects engineering/reaction/reprocessing rig bases and security multipliers; official structure role bonuses can be overridden manually and restored.
+- Adds economic material value, cash-to-finish and industry installation-fee estimates using Jita inputs, CCP adjusted prices, current system cost index, structure cost reduction, facility tax and SCC surcharge.
+- Makes Industrial Works configuration dialogs modeless so Preview remains interactive while editing station, rig, ME/TE or ore-variant settings.
+- Removes the old Ctrl+thumbnail minimize action, adds a direct Windows foreground fast path with the proven AttachThreadInput sequence as fallback and adds step-level activation diagnostics.
+- Avoids periodic UI churn when automatic ESI location polling returns unchanged locations.
+
+## 0.9.9
+
+- Restored refined minerals, moon materials and ice products to Production resource collection so Mining is driven by the same remaining base-material deficits.
+- Moved the full-chain copy action beside the base-input copy and kept Excel/EVE Multi-Buy compatible output.
+- Added background Jita 4-4 base-cost, missing-input and sale estimates using batched market aggregates.
+
+# PEARL 0.9.9
+
+- Industrial Works dropdowns are wheel-safe.
+- Clarified storage vs production/manufacturing location labels.
+- Added per-category acquired-item clearing.
+- Expanded/reflowed the Mining Region/Space selector.
 
 # 0.9.8
 

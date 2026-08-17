@@ -15,6 +15,24 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+%PY% tools\check_module_import_contracts.py
+if errorlevel 1 (
+  echo.
+  echo Um contrato de importacao entre modulos do PEARL esta quebrado.
+  pause
+  exit /b 1
+)
+
+echo.
+echo Testando importacao completa da janela principal no ambiente source...
+%PY% -c "import app.main_window; print('app.main_window import OK')"
+if errorlevel 1 (
+  echo.
+  echo A janela principal nao pode ser importada. A compilacao foi cancelada antes do PyInstaller.
+  pause
+  exit /b 1
+)
+
 %PY% tools\check_qt_symbol_imports.py
 if errorlevel 1 (
   echo.
@@ -42,7 +60,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Compilando o PEARL 0.9.9 com Python 3.13...
+echo Compilando o PEARL 1.0.6 com Python 3.13...
 %PY% -m PyInstaller ^
   --noconfirm ^
   --clean ^
@@ -66,7 +84,7 @@ if errorlevel 1 (
 %PY% tools\check_no_webengine_bundle.py
 if errorlevel 1 (
   echo.
-  echo O executavel incluiu Qt WebEngine/Chromium e perderia o ganho de tamanho da 0.9.9.
+  echo O executavel incluiu Qt WebEngine/Chromium e perderia o ganho de tamanho da 1.0.6.
   echo A compilacao foi interrompida para evitar distribuir esse pacote.
   pause
   exit /b 1
@@ -102,6 +120,6 @@ exit /b 0
 :python_missing
 echo.
 echo Python 3.13 de 64 bits nao foi encontrado pelo Python Launcher.
-echo Instale Python 3.13 x64 antes de compilar o PEARL 0.9.9.
+echo Instale Python 3.13 x64 antes de compilar o PEARL 1.0.6.
 pause
 exit /b 1

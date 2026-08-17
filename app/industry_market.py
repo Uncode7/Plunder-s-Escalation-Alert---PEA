@@ -8,7 +8,7 @@ from typing import Iterable
 
 JITA_44_STATION_ID = 60003760
 FUZZWORK_AGGREGATES_URL = "https://market.fuzzwork.co.uk/aggregates/"
-MARKET_USER_AGENT = "PEARL/0.9.9 (Industrial Works Jita estimate)"
+MARKET_USER_AGENT = "PEARL/1.0.6 (Industrial Works Jita estimate)"
 
 
 @dataclass(frozen=True)

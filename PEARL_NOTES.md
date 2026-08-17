@@ -1,4 +1,16 @@
-# PEARL 0.9.8 Industrial Works contract
+# PEARL 1.0.6 Industrialist/stability contract
+
+Industrial Works is a location-aware production workspace. A production-category station is both the facility profile used for bonuses and the physical warehouse expected to supply that category. Assets in other configured locations remain usable for planning only when Logistics explicitly accounts for the transfer; PEARL must never silently treat scattered stock as colocated.
+
+Physical station profiles persist by ESI location ID, including detected structure type/system/security, user-selected rigs, facility tax and manual bonus overrides. Official structure role values remain recoverable with **Restore official values**. Blueprint ESI data may provide ME/TE and BPC run availability, while active personal jobs are treated as incoming stock at their actual output location.
+
+Financial planning keeps two meanings separate: economic material value prices all base inputs including owned stock, while ISK to finish prices only missing inputs plus estimated installation fees. Job fees use CCP adjusted prices for EIV, current system cost indices, structure cost modifiers, facility tax and the SCC surcharge; Alpha clone tax is not assumed.
+
+Industry configuration dialogs must remain modeless so the Preview Tool is always usable. Preview left-click activation is modifier-neutral: Ctrl/Alt/Shift must not minimize or reinterpret a thumbnail click. Preview activation must never use synchronous cross-process `BringWindowToTop`. In 1.0.6, primary hotkey delivery uses Windows `RegisterHotKey`/`WM_HOTKEY`; `SetForegroundWindow` + `SetFocus` is allowed because the user's freeze telemetry showed `SetFocus` sub-millisecond while `BringWindowToTop` caused the multi-second stalls. The fallback may attach the PEARL thread to foreground and target input queues only for the immediate activation attempt and must detach both immediately. The hotkey message loop remains on its own Win32 thread so a Qt/UI stall cannot delay system keyboard processing.
+
+Authenticated ESI scopes in 1.0.6: **14** (unchanged from 1.0.0). New scopes are `esi-characters.read_blueprints.v1` and `esi-industry.read_character_jobs.v1`; existing characters require one ESI reconnect to grant them.
+
+## Preserved 0.9.8/0.9.9 Industrial Works contract
 
 Production and Mining share one production plan and one selected ESI inventory snapshot. Final item/quantity edits are only applied when **Calculate chain** is pressed. Heavy Production/Mining calculations stay off the GUI thread. Background ESI/asset refresh is silent and must not show/hide progress widgets or move the layout; visible progress is reserved for explicit user actions.
 

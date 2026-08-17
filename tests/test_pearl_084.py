@@ -13,11 +13,11 @@ def source(relative: str) -> str:
 
 
 def test_084_version_identity() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
-    assert "PEARL/0.9.9" in source("app/map_live_data.py")
-    assert "PEARL 0.9.9" in source("build_exe.bat")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert "PEARL 1.0.6" in source("build_exe.bat")
 
 
 def test_084_pharolux_has_no_positive_range_tolerance() -> None:

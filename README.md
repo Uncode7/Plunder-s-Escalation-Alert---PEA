@@ -1,6 +1,28 @@
-# PEARL 0.9.8
+# PEARL 1.0.6
 
 **PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
+
+
+## PEARL 1.0.6 Preview hotkey / hotswap activation fix
+
+- Moves the primary Preview hotkey path to Windows `RegisterHotKey` / `WM_HOTKEY`, matching the mechanism used by EVE-O Preview; the low-level hook remains only as fallback when Windows refuses a registration.
+- Keeps registration active only while EVE/PEARL/allowed Preview context is foreground, so keys such as Tab and NumPad are not captured in unrelated applications.
+- Restores the proven `SetForegroundWindow` + `SetFocus` activation pair and attaches both foreground and target input queues only for the immediate fallback attempt.
+- `BringWindowToTop` remains completely absent from activation because the 1.0.3 Windows log showed it blocking for up to 15.26 seconds.
+- Shared/direct hotkeys (hotswap) and global next/previous cycling now have distinct diagnostics (`hotkey:shared` vs `hotkey:cycle`) while preserving shared-key cycle order.
+- Preserves the 1.0.4 anti-freeze work: dedicated hotkey thread, bounded GUI callbacks, incremental location refresh and reduced map/crop polling pressure.
+- Authenticated ESI scopes remain unchanged at 14.
+
+## PEARL 1.0.0 Industrialist highlights
+
+- **Industrial Works** now treats manufacturing and reaction selections as physical production locations and category warehouses instead of abstract bonus-only profiles.
+- Physical station profiles persist by ESI location, retain manually configured rigs/taxes, detect known Upwell structure types when possible and keep official role bonuses separately from optional manual overrides.
+- Structure rig presets include Tech I and Tech II values, security multipliers are applied once, and reprocessing uses structure, rig, security, skills and implant modifiers.
+- Personal Blueprint and Industry Job ESI data can feed real ME/TE, BPC runs and production already in progress. Existing characters must reconnect once for the two new scopes.
+- A Logistics view explains which owned, incoming or planned materials must move between configured production locations and includes total hauling volume.
+- Cost planning separates economic material value from cash still required and estimates industry installation fees from EIV, system cost index, structure cost reduction, facility tax and SCC surcharge.
+- Industrial configuration dialogs are modeless so Preview thumbnails remain usable while station/rig/ME/TE settings are open. Preview foreground activation now has a direct fast path, preserves the proven AttachThreadInput sequence only as fallback and logs each native step for Windows-only stalls.
+- Unchanged automatic ESI location polls no longer rewrite config or rebuild Preview/map/character UI every ten seconds.
 
 PEARL stores its own settings in:
 

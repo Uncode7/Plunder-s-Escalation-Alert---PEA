@@ -8,9 +8,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_047() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
 
 
 def test_detached_map_uses_native_move_resize_and_preserves_options() -> None:
@@ -103,4 +103,4 @@ def test_periodic_full_chatlog_scan_and_foreground_poll_are_less_aggressive() ->
     workers = source("app/workers.py")
     preview = source("app/preview_tool.py")
     assert "DIRECTORY_FORCE_DISCOVERY_SECONDS = 600.0" in workers
-    assert "self.focus_timer.setInterval(500 if self._lite_mode else 120)" in preview
+    assert "self.focus_timer.setInterval(1_000 if self._lite_mode else 500)" in preview

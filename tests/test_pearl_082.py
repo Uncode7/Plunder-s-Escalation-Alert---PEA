@@ -26,18 +26,18 @@ def fields(value: str) -> tuple[str, ...]:
 
 
 def test_version_is_082_for_runtime_build_and_docs() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
-    assert "PEARL/0.9.9" in source("app/map_live_data.py")
-    assert "PEARL 0.9.9" in source("build_exe.bat")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert "PEARL 1.0.6" in source("build_exe.bat")
 
 
 def test_all_eight_translation_catalogs_have_identical_current_keysets() -> None:
     languages = [code for code, _label in LANGUAGE_OPTIONS]
     assert languages == ["pt-BR", "en", "es", "fr", "de", "it", "ru", "zh-CN"]
     en_keys = set(TRANSLATIONS["en"])
-    assert len(en_keys) == 1480
+    assert len(en_keys) == 1504
     for language in languages:
         assert set(TRANSLATIONS[language]) == en_keys
 

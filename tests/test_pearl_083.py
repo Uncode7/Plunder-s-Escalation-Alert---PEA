@@ -19,11 +19,11 @@ def source(relative: str) -> str:
 
 
 def test_version_is_083_for_runtime_build_and_network_identity() -> None:
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
-    assert "PEARL/0.9.9" in source("app/map_live_data.py")
-    assert "PEARL 0.9.9" in source("build_exe.bat")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert "PEARL 1.0.6" in source("build_exe.bat")
 
 
 def test_direct_hotkey_is_really_shared_and_offline_profiles_do_not_participate() -> None:
@@ -104,7 +104,7 @@ def test_direct_hotkeys_take_priority_and_cycle_shared_online_candidates() -> No
     handle = text.split("def handle_hotkey", 1)[1].split("def _ordered_candidates", 1)[0]
     assert "candidates = self._direct_hotkey_candidates(value)" in handle
     assert handle.index("candidates = self._direct_hotkey_candidates(value)") < handle.index("cycle_next_hotkey")
-    assert "self._cycle_candidates(candidates, 1)" in handle
+    assert 'self._cycle_candidates(candidates, 1, source="hotkey:shared")' in handle
 
 
 def test_preview_083_copy_exists_in_all_eight_languages() -> None:

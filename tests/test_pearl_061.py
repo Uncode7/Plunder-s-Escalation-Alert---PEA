@@ -8,9 +8,9 @@ def source(path: str) -> str:
 
 
 def test_version_and_network_identity_are_061():
-    assert '__version__ = "0.9.9"' in source("app/__init__.py")
-    assert "PEARL/0.9.9" in source("app/universe.py")
-    assert "PEARL/0.9.9" in source("app/killfeed.py")
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
 
 
 def test_ab_cached_refresh_does_not_hide_fuel_before_redrawing():
@@ -24,9 +24,9 @@ def test_ab_cached_refresh_does_not_hide_fuel_before_redrawing():
 def test_location_refresh_does_not_force_hidden_map_redraws():
     main = source("app/main_window.py")
     block = main.split("def _apply_buffered_location_ui", 1)[1].split("def on_locations_refreshed", 1)[0]
-    assert "map_visible" in block
+    assert "_is_map_surface_visible()" in block
     assert "sync_dynamic_state(force=False)" in block
-    assert "refresh_esi_character_widgets(preserve_navigation_display=True)" in block
+    assert "refresh_esi_location_labels" in block
     assert "sync_dynamic_state(force=True)" not in block
     widgets = main.split("def refresh_esi_character_widgets", 1)[1].split("def _navigation_target_text", 1)[0]
     preserve = widgets.split("if preserve_navigation_display:", 1)[1].split("else:", 1)[0]

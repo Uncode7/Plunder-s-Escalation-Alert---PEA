@@ -8,13 +8,11 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
     QAbstractItemView,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFrame,
     QGroupBox,
     QGridLayout,
-    QHBoxLayout,
     QHeaderView,
     QLabel,
     QProgressBar,
@@ -40,7 +38,6 @@ from .industry_mining_logic import (
     processing_skill_name,
     reprocessing_yield,
     source_availability,
-    source_family_name,
     spaces_for_source,
     variants_by_family,
 )
@@ -676,6 +673,8 @@ class IndustryMiningWidget(QWidget):
             return
         dialog = QDialog(self)
         dialog.setWindowTitle(self.tr("industrial_mining_variant_title", ore=row.name))
+        dialog.setModal(False)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         dialog.resize(760, 420)
         layout = QVBoxLayout(dialog)
         hint = QLabel(self.tr("industrial_mining_variant_hint"))
@@ -716,23 +715,27 @@ class IndustryMiningWidget(QWidget):
             if int(source.type_id) == int(row.source_type_id):
                 selected_row = index
         table.selectRow(selected_row)
-        table.doubleClicked.connect(dialog.accept)
         layout.addWidget(table, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(dialog.accept)
+
+        def apply_variant() -> None:
+            selected = table.currentRow()
+            item = table.item(selected, 0) if selected >= 0 else None
+            if item is None:
+                return
+            type_id = int(item.data(Qt.ItemDataRole.UserRole) or 0)
+            values = self._variant_overrides()
+            values[row.name] = type_id
+            self.config.set("industry_mining_variant_overrides", values)
+            self.refresh_from_production(show_progress=True)
+            dialog.accept()
+
+        table.doubleClicked.connect(lambda _index: apply_variant())
+        buttons.accepted.connect(apply_variant)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        selected = table.currentRow()
-        item = table.item(selected, 0) if selected >= 0 else None
-        if item is None:
-            return
-        type_id = int(item.data(Qt.ItemDataRole.UserRole) or 0)
-        values = self._variant_overrides()
-        values[row.name] = type_id
-        self.config.set("industry_mining_variant_overrides", values)
-        self.refresh_from_production(show_progress=True)
+        dialog.show()
+        dialog.raise_()
 
     def _copy_plan(self) -> None:
         if self._plan is None or not self._plan.rows:
