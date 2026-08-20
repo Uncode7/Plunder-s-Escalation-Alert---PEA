@@ -6,7 +6,11 @@ def source(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 def test_version_0410():
+<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
+=======
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 def test_recommend_button_and_shortest_route_placeholder_are_present():
     main = source("app/main_window.py")

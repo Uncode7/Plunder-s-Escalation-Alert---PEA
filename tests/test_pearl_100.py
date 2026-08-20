@@ -23,7 +23,11 @@ def source(relative: str) -> str:
 
 
 def test_100_identity_and_industry_scopes() -> None:
+<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
+=======
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     assert len(ESI_SCOPES) == 14
     assert BLUEPRINT_ESI_SCOPE == "esi-characters.read_blueprints.v1"
     assert INDUSTRY_JOBS_ESI_SCOPE == "esi-industry.read_character_jobs.v1"
@@ -115,6 +119,7 @@ def test_industry_dialogs_are_modeless_for_preview_interop() -> None:
     assert ".exec()" not in mining
 
 
+<<<<<<< HEAD
 def test_preview_switch_is_one_verified_input_transaction() -> None:
     preview = source("app/preview_tool.py")
     activate = preview[preview.index("    def activate_window("):preview.index("    @staticmethod\n    def minimize_window", preview.index("    def activate_window("))]
@@ -130,6 +135,21 @@ def test_preview_switch_is_one_verified_input_transaction() -> None:
     assert "minimize_window" not in mouse_block
     assert "event.modifiers()" not in mouse_block
     assert "QApplication.keyboardModifiers()" not in preview
+=======
+def test_preview_fast_path_keeps_old_attach_sequence_as_fallback() -> None:
+    preview = source("app/preview_tool.py")
+    activate = preview[preview.index("    def activate_window("):preview.index("    @staticmethod\n    def minimize_window", preview.index("    def activate_window("))]
+    assert activate.index("SetForegroundWindow(target)") < activate.index("user32.AttachThreadInput")
+    assert 'details["fallback_used"] = True' in activate
+    assert "foreground_after_fast" in activate
+    assert "WindowsApi.root_window(foreground_after_fast)" in activate
+    display_block = preview[preview.index("class PreviewDisplay"):preview.index("class PreviewManager")]
+    assert "self.activated.emit(int(self.client.hwnd))" in display_block
+    # Ctrl+left must no longer minimize the client.
+    mouse_block = display_block[display_block.index("def mousePressEvent"):display_block.index("def mouseMoveEvent")]
+    assert "minimize_window" not in mouse_block
+    assert '"modifiers": modifier_text' in preview
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     assert '"source": str(source or "unknown")' in preview
 
 

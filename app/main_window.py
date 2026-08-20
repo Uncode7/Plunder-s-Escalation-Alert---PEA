@@ -393,8 +393,11 @@ class MainWindow(QMainWindow):
         self.universe = UniverseDatabase()
         self.live_map_client = LiveMapDataClient()
         self._live_map_metrics: dict[str, dict[str, dict[str, object]]] = {}
+<<<<<<< HEAD
         self._live_incursions: list[dict[str, object]] = []
         self._metaliminal_storms: list[dict[str, object]] = []
+=======
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         self._wormhole_connections: list[dict[str, object]] = []
         self._pathfinder_connections: list[dict[str, object]] = []
         self._pathfinder_snapshot: dict[str, object] = {}
@@ -1571,7 +1574,10 @@ class MainWindow(QMainWindow):
         )
         self.teamwork_tool.runChanged.connect(self._on_teamwork_run_changed)
         self.teamwork_tool.escalationChanged.connect(self._on_teamwork_escalation_changed)
+<<<<<<< HEAD
         self.teamwork_tool.archivedEscalations.connect(self._on_teamwork_escalations_archived)
+=======
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         self.teamwork_tool.createEscalationRequested.connect(self._create_teamwork_escalation)
         self.teamwork_tool.destinationRequested.connect(self.map_set_destination_for_character)
         self.teamwork_tool.quickRouteRequested.connect(self._teamwork_quick_route)
@@ -5184,12 +5190,15 @@ class MainWindow(QMainWindow):
         return panel
 
     def _restore_live_map_state(self) -> None:
+<<<<<<< HEAD
         raw_incursions = self.config.get("map_incursions_cache", [])
         if isinstance(raw_incursions, list):
             self._live_incursions = [dict(row) for row in raw_incursions if isinstance(row, dict)]
         raw_storms = self.config.get("map_storms_cache", [])
         if isinstance(raw_storms, list):
             self._metaliminal_storms = [dict(row) for row in raw_storms if isinstance(row, dict)]
+=======
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         raw_connections = self.config.get("wormhole_connections_cache", [])
         if isinstance(raw_connections, list):
             self._wormhole_connections = [dict(row) for row in raw_connections if isinstance(row, dict)]
@@ -5197,9 +5206,12 @@ class MainWindow(QMainWindow):
         if isinstance(raw_pathfinder, list):
             self._pathfinder_connections = [dict(row) for row in raw_pathfinder if isinstance(row, dict)]
         if hasattr(self, "map_tool"):
+<<<<<<< HEAD
             self.map_tool.set_environmental_overlays(
                 self._live_incursions, self._metaliminal_storms
             )
+=======
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             self.map_tool.set_wormhole_connections(self._wormhole_connections)
             self.map_tool.set_pathfinder_connections(self._pathfinder_connections)
 
@@ -5345,6 +5357,7 @@ class MainWindow(QMainWindow):
             for key, value in metrics.items()
             if isinstance(value, dict)
         }
+<<<<<<< HEAD
         raw_incursions = getattr(result, "incursions", [])
         raw_storms = getattr(result, "storms", [])
         if isinstance(raw_incursions, list):
@@ -5361,6 +5374,11 @@ class MainWindow(QMainWindow):
             self.map_tool.set_environmental_overlays(
                 self._live_incursions, self._metaliminal_storms
             )
+=======
+        self.config.set("map_live_metric_updated_at", fetched_at)
+        self._apply_live_map_overlay()
+        self._apply_sovereignty_map_layer()
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         self._update_map_live_status()
 
     def _character_regions_for_wormhole_alerts(self) -> set[str]:
@@ -13742,6 +13760,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "map_tool"):
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
 
+<<<<<<< HEAD
     def _on_teamwork_escalations_archived(self, source_ids: object) -> None:
         ids = {
             str(value or "").strip()
@@ -13763,6 +13782,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "map_tool"):
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
 
+=======
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     @staticmethod
     def _suggested_route_membership(result: dict[str, object]) -> set[tuple[str, str]]:
         """Extract the escalation IDs/systems represented by a suggested plan."""

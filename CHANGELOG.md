@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # PEARL 1.1.0
 
 - Fixes the map region selector still collapsing after its toolbar was reparented into MainWindow; the selector now has a fixed width derived from the longest region name and the toolbar reserves enough minimum width to keep it readable.
@@ -67,6 +68,10 @@
 - Existing saved splitter sizes remain authoritative after restart.
 - No ESI scope changes; authenticated scope count remains 14.
 
+=======
+# Changelog
+
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 ## PEARL 1.0.6
 
 - Corrige a falha real mostrada no log da 1.0.5: as hotkeys eram capturadas e o alvo correto era escolhido, porém `SetForegroundWindow` era recusado e o foreground permanecia no cliente anterior.

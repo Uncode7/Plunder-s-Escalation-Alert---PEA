@@ -36,7 +36,11 @@ SDE_TABLES: dict[str, str] = {
     "industryActivity": "industryActivity.csv",
     "invTypeMaterials": "invTypeMaterials.csv",
 }
+<<<<<<< HEAD
 SDE_USER_AGENT = "PEARL/1.1.0 (Industrial Works SDE cache)"
+=======
+SDE_USER_AGENT = "PEARL/1.0.6 (Industrial Works SDE cache)"
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 
 class IndustryDataError(RuntimeError):

@@ -48,9 +48,12 @@ RETAINED: dict[tuple[str, str], str] = {
     ("app/esi.py", "log_message"): "BaseHTTPRequestHandler override",
     ("app/map_tool/widget.py", "wheelEvent"): "Qt event override (multiple subclasses)",
     ("app/map_tool/widget.py", "drawBackground"): "QGraphicsScene override",
+<<<<<<< HEAD
     ("app/map_live_data.py", "handle_starttag"): "HTMLParser callback override",
     ("app/map_live_data.py", "handle_data"): "HTMLParser callback override",
     ("app/map_live_data.py", "handle_endtag"): "HTMLParser callback override",
+=======
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 }
 
 

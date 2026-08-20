@@ -10,10 +10,17 @@ def source(path: str) -> str:
 
 
 def test_101_version_identity_and_esi_contract() -> None:
+<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     assert len(ESI_SCOPES) == 14
     scopes_doc = source("PEARL-ESI-SCOPES.md")
     assert "Base verificada:** PEARL 1.1.0" in scopes_doc
+=======
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert len(ESI_SCOPES) == 14
+    scopes_doc = source("PEARL-ESI-SCOPES.md")
+    assert "Base verificada:** PEARL 1.0.6" in scopes_doc
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     assert "Nenhum scope autenticado foi adicionado, removido ou alterado" in scopes_doc
     assert "esi-industry.read_character_jobs.v1" in scopes_doc
 

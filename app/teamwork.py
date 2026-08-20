@@ -89,6 +89,7 @@ def normalize_escalations(values: object) -> list[dict[str, object]]:
 
 
 
+<<<<<<< HEAD
 def apply_participant_standard(
     values: object,
     participant_ids: Iterable[str],
@@ -113,6 +114,8 @@ def apply_participant_standard(
     return result, changed
 
 
+=======
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 def complete_run_escalations(
     values: object, completed_at: str,
 ) -> list[dict[str, object]]:

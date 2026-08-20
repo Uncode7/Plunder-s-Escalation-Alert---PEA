@@ -15,9 +15,15 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_052() -> None:
+<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     assert "PEARL/1.1.0" in source("app/killfeed.py")
     assert "PEARL/1.1.0" in source("app/universe.py")
+=======
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 
 def test_escalation_alarm_controls_live_in_manual_settings_dialog() -> None:

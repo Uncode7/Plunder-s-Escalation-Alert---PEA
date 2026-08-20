@@ -22,11 +22,19 @@ def ore(type_id: int, name: str, outputs: tuple[tuple[int, int], ...]) -> Reproc
     return ReprocessingSource(type_id, name, family, "Asteroid", "Materials / Ores", 100, 0.1, outputs)
 
 def test_098_version_identity() -> None:
+<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     assert "PEARL/1.1.0" in source("app/universe.py")
     assert "PEARL/1.1.0" in source("app/killfeed.py")
     assert "PEARL/1.1.0" in source("app/map_live_data.py")
     assert "PEARL 1.1.0" in source("build_exe.bat")
+=======
+    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert "PEARL 1.0.6" in source("build_exe.bat")
+>>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 def test_border_a0_and_spodumain_are_reference_only_for_auto_planning() -> None:
     assert {"Ducinium", "Eifyrium", "Mordunium", "Ytirium", "Spodumain"} <= AUTO_AVOID_FAMILIES
