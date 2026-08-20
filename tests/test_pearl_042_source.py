@@ -6,15 +6,9 @@ def source(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 def test_version_and_network_identity_are_current() -> None:
-<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     assert "PEARL/1.1.0" in source("app/universe.py")
     assert "PEARL/1.1.0" in source("app/killfeed.py")
-=======
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 def test_map_workspace_uses_left_feeds_center_map_and_right_controls() -> None:
     main = source("app/main_window.py")

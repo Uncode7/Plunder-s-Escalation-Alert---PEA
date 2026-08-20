@@ -26,30 +26,18 @@ def fields(value: str) -> tuple[str, ...]:
 
 
 def test_version_is_082_for_runtime_build_and_docs() -> None:
-<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     assert "PEARL/1.1.0" in source("app/universe.py")
     assert "PEARL/1.1.0" in source("app/killfeed.py")
     assert "PEARL/1.1.0" in source("app/map_live_data.py")
     assert "PEARL 1.1.0" in source("build_exe.bat")
-=======
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
-    assert "PEARL/1.0.6" in source("app/map_live_data.py")
-    assert "PEARL 1.0.6" in source("build_exe.bat")
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 
 def test_all_eight_translation_catalogs_have_identical_current_keysets() -> None:
     languages = [code for code, _label in LANGUAGE_OPTIONS]
     assert languages == ["pt-BR", "en", "es", "fr", "de", "it", "ru", "zh-CN"]
     en_keys = set(TRANSLATIONS["en"])
-<<<<<<< HEAD
     assert len(en_keys) == 1570
-=======
-    assert len(en_keys) == 1504
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     for language in languages:
         assert set(TRANSLATIONS[language]) == en_keys
 
@@ -141,11 +129,7 @@ def test_source_path_inventory_has_no_unclassified_zero_reference_definition() -
     # The audit intentionally retains Qt callbacks, HTTP overrides and public/
     # compatibility helpers even when static call counting is zero.
     candidates = unreferenced_definitions()
-<<<<<<< HEAD
     assert len(candidates) == 39
-=======
-    assert len(candidates) == 36
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     result = subprocess.run(
         [sys.executable, "tools/audit_source_paths.py"],
         cwd=ROOT,

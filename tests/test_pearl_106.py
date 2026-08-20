@@ -12,15 +12,9 @@ def between(text: str, start: str, end: str) -> str:
 
 
 def test_106_identity_and_scope_contract() -> None:
-<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
     assert "**Base verificada:** PEARL 1.1.0" in scopes
-=======
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    scopes = source("PEARL-ESI-SCOPES.md")
-    assert "**Base verificada:** PEARL 1.0.6" in scopes
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
     assert "esi-industry.read_character_jobs.v1" in scopes
 
@@ -48,18 +42,12 @@ def test_106_low_level_hook_is_only_fallback_for_registration_failure() -> None:
 
 def test_106_registration_follows_foreground_context() -> None:
     preview = source("app/preview_tool.py")
-<<<<<<< HEAD
     confirm = between(preview, "def _confirm_foreground_change", "def activate_client")
     hook = between(preview, "class GlobalKeyboardHook", "class CropCanvas")
     assert "self._refresh_hotkey_registration_context(foreground)" in confirm
     registration = between(preview, "def _refresh_hotkey_registration_context", "def _apply_immediate_active_state")
     assert "active != self._last_hotkey_context_active" in registration
     assert "hook.refresh_context(foreground)" in registration
-=======
-    confirm = between(preview, "def _confirm_foreground_change", "def _modifier_text")
-    hook = between(preview, "class GlobalKeyboardHook", "class CropCanvas")
-    assert "hook.refresh_context(WindowsApi.foreground_window())" in confirm
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     assert "if not self._context_active():" in hook
     assert "self._unregister_all()" in hook
     assert "user32.PostThreadMessageW(self._thread_id, self.WM_REFRESH" in hook
@@ -69,21 +57,12 @@ def test_106_activation_restores_focus_without_blocking_bring_to_top() -> None:
     preview = source("app/preview_tool.py")
     block = between(preview, "def activate_window(", "def minimize_window")
     assert "user32.BringWindowToTop(" not in block
-<<<<<<< HEAD
     assert "AttachThreadInput(current_thread, foreground_thread, True)" in block
     assert "AttachThreadInput(current_thread, target_thread, True)" in block
     assert 'timed("set_foreground", lambda: user32.SetForegroundWindow(target))' in block
     assert 'timed("set_active", lambda: user32.SetActiveWindow(target))' in block
     assert 'timed("set_focus", lambda: user32.SetFocus(preferred_focus))' in block
     assert "GetGUIThreadInfo(target_thread" in block
-=======
-    assert 'timed("set_foreground_fast", lambda: user32.SetForegroundWindow(target))' in block
-    assert 'timed("set_focus_fast", lambda: user32.SetFocus(target))' in block
-    assert "AttachThreadInput(current_thread, foreground_thread, True)" in block
-    assert "AttachThreadInput(current_thread, target_thread, True)" in block
-    assert 'timed("set_foreground_attached", lambda: user32.SetForegroundWindow(target))' in block
-    assert 'timed("set_focus_attached", lambda: user32.SetFocus(target))' in block
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     assert "AttachThreadInput(current_thread, target_thread, False)" in block
     assert "AttachThreadInput(current_thread, foreground_thread, False)" in block
     assert "ctypes.byref(foreground_pid)" in block

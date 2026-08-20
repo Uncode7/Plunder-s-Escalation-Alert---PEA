@@ -9,11 +9,7 @@ def between(text: str, start: str, end: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0]
 
 def test_104_version_identity_and_esi_scope_contract() -> None:
-<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
-=======
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     scopes = source("PEARL-ESI-SCOPES.md")
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
 
@@ -22,18 +18,11 @@ def test_104_foreground_activation_fails_fast_without_blocking_zorder() -> None:
     block = between(preview, "def activate_window(", "def minimize_window")
     assert "user32.BringWindowToTop(" not in block
     assert "user32.SetFocus(" in block
-<<<<<<< HEAD
     assert 'timed("set_foreground", lambda: user32.SetForegroundWindow(target))' in block
     assert 'timed("set_active", lambda: user32.SetActiveWindow(target))' in block
     assert 'timed("set_focus", lambda: user32.SetFocus(preferred_focus))' in block
     attach = block.index("AttachThreadInput(current_thread, foreground_thread, True)")
     foreground = block.index('timed("set_foreground"')
-=======
-    assert 'timed("set_foreground_fast"' in block
-    assert 'timed("set_foreground_attached"' in block
-    attach = block.index("AttachThreadInput(current_thread, foreground_thread, True)")
-    foreground = block.index('timed("set_foreground_attached"')
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     detach = block.index("AttachThreadInput(current_thread, foreground_thread, False)")
     assert attach < foreground < detach
     assert "AttachThreadInput(current_thread, target_thread, True)" in block

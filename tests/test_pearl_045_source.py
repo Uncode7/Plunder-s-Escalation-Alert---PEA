@@ -13,15 +13,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identities_are_045() -> None:
-<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     assert "PEARL/1.1.0" in source("app/universe.py")
     assert "PEARL/1.1.0" in source("app/killfeed.py")
-=======
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 
 def test_new_install_is_stargate_first_and_jump_hybrid_off(tmp_path: Path) -> None:

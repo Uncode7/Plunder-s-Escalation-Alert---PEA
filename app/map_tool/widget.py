@@ -143,41 +143,9 @@ class InteractiveMapView(QGraphicsView):
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
 
-<<<<<<< HEAD
         # Map help intentionally does not live inside the QGraphicsView.  It is
         # owned by MapToolWidget's fixed toolbar so zoom/pan/scrollbar geometry
         # can never move it or make it appear attached to a solar-system node.
-=======
-        # Tiny overlay legend control. It belongs to the viewport instead of a
-        # layout, so it never changes the map size and follows the same live
-        # QGraphicsView when the map is detached into its floating window.
-        self._map_help_button = QToolButton(self.viewport())
-        self._map_help_button.setText("?")
-        self._map_help_button.setFixedSize(22, 22)
-        self._map_help_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._map_help_button.setCursor(Qt.CursorShape.WhatsThisCursor)
-        self._map_help_button.setStyleSheet(
-            "QToolButton { background: rgba(15, 28, 21, 205); color: #e7eee9; "
-            "border: 1px solid #638271; border-radius: 11px; font-weight: 800; padding: 0; }"
-            "QToolButton:hover { background: rgba(43, 75, 57, 235); border-color: #d8b65a; }"
-        )
-        self._position_map_help_button()
-
-    def set_help_tooltip(self, text: str) -> None:
-        self._map_help_button.setToolTip(str(text or ""))
-
-    def _position_map_help_button(self) -> None:
-        if not hasattr(self, "_map_help_button"):
-            return
-        margin = 6
-        x = max(margin, self.viewport().width() - self._map_help_button.width() - margin)
-        self._map_help_button.move(x, margin)
-        self._map_help_button.raise_()
-
-    def resizeEvent(self, event: QResizeEvent) -> None:
-        super().resizeEvent(event)
-        self._position_map_help_button()
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
     def set_background_opacity(self, value: int) -> None:
         alpha = max(0, min(255, round(int(value) * 2.55)))
@@ -700,12 +668,9 @@ class MapToolWidget(QWidget):
         self._blue_sovereignty_alliance_ids: set[int] = set()
         self._wormhole_connections: list[dict[str, object]] = []
         self._pathfinder_connections: list[dict[str, object]] = []
-<<<<<<< HEAD
         self._incursions: list[dict[str, object]] = []
         self._metaliminal_storms: list[dict[str, object]] = []
         self._map_icon_pixmaps: dict[str, QPixmap] = {}
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
         self._build_ui()
         self._restore_settings()
@@ -862,7 +827,6 @@ class MapToolWidget(QWidget):
         self._pathfinder_connections = normalized
         self.render_map(fit=False)
 
-<<<<<<< HEAD
     def set_environmental_overlays(
         self,
         incursions: list[dict[str, object]] | None,
@@ -1141,8 +1105,6 @@ class MapToolWidget(QWidget):
             z_value=z_value, fallback_symbol="⚠", tint_color=accent,
         )
 
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     @staticmethod
     def _duration_text(seconds: float) -> str:
         value = max(0, int(seconds))
@@ -1205,14 +1167,8 @@ class MapToolWidget(QWidget):
         self.universe_button.setAutoRaise(False)
         self.region_label = QLabel()
         self.region_combo = NoWheelComboBox()
-<<<<<<< HEAD
         region_names = self.data.region_names()
         for region in region_names:
-=======
-        self.region_combo.setMinimumWidth(92)
-        self.region_combo.setMaximumWidth(155)
-        for region in self.data.region_names():
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             self.region_combo.addItem(region, region)
         # Region names such as "The Kalevala Expanse" must remain readable.
         # Keep enough fixed toolbar width for the longest normal region name
@@ -1343,11 +1299,8 @@ class MapToolWidget(QWidget):
         self.show_labels = QCheckBox()
         self.show_security = QCheckBox()
         self.show_sovereignty = QCheckBox()
-<<<<<<< HEAD
         self.show_incursions = QCheckBox()
         self.show_storms = QCheckBox()
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         self.show_characters = QCheckBox()
         self.show_escalations = QCheckBox()
         self.show_route = QCheckBox()
@@ -1365,11 +1318,8 @@ class MapToolWidget(QWidget):
             self.show_labels,
             self.show_security,
             self.show_sovereignty,
-<<<<<<< HEAD
             self.show_incursions,
             self.show_storms,
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             self.show_characters,
             self.show_escalations,
             self.show_route,
@@ -1586,11 +1536,8 @@ class MapToolWidget(QWidget):
             self.show_labels,
             self.show_security,
             self.show_sovereignty,
-<<<<<<< HEAD
             self.show_incursions,
             self.show_storms,
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             self.show_characters,
             self.show_escalations,
             self.show_route,
@@ -1670,11 +1617,8 @@ class MapToolWidget(QWidget):
             self.show_labels: True,
             self.show_security: True,
             self.show_sovereignty: False,
-<<<<<<< HEAD
             self.show_incursions: True,
             self.show_storms: True,
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             self.show_characters: True,
             self.show_escalations: True,
             self.show_route: True,
@@ -1692,11 +1636,8 @@ class MapToolWidget(QWidget):
             self.show_labels: "labels",
             self.show_security: "security",
             self.show_sovereignty: "sovereignty",
-<<<<<<< HEAD
             self.show_incursions: "incursions",
             self.show_storms: "storms",
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             self.show_characters: "characters",
             self.show_escalations: "escalations",
             self.show_route: "route",
@@ -1747,11 +1688,8 @@ class MapToolWidget(QWidget):
                 "labels": self.show_labels.isChecked(),
                 "security": self.show_security.isChecked(),
                 "sovereignty": self.show_sovereignty.isChecked(),
-<<<<<<< HEAD
                 "incursions": self.show_incursions.isChecked(),
                 "storms": self.show_storms.isChecked(),
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
                 "characters": self.show_characters.isChecked(),
                 "escalations": self.show_escalations.isChecked(),
                 "route": self.show_route.isChecked(),
@@ -1817,11 +1755,8 @@ class MapToolWidget(QWidget):
         self.show_labels.setText(self.text("map_layer_labels"))
         self.show_security.setText(self.text("map_layer_security"))
         self.show_sovereignty.setText(self.text("map_layer_sovereignty"))
-<<<<<<< HEAD
         self.show_incursions.setText(self.text("map_layer_incursions"))
         self.show_storms.setText(self.text("map_layer_storms"))
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         self.show_characters.setText(self.text("map_layer_characters"))
         self.show_escalations.setText(self.text("map_layer_escalations"))
         self.show_route.setText(self.text("map_layer_route"))
@@ -1843,14 +1778,10 @@ class MapToolWidget(QWidget):
         self.route_legend_toggle.setText(self.text("map_route_legend"))
         self.route_legend_group.setTitle(self.text("map_route_legend"))
         self.route_legend_label.setText(self.text("map_route_legend_text"))
-<<<<<<< HEAD
         self.map_help_button.setToolTip(
             self.text("map_overlay_help_tooltip")
             + "<br><br><i>" + self.text("map_tactical_adjustments_tip") + "</i>"
         )
-=======
-        self.view.set_help_tooltip(self.text("map_overlay_help_tooltip"))
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         self.route_plan_checkbox.setText(self.text("map_route_plan_layer"))
         self.route_current_checkbox.setText(self.text("map_route_current_layer"))
         self.route_ansiblex_checkbox.setText(self.text("map_route_ansiblex_layer"))
@@ -2413,7 +2344,6 @@ class MapToolWidget(QWidget):
                 self.region_combo.setCurrentIndex(index)
                 region_changed = True
         self.selected_system = active_system
-<<<<<<< HEAD
         # A client-focus action targets the solar system itself, never merely
         # the containing region. Resetting to a deterministic transform avoids
         # carrying the universe-map zoom into the newly selected region.
@@ -2430,18 +2360,6 @@ class MapToolWidget(QWidget):
                 self.view.resetTransform()
                 self.view.scale(1.0, 1.0)
                 self._on_zoom_changed(self.view.transform().m11())
-=======
-        # Focusing a client means focusing its system, not fitting the complete
-        # region. A full-region fit made the active client appear tiny/far away.
-        self.render_map(fit=False)
-        item = self._node_items.get(active_system)
-        if item is not None:
-            if fit or region_changed:
-                current_scale = float(self.view.transform().m11() or 0.0)
-                if current_scale < 1.20:
-                    self.view.resetTransform()
-                    self.view.scale(1.45, 1.45)
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             self.view.centerOn(item)
         self._refresh_selection_details()
         return True
@@ -2634,7 +2552,6 @@ class MapToolWidget(QWidget):
             region = self.data.system_region(system)
             if region in positions and hub in {"Thera", "Turnur"}:
                 wormhole_regions.setdefault(region, {}).setdefault(hub, []).append(row)
-<<<<<<< HEAD
 
         incursion_regions: dict[str, list[dict[str, object]]] = {}
         if self.show_incursions.isChecked():
@@ -2672,8 +2589,6 @@ class MapToolWidget(QWidget):
                     row["distance"] = distance
                     row["strength"] = "strong" if distance <= 1 else "weak"
                     storm_regions.setdefault(affected_region, []).append(row)
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         if self.show_gates.isChecked():
             drawn: set[tuple[str, str]] = set()
             for name, details in regions.items():
@@ -2691,10 +2606,7 @@ class MapToolWidget(QWidget):
                     line.setZValue(-10)
         radius = calibration["region_radius"]
         for name, point in positions.items():
-<<<<<<< HEAD
             tactical_badges: list[tuple[str, object, str, float, float]] = []
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             by_hub = wormhole_regions.get(name, {})
             for hub_index, hub in enumerate(("Thera", "Turnur")):
                 rows = by_hub.get(hub, [])
@@ -2707,22 +2619,12 @@ class MapToolWidget(QWidget):
                     region=name,
                     systems=", ".join(systems),
                 )
-<<<<<<< HEAD
                 ring_radius = radius * (1.55 + hub_index * 0.34)
                 ring_z = -1.7 + hub_index * 0.03
                 self._draw_wormhole_ring(point, ring_radius, hub, tooltip, ring_z)
                 tactical_badges.append((
                     "wormhole", hub, tooltip, ring_radius, 8.35 + hub_index * 0.03
                 ))
-=======
-                self._draw_wormhole_ring(
-                    point,
-                    radius * (1.55 + hub_index * 0.34),
-                    hub,
-                    tooltip,
-                    -1.7 + hub_index * 0.03,
-                )
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             pf_region_rows = pathfinder_regions.get(name, [])
             if pf_region_rows:
                 destinations = sorted({
@@ -2743,7 +2645,6 @@ class MapToolWidget(QWidget):
                     "pathfinder_universe_tooltip", region=name, systems=", ".join(destinations)
                 ))
                 pf_ring.setZValue(-1.55)
-<<<<<<< HEAD
             for incursion in incursion_regions.get(name, []):
                 staging = str(incursion.get("staging_system", "") or "").strip().upper()
                 tactical_badges.append((
@@ -2777,8 +2678,6 @@ class MapToolWidget(QWidget):
                         point, storm_row, tooltip, offset_x=offset_x, offset_y=offset_y,
                         size=badge_size, z_value=badge_z,
                     )
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             if self.show_danger.isChecked() and name in danger_regions:
                 halo = self.scene.addEllipse(
                     point.x() - radius * 1.8,
@@ -3667,7 +3566,6 @@ class MapToolWidget(QWidget):
                 endpoint["destination"] = source
                 pathfinder_by_system.setdefault(target, []).append(endpoint)
 
-<<<<<<< HEAD
         incursions_by_system = (
             self._incursions_by_system() if self.show_incursions.isChecked() else {}
         )
@@ -3675,8 +3573,6 @@ class MapToolWidget(QWidget):
             self._storms_by_system() if self.show_storms.isChecked() else {}
         )
 
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         jump_palette = (
             QColor("#55a7ff"), QColor("#b78cff"), QColor("#ffb75e"),
             QColor("#6bd6c2"), QColor("#ef7da8"), QColor("#d7cf69"),
@@ -3807,10 +3703,7 @@ class MapToolWidget(QWidget):
                     metric_circle.setToolTip(self._live_metric_tooltip(name, metric_entry))
                     metric_circle.setZValue(-4.0)
 
-<<<<<<< HEAD
             tactical_badges: list[tuple[str, object, str, float, float]] = []
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             by_hub = wormholes_by_system.get(name, {})
             for hub_index, hub in enumerate(("Thera", "Turnur")):
                 rows = by_hub.get(hub, [])
@@ -3818,17 +3711,11 @@ class MapToolWidget(QWidget):
                     continue
                 ring_radius = base_radius * (2.25 + hub_index * 0.55) * marker_scale
                 tooltip = self._wormhole_rows_tooltip(hub, name, rows)
-<<<<<<< HEAD
                 ring_z = 9.55 + hub_index * 0.1
                 self._draw_wormhole_ring(point, ring_radius, hub, tooltip, ring_z)
                 tactical_badges.append((
                     "wormhole", hub, tooltip, ring_radius, 10.35 + hub_index * 0.1
                 ))
-=======
-                self._draw_wormhole_ring(
-                    point, ring_radius, hub, tooltip, 9.55 + hub_index * 0.1
-                )
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
             pathfinder_rows = pathfinder_by_system.get(name, [])
             if pathfinder_rows:
@@ -3871,7 +3758,6 @@ class MapToolWidget(QWidget):
                     pf_label.setZValue(11.2)
                     self._label_items.append(pf_label)
 
-<<<<<<< HEAD
             # Incursion, storm and Thera/Turnur emblems are one tactical-icon
             # category. Build the complete cluster first so symbols sharing the
             # same solar system receive deterministic non-overlapping slots.
@@ -3906,8 +3792,6 @@ class MapToolWidget(QWidget):
                         size=badge_size, z_value=badge_z,
                     )
 
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
             all_pharolux_entries = all_pharolux_by_system.get(name, [])
             if self.show_all_pharolux.isChecked() and all_pharolux_entries:
                 all_details = "\n".join(dict.fromkeys(

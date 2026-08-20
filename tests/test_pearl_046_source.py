@@ -9,15 +9,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identities_are_046() -> None:
-<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     assert "PEARL/1.1.0" in source("app/universe.py")
     assert "PEARL/1.1.0" in source("app/killfeed.py")
-=======
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 
 def test_map_toolbar_is_one_compact_row_above_the_workspace() -> None:

@@ -40,10 +40,7 @@ from .config import ConfigStore
 from .esi import DEFAULT_ESI_CLIENT_ID, EsiClient
 from .esi_settings import FLEET_ESI_SCOPES
 from .teamwork import (
-<<<<<<< HEAD
     apply_participant_standard,
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     calculate_teamwork,
     complete_run_escalations,
     member_for_character,
@@ -73,10 +70,7 @@ class TeamworkFCWidget(QWidget):
     createEscalationRequested = Signal(str)
     destinationRequested = Signal(str, object)
     quickRouteRequested = Signal(str)
-<<<<<<< HEAD
     archivedEscalations = Signal(object)
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
     def __init__(
         self,
@@ -1305,7 +1299,6 @@ class TeamworkFCWidget(QWidget):
         self.refresh_all()
         self.runChanged.emit()
 
-<<<<<<< HEAD
     def edit_all_participants(self) -> None:
         escalations = self._escalations()
         members = self._members()
@@ -1411,8 +1404,6 @@ class TeamworkFCWidget(QWidget):
         if answer == QMessageBox.StandardButton.Yes:
             self._save_escalations([])
 
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
     def show_escalation_context_menu(self, position) -> None:  # type: ignore[no-untyped-def]
         row = self.escalations_table.rowAt(position.y())
         if row < 0:
@@ -1862,10 +1853,7 @@ class TeamworkFCWidget(QWidget):
         self.configure_members_button.setText(self.tr("teamwork_configure_members"))
         self.add_escalation_button.setText(self.tr("teamwork_add_escalation"))
         self.add_active_escalation_button.setText(self.tr("teamwork_add_active_escalations"))
-<<<<<<< HEAD
         self.bulk_participants_button.setText(self.tr("teamwork_bulk_participants"))
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         self.finish_run_button.setText(self.tr("teamwork_finish_run"))
         self.history_button.setText(self.tr("teamwork_history"))
         self.history_refresh_button.setText(self.tr("teamwork_history_refresh"))

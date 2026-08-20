@@ -5,24 +5,16 @@ import math
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-<<<<<<< HEAD
 from html.parser import HTMLParser
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 from typing import Iterable
 
 import requests
 
 ESI_BASE_URL = "https://esi.evetech.net"
 EVE_SCOUT_BASE_URL = "https://api.eve-scout.com"
-<<<<<<< HEAD
 EVE_SCOUT_STORM_TRACK_URL = "https://evescoutrescue.com/home/stormtrack.php"
 ESI_COMPATIBILITY_DATE = "2026-08-08"
 USER_AGENT = "PEARL/1.1.0 (map live-data overlays)"
-=======
-ESI_COMPATIBILITY_DATE = "2026-08-08"
-USER_AGENT = "PEARL/1.0.6 (map live-data overlays)"
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 LOGGER = logging.getLogger(__name__)
 
 # Selectable white-circle overlays. Sovereignty remains in the snapshot as a
@@ -36,7 +28,6 @@ METRIC_KEYS = (
     "skyhooks",
 )
 
-<<<<<<< HEAD
 # Current Metaliminal Storm effects.  Values are stored structurally so the
 # map can translate the effect names while keeping CCP's strong/weak numbers
 # intact.  The center + 1 jump are strong; 2-3 jumps are weak.
@@ -75,8 +66,6 @@ METALIMINAL_STORM_EFFECTS: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
 }
 
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 def _int(value: object, default: int = 0) -> int:
     try:
@@ -431,7 +420,6 @@ def normalize_eve_scout_connections(
     return connections
 
 
-<<<<<<< HEAD
 def normalize_incursions(
     payload: object,
     system_name_by_id: dict[int, str],
@@ -541,20 +529,15 @@ def normalize_storm_track_html(text: str) -> list[dict[str, object]]:
     return result
 
 
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 @dataclass
 class LiveMapSnapshot:
     metrics: dict[str, dict[str, dict[str, object]]]
     fetched_at: float
-<<<<<<< HEAD
     # None means the optional upstream could not be refreshed; callers should
     # retain their last good cache. An empty list means a successful refresh
     # confirmed there are currently no matching environmental events.
     incursions: list[dict[str, object]] | None = None
     storms: list[dict[str, object]] | None = None
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 
 class LiveMapDataClient:
@@ -710,7 +693,6 @@ class LiveMapDataClient:
                     "count": len(hooks),
                     "skyhooks": hooks,
                 }
-<<<<<<< HEAD
         incursions: list[dict[str, object]] | None = None
         try:
             incursions = normalize_incursions(
@@ -754,9 +736,6 @@ class LiveMapDataClient:
             incursions=incursions,
             storms=storms,
         )
-=======
-        return LiveMapSnapshot(metrics=metrics, fetched_at=time.time())
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
     def fetch_wormholes(self, known_systems: Iterable[str]) -> list[dict[str, object]]:
         known = tuple(known_systems)

@@ -2,13 +2,8 @@
 
 Arquivo informativo separado do aplicativo.
 
-<<<<<<< HEAD
 **Base verificada:** PEARL 1.1.0  
 **Última revisão:** 2026-08-19  
-=======
-**Base verificada:** PEARL 1.0.6  
-**Última revisão:** 2026-08-16  
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 **Total de scopes autenticados atualmente:** 14
 
 > Regra de manutenção: sempre que um scope ESI for adicionado, removido ou alterado no PEARL, este arquivo deve ser atualizado e a mudança deve ser informada explicitamente antes da release.
@@ -67,11 +62,8 @@ As funções abaixo usam endpoints públicos e não exigem adicionar permissões
 - resolução pública de nomes de alianças usada pela política de acesso dos Pharolux;
 - resolução pública de nomes de personagens, corporações e alianças usada para montar os destinatários dos recibos Teamwork;
 - conexões Thera e Turnur obtidas pela API pública do EVE-Scout.
-<<<<<<< HEAD
 - Incursions ativas via endpoint público `/incursions/`;
 - centros de Metaliminal Storms via tracker público do EVE-Scout Rescue (não é ESI e não usa OAuth);
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 - preços ajustados públicos usados no EIV industrial (`/markets/prices/`);
 - índices públicos de custo industrial por sistema usados na estimativa de job (`/industry/systems/`);
 
@@ -79,7 +71,6 @@ Esses recursos podem fazer requisições HTTP, mas não adicionam permissões à
 
 ## Histórico de scopes
 
-<<<<<<< HEAD
 ### PEARL 1.1.0
 
 Nenhum scope autenticado foi adicionado, removido ou alterado. A correção desta release é local ao mapa/Preview: largura do seletor regional e troca imediata de foreground via WM_HOTKEY no Windows.
@@ -116,8 +107,6 @@ Nenhum scope autenticado foi adicionado, removido ou alterado. A persistência d
 
 Scopes autenticados nesta revisão: **14**.
 
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 ### PEARL 1.0.6
 Nenhum scope autenticado foi adicionado, removido ou alterado. A correção de hotkeys/hotswap troca apenas o mecanismo local de teclado/foreground no Windows e reutiliza exatamente os mesmos endpoints ESI da 1.0.5.
 

@@ -4628,97 +4628,57 @@ for _language, _display_name in LANGUAGE_OPTIONS:
 _PEARL_065_TRANSLATIONS = {
     "en": {
         "build_python_warning_title": "Python build recommendation",
-<<<<<<< HEAD
         "build_python_warning_body_frozen": "This version was compiled using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.1.0.",
         "build_python_warning_body_source": "This copy is running from source using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.1.0.",
-=======
-        "build_python_warning_body_frozen": "This version was compiled using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.0.6.",
-        "build_python_warning_body_source": "This copy is running from source using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.0.6.",
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         "build_python_warning_info": "This warning concerns only people who compile PEARL from source. The official PEARL.exe already includes its Python runtime and does not require Python to be installed on the user's PC.",
         "build_python_warning_dont_show": "Don't show again",
     },
     "pt-BR": {
         "build_python_warning_title": "Recomendação da versão do Python",
-<<<<<<< HEAD
         "build_python_warning_body_frozen": "Esta versão foi compilada usando Python {version}. Para o PEARL 1.1.0 é recomendado compilar usando Python 3.13.",
         "build_python_warning_body_source": "Esta cópia está sendo executada pelo source usando Python {version}. Para o PEARL 1.1.0 é recomendado usar Python 3.13.",
-=======
-        "build_python_warning_body_frozen": "Esta versão foi compilada usando Python {version}. Para o PEARL 1.0.6 é recomendado compilar usando Python 3.13.",
-        "build_python_warning_body_source": "Esta cópia está sendo executada pelo source usando Python {version}. Para o PEARL 1.0.6 é recomendado usar Python 3.13.",
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         "build_python_warning_info": "Este aviso é somente para quem compila o PEARL pelo source. O PEARL.exe oficial já inclui o Python usado na compilação e não exige que o usuário tenha Python instalado no PC.",
         "build_python_warning_dont_show": "Não ver mais",
     },
     "es": {
         "build_python_warning_title": "Recomendación de versión de Python",
-<<<<<<< HEAD
         "build_python_warning_body_frozen": "Esta versión fue compilada con Python {version}. Para PEARL 1.1.0 se recomienda usar Python 3.13.",
         "build_python_warning_body_source": "Esta copia se está ejecutando desde el código fuente con Python {version}. Para PEARL 1.1.0 se recomienda usar Python 3.13.",
-=======
-        "build_python_warning_body_frozen": "Esta versión fue compilada con Python {version}. Para PEARL 1.0.6 se recomienda usar Python 3.13.",
-        "build_python_warning_body_source": "Esta copia se está ejecutando desde el código fuente con Python {version}. Para PEARL 1.0.6 se recomienda usar Python 3.13.",
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         "build_python_warning_info": "Este aviso solo afecta a quienes compilan PEARL desde el código fuente. El PEARL.exe oficial ya incluye su runtime de Python y no requiere Python instalado en el PC del usuario.",
         "build_python_warning_dont_show": "No volver a mostrar",
     },
     "fr": {
         "build_python_warning_title": "Recommandation de version Python",
-<<<<<<< HEAD
         "build_python_warning_body_frozen": "Cette version a été compilée avec Python {version}. Python 3.13 est recommandé pour compiler PEARL 1.1.0.",
         "build_python_warning_body_source": "Cette copie est exécutée depuis les sources avec Python {version}. Python 3.13 est recommandé pour PEARL 1.1.0.",
-=======
-        "build_python_warning_body_frozen": "Cette version a été compilée avec Python {version}. Python 3.13 est recommandé pour compiler PEARL 1.0.6.",
-        "build_python_warning_body_source": "Cette copie est exécutée depuis les sources avec Python {version}. Python 3.13 est recommandé pour PEARL 1.0.6.",
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         "build_python_warning_info": "Cet avertissement concerne uniquement les personnes qui compilent PEARL depuis les sources. Le PEARL.exe officiel inclut déjà son runtime Python et ne nécessite pas l'installation de Python sur le PC de l'utilisateur.",
         "build_python_warning_dont_show": "Ne plus afficher",
     },
     "de": {
         "build_python_warning_title": "Empfohlene Python-Version",
-<<<<<<< HEAD
         "build_python_warning_body_frozen": "Diese Version wurde mit Python {version} kompiliert. Für PEARL 1.1.0 wird Python 3.13 als Build-Laufzeit empfohlen.",
         "build_python_warning_body_source": "Diese Kopie wird aus dem Quellcode mit Python {version} ausgeführt. Für PEARL 1.1.0 wird Python 3.13 empfohlen.",
-=======
-        "build_python_warning_body_frozen": "Diese Version wurde mit Python {version} kompiliert. Für PEARL 1.0.6 wird Python 3.13 als Build-Laufzeit empfohlen.",
-        "build_python_warning_body_source": "Diese Kopie wird aus dem Quellcode mit Python {version} ausgeführt. Für PEARL 1.0.6 wird Python 3.13 empfohlen.",
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         "build_python_warning_info": "Dieser Hinweis betrifft nur Personen, die PEARL selbst aus dem Quellcode kompilieren. Die offizielle PEARL.exe enthält bereits ihre Python-Laufzeit und benötigt keine Python-Installation auf dem PC des Benutzers.",
         "build_python_warning_dont_show": "Nicht mehr anzeigen",
     },
     "it": {
         "build_python_warning_title": "Versione Python consigliata",
-<<<<<<< HEAD
         "build_python_warning_body_frozen": "Questa versione è stata compilata con Python {version}. Per PEARL 1.1.0 è consigliato Python 3.13.",
         "build_python_warning_body_source": "Questa copia viene eseguita dal sorgente con Python {version}. Per PEARL 1.1.0 è consigliato Python 3.13.",
-=======
-        "build_python_warning_body_frozen": "Questa versione è stata compilata con Python {version}. Per PEARL 1.0.6 è consigliato Python 3.13.",
-        "build_python_warning_body_source": "Questa copia viene eseguita dal sorgente con Python {version}. Per PEARL 1.0.6 è consigliato Python 3.13.",
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         "build_python_warning_info": "Questo avviso riguarda solo chi compila PEARL dal sorgente. Il PEARL.exe ufficiale include già il proprio runtime Python e non richiede Python installato sul PC dell'utente.",
         "build_python_warning_dont_show": "Non mostrare più",
     },
     "ru": {
         "build_python_warning_title": "Рекомендация по версии Python",
-<<<<<<< HEAD
         "build_python_warning_body_frozen": "Эта версия собрана с Python {version}. Для сборки PEARL 1.1.0 рекомендуется Python 3.13.",
         "build_python_warning_body_source": "Эта копия запущена из исходного кода с Python {version}. Для PEARL 1.1.0 рекомендуется Python 3.13.",
-=======
-        "build_python_warning_body_frozen": "Эта версия собрана с Python {version}. Для сборки PEARL 1.0.6 рекомендуется Python 3.13.",
-        "build_python_warning_body_source": "Эта копия запущена из исходного кода с Python {version}. Для PEARL 1.0.6 рекомендуется Python 3.13.",
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         "build_python_warning_info": "Это предупреждение относится только к тем, кто собирает PEARL из исходного кода. Официальный PEARL.exe уже содержит среду Python и не требует установленного Python на компьютере пользователя.",
         "build_python_warning_dont_show": "Больше не показывать",
     },
     "zh-CN": {
         "build_python_warning_title": "Python 版本建议",
-<<<<<<< HEAD
         "build_python_warning_body_frozen": "此版本使用 Python {version} 编译。PEARL 1.1.0 建议使用 Python 3.13 进行构建。",
         "build_python_warning_body_source": "此副本正在使用 Python {version} 从源代码运行。PEARL 1.1.0 建议使用 Python 3.13。",
-=======
-        "build_python_warning_body_frozen": "此版本使用 Python {version} 编译。PEARL 1.0.6 建议使用 Python 3.13 进行构建。",
-        "build_python_warning_body_source": "此副本正在使用 Python {version} 从源代码运行。PEARL 1.0.6 建议使用 Python 3.13。",
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
         "build_python_warning_info": "此提示仅适用于自行从源代码编译 PEARL 的用户。官方 PEARL.exe 已包含其 Python 运行时，普通用户的电脑无需安装 Python。",
         "build_python_warning_dont_show": "不再显示",
     },
@@ -6057,7 +6017,6 @@ from .translations_103 import OVERRIDES as _PEARL_103_TRANSLATION_OVERRIDES
 for _language, _values in _PEARL_103_TRANSLATION_OVERRIDES.items():
     TRANSLATIONS[_language].update(_values)
 EN.update(_PEARL_103_TRANSLATION_OVERRIDES["en"])
-<<<<<<< HEAD
 
 # PEARL 1.0.9 — copied Locations importer and Teamwork bulk-run controls.
 from .translations_108 import OVERRIDES as _PEARL_108_TRANSLATION_OVERRIDES
@@ -6082,5 +6041,3 @@ from .translations_1012 import OVERRIDES as _PEARL_1012_TRANSLATION_OVERRIDES
 for _language, _values in _PEARL_1012_TRANSLATION_OVERRIDES.items():
     TRANSLATIONS[_language].update(_values)
 EN.update(_PEARL_1012_TRANSLATION_OVERRIDES["en"])
-=======
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4

@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # PEARL 1.1.0
 
 **PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
@@ -18,22 +17,6 @@ PEARL 1.0.9 makes the copied EVE Locations importer share the market parser's to
 ## PEARL 1.0.7 Intel persistence and first-run map layout
 
 PEARL 1.0.7 fixes Intel/Danger monitored-channel persistence, removes the manual Intel save button in favor of automatic persistence, and gives the map workspace healthy first-open proportions only when no user layout has been saved. Existing user splitter sizes remain authoritative. Preview hotkey/hotswap stability work from 1.0.6 is preserved.
-=======
-# PEARL 1.0.6
-
-**PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
-
-
-## PEARL 1.0.6 Preview hotkey / hotswap activation fix
-
-- Moves the primary Preview hotkey path to Windows `RegisterHotKey` / `WM_HOTKEY`, matching the mechanism used by EVE-O Preview; the low-level hook remains only as fallback when Windows refuses a registration.
-- Keeps registration active only while EVE/PEARL/allowed Preview context is foreground, so keys such as Tab and NumPad are not captured in unrelated applications.
-- Restores the proven `SetForegroundWindow` + `SetFocus` activation pair and attaches both foreground and target input queues only for the immediate fallback attempt.
-- `BringWindowToTop` remains completely absent from activation because the 1.0.3 Windows log showed it blocking for up to 15.26 seconds.
-- Shared/direct hotkeys (hotswap) and global next/previous cycling now have distinct diagnostics (`hotkey:shared` vs `hotkey:cycle`) while preserving shared-key cycle order.
-- Preserves the 1.0.4 anti-freeze work: dedicated hotkey thread, bounded GUI callbacks, incremental location refresh and reduced map/crop polling pressure.
-- Authenticated ESI scopes remain unchanged at 14.
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 ## PEARL 1.0.0 Industrialist highlights
 

@@ -8,15 +8,9 @@ def source(path: str) -> str:
 
 
 def test_077_version_identity() -> None:
-<<<<<<< HEAD
     assert '__version__ = "1.1.0"' in source("app/__init__.py")
     assert "PEARL/1.1.0" in source("app/universe.py")
     assert "PEARL 1.1.0" in source("build_exe.bat")
-=======
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL 1.0.6" in source("build_exe.bat")
->>>>>>> 657e1fe0736b1367d1ad4f51486905f1f3bdd8f4
 
 
 def test_077_webview2_frozen_lib_is_mirrored_to_meipass_root() -> None:
