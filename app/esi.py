@@ -16,12 +16,15 @@ import requests
 from PySide6.QtCore import QObject, Signal
 
 from .esi_settings import (
+    BLUEPRINT_ESI_SCOPE,
+    INDUSTRY_JOBS_ESI_SCOPE,
     CONTACT_ESI_SCOPES,
     DEFAULT_ESI_CLIENT_ID,
     DEFAULT_REDIRECT_URI,
     ESI_SCOPES,
     OPTIONAL_STRUCTURE_INFO_SCOPE,
     OPTIONAL_STRUCTURE_SEARCH_SCOPE,
+    SKILL_ESI_SCOPE,
 )
 from .secure_store import protect_secret, unprotect_secret
 
@@ -292,7 +295,10 @@ class EsiClient:
         # when future callers bypass MainWindow's background task group.
         self._structure_lock = threading.RLock()
         self._market_prices: dict[int, float] = {}
+        self._market_adjusted_prices: dict[int, float] = {}
         self._market_prices_expires_at = 0.0
+        self._industry_cost_indices: dict[int, dict[str, float]] = {}
+        self._industry_cost_indices_expires_at = 0.0
         self._public_character_cache: dict[int, dict[str, object]] = {}
         self._public_corporation_cache: dict[int, dict[str, object]] = {}
         self._resolved_alliance_ids: dict[str, int] = {}
@@ -497,6 +503,36 @@ class EsiClient:
                 result[item_id] = name
         return result
 
+    def universe_station_info(self, station_id: int) -> dict[str, object]:
+        """Read public NPC-station metadata."""
+        station_id = int(station_id)
+        if station_id <= 0:
+            return {}
+        response = requests.get(
+            f"{ESI_BASE_URL}/universe/stations/{station_id}/",
+            params={"datasource": "tranquility"},
+            headers=self.headers,
+            timeout=(ESI_CONNECT_TIMEOUT_SECONDS, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        return dict(payload) if isinstance(payload, dict) else {}
+
+    def universe_system_info(self, solar_system_id: int) -> dict[str, object]:
+        """Read public solar-system metadata, including security status."""
+        solar_system_id = int(solar_system_id)
+        if solar_system_id <= 0:
+            return {}
+        response = requests.get(
+            f"{ESI_BASE_URL}/universe/systems/{solar_system_id}/",
+            params={"datasource": "tranquility"},
+            headers=self.headers,
+            timeout=(ESI_CONNECT_TIMEOUT_SECONDS, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        return dict(payload) if isinstance(payload, dict) else {}
+
     def character_location(self, record: dict[str, object], client_id: str) -> int:
         token = self._access_token(
             record, client_id, ("esi-location.read_location.v1",)
@@ -518,6 +554,7 @@ class EsiClient:
         client_id: str,
         path: str,
         required_scope: str,
+        extra_params: dict[str, object] | None = None,
     ) -> list[dict[str, object]]:
         """Read one authenticated paginated ESI list with bounded requests.
 
@@ -533,9 +570,12 @@ class EsiClient:
         page = 1
         total_pages = 1
         while page <= min(total_pages, 100):
+            params: dict[str, object] = {"datasource": "tranquility", "page": page}
+            if extra_params:
+                params.update(extra_params)
             response = requests.get(
                 f"{ESI_BASE_URL}{path}",
-                params={"datasource": "tranquility", "page": page},
+                params=params,
                 headers=headers,
                 timeout=(ESI_CONNECT_TIMEOUT_SECONDS, 30),
             )
@@ -549,6 +589,89 @@ class EsiClient:
                 total_pages = 1
             page += 1
         return values
+
+
+    def character_assets(
+        self,
+        record: dict[str, object],
+        client_id: str,
+    ) -> list[dict[str, object]]:
+        character_id = int(record.get("character_id", 0) or 0)
+        if character_id <= 0:
+            return []
+        return self._authenticated_paged_list(
+            record,
+            client_id,
+            f"/characters/{character_id}/assets/",
+            "esi-assets.read_assets.v1",
+        )
+
+    def character_skills(
+        self,
+        record: dict[str, object],
+        client_id: str,
+    ) -> dict[int, int]:
+        character_id = int(record.get("character_id", 0) or 0)
+        if character_id <= 0:
+            return {}
+        token = self._access_token(record, client_id, (SKILL_ESI_SCOPE,))
+        headers = dict(self.headers)
+        headers["Authorization"] = f"Bearer {token}"
+        response = requests.get(
+            f"{ESI_BASE_URL}/characters/{character_id}/skills/",
+            params={"datasource": "tranquility"},
+            headers=headers,
+            timeout=(ESI_CONNECT_TIMEOUT_SECONDS, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        skills = payload.get("skills", []) if isinstance(payload, dict) else []
+        result: dict[int, int] = {}
+        if isinstance(skills, list):
+            for item in skills:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    skill_id = int(item.get("skill_id", 0) or 0)
+                    level = int(item.get("trained_skill_level", 0) or 0)
+                except (TypeError, ValueError):
+                    continue
+                if skill_id > 0:
+                    result[skill_id] = max(0, min(5, level))
+        return result
+
+    def character_blueprints(
+        self,
+        record: dict[str, object],
+        client_id: str,
+    ) -> list[dict[str, object]]:
+        character_id = int(record.get("character_id", 0) or 0)
+        if character_id <= 0:
+            return []
+        return self._authenticated_paged_list(
+            record,
+            client_id,
+            f"/characters/{character_id}/blueprints/",
+            BLUEPRINT_ESI_SCOPE,
+        )
+
+    def character_industry_jobs(
+        self,
+        record: dict[str, object],
+        client_id: str,
+        *,
+        include_completed: bool = False,
+    ) -> list[dict[str, object]]:
+        character_id = int(record.get("character_id", 0) or 0)
+        if character_id <= 0:
+            return []
+        return self._authenticated_paged_list(
+            record,
+            client_id,
+            f"/characters/{character_id}/industry/jobs/",
+            INDUSTRY_JOBS_ESI_SCOPE,
+            {"include_completed": "true" if include_completed else "false"},
+        )
 
     def character_contacts(
         self,
@@ -597,26 +720,93 @@ class EsiClient:
             CONTACT_ESI_SCOPES[2],
         )
 
+    def _refresh_public_market_prices(self) -> None:
+        if time.time() < self._market_prices_expires_at:
+            return
+        response = requests.get(
+            f"{ESI_BASE_URL}/markets/prices/",
+            params={"datasource": "tranquility"},
+            headers=self.headers,
+            timeout=(15, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        averages: dict[int, float] = {}
+        adjusted: dict[int, float] = {}
+        if isinstance(payload, list):
+            for item in payload:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    type_id = int(item.get("type_id", 0) or 0)
+                except (TypeError, ValueError):
+                    continue
+                if type_id <= 0:
+                    continue
+                try:
+                    if item.get("average_price") is not None:
+                        averages[type_id] = float(item["average_price"])
+                except (TypeError, ValueError):
+                    pass
+                try:
+                    if item.get("adjusted_price") is not None:
+                        adjusted[type_id] = float(item["adjusted_price"])
+                except (TypeError, ValueError):
+                    pass
+        self._market_prices = averages
+        self._market_adjusted_prices = adjusted
+        self._market_prices_expires_at = time.time() + 600
+
     def market_average_price(self, type_id: int) -> float | None:
         """Return ESI's public average price, cached locally for ten minutes."""
-        if time.time() >= self._market_prices_expires_at:
-            response = requests.get(
-                f"{ESI_BASE_URL}/markets/prices/",
-                params={"datasource": "tranquility"},
-                headers=self.headers,
-                timeout=(15, 30),
-            )
-            response.raise_for_status()
-            payload = response.json()
-            prices: dict[int, float] = {}
-            if isinstance(payload, list):
-                for item in payload:
-                    if not isinstance(item, dict) or item.get("average_price") is None:
-                        continue
-                    prices[int(item.get("type_id", 0) or 0)] = float(item["average_price"])
-            self._market_prices = prices
-            self._market_prices_expires_at = time.time() + 600
+        self._refresh_public_market_prices()
         return self._market_prices.get(int(type_id))
+
+    def market_adjusted_prices(self) -> dict[int, float]:
+        """Return CCP adjusted prices used by industry Estimated Item Value."""
+        self._refresh_public_market_prices()
+        return dict(self._market_adjusted_prices)
+
+    def industry_system_cost_indices(self) -> dict[int, dict[str, float]]:
+        """Return public per-system industry cost indices, cached for ten minutes."""
+        if time.time() < self._industry_cost_indices_expires_at:
+            return {system_id: dict(values) for system_id, values in self._industry_cost_indices.items()}
+        response = requests.get(
+            f"{ESI_BASE_URL}/industry/systems/",
+            params={"datasource": "tranquility"},
+            headers=self.headers,
+            timeout=(15, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        result: dict[int, dict[str, float]] = {}
+        if isinstance(payload, list):
+            for item in payload:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    system_id = int(item.get("solar_system_id", 0) or 0)
+                except (TypeError, ValueError):
+                    continue
+                if system_id <= 0:
+                    continue
+                values: dict[str, float] = {}
+                raw_indices = item.get("cost_indices", [])
+                if isinstance(raw_indices, list):
+                    for entry in raw_indices:
+                        if not isinstance(entry, dict):
+                            continue
+                        activity = str(entry.get("activity") or "").casefold()
+                        try:
+                            cost_index = max(0.0, float(entry.get("cost_index", 0.0) or 0.0))
+                        except (TypeError, ValueError):
+                            continue
+                        if activity:
+                            values[activity] = cost_index
+                result[system_id] = values
+        self._industry_cost_indices = result
+        self._industry_cost_indices_expires_at = time.time() + 600
+        return {system_id: dict(values) for system_id, values in result.items()}
 
     def set_destination(
         self,
@@ -816,17 +1006,79 @@ class EsiClient:
                 return character_id
         raise ValueError(f"Character not found: {name}")
 
-    def send_mail(
+    def resolve_mail_recipients(self, names: object) -> list[dict[str, object]]:
+        """Resolve character/corporation/alliance names for an EVE Mail recipient list."""
+        if isinstance(names, str):
+            raw_names = [part.strip() for part in names.replace("\n", ",").split(",")]
+        elif isinstance(names, (list, tuple, set)):
+            raw_names = [str(value or "").strip() for value in names]
+        else:
+            raw_names = []
+        requested = list(dict.fromkeys(name for name in raw_names if name))
+        if not requested:
+            return []
+        response = requests.post(
+            f"{ESI_BASE_URL}/universe/ids/",
+            headers=self.headers,
+            params={"datasource": "tranquility", "language": "en"},
+            json=requested,
+            timeout=(15, 30),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict):
+            return []
+        supported = (("characters", "character"), ("corporations", "corporation"), ("alliances", "alliance"))
+        by_name: dict[str, dict[str, object]] = {}
+        for category, recipient_type in supported:
+            values = payload.get(category, [])
+            if not isinstance(values, list):
+                continue
+            for item in values:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name", "") or "").strip()
+                try:
+                    recipient_id = int(item.get("id", 0) or 0)
+                except (TypeError, ValueError):
+                    recipient_id = 0
+                if name and recipient_id > 0:
+                    by_name[name.casefold()] = {
+                        "name": name,
+                        "recipient_id": recipient_id,
+                        "recipient_type": recipient_type,
+                    }
+        return [by_name[name.casefold()] for name in requested if name.casefold() in by_name]
+
+    def send_mail_to_recipients(
         self,
         record: dict[str, object],
         client_id: str,
-        recipient_character_id: int,
+        recipients: object,
         subject: str,
         body: str,
     ) -> int:
-        token = self._access_token(
-            record, client_id, ("esi-mail.send_mail.v1",)
-        )
+        token = self._access_token(record, client_id, ("esi-mail.send_mail.v1",))
+        normalized: list[dict[str, object]] = []
+        if isinstance(recipients, list):
+            seen: set[tuple[str, int]] = set()
+            for item in recipients:
+                if not isinstance(item, dict):
+                    continue
+                recipient_type = str(item.get("recipient_type", "") or "").strip().casefold()
+                if recipient_type not in {"character", "corporation", "alliance", "mailing_list"}:
+                    continue
+                try:
+                    recipient_id = int(item.get("recipient_id", 0) or 0)
+                except (TypeError, ValueError):
+                    recipient_id = 0
+                key = (recipient_type, recipient_id)
+                if recipient_id <= 0 or key in seen:
+                    continue
+                seen.add(key)
+                normalized.append({"recipient_id": recipient_id, "recipient_type": recipient_type})
+        if not normalized:
+            raise ValueError("No valid EVE Mail recipients")
         headers = dict(self.headers)
         headers["Authorization"] = f"Bearer {token}"
         character_id = int(record["character_id"])
@@ -836,16 +1088,28 @@ class EsiClient:
             json={
                 "approved_cost": 0,
                 "body": str(body),
-                "recipients": [{
-                    "recipient_id": int(recipient_character_id),
-                    "recipient_type": "character",
-                }],
+                "recipients": normalized,
                 "subject": str(subject),
             },
             timeout=(15, 30),
         )
         response.raise_for_status()
         return int(response.json())
+
+    def send_mail(
+        self,
+        record: dict[str, object],
+        client_id: str,
+        recipient_character_id: int,
+        subject: str,
+        body: str,
+    ) -> int:
+        """Compatibility wrapper for callers that send mail to one character."""
+        return self.send_mail_to_recipients(
+            record, client_id,
+            [{"recipient_id": int(recipient_character_id), "recipient_type": "character"}],
+            subject, body,
+        )
 
     def mail_headers(
         self,

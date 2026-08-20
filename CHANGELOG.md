@@ -1,3 +1,315 @@
+# PEARL 1.1.0
+
+- Fixes the map region selector still collapsing after its toolbar was reparented into MainWindow; the selector now has a fixed width derived from the longest region name and the toolbar reserves enough minimum width to keep it readable.
+- Moves primary Preview window switching into the native `WM_HOTKEY` message turn, so `SetForegroundWindow` runs before Qt receives any notification.
+- Removes Qt from the critical path between pressing a registered hotkey and EVE becoming foreground.
+- Keeps the primary WM_HOTKEY path free of `AttachThreadInput`, forced `SetFocus`, `SetActiveWindow`, sleeps and `BringWindowToTop`; the older focus transaction remains only as fallback.
+- Updates the active Preview border and active-client map signal immediately from the post-switch notification and from native foreground events, while heavier Preview work stays coalesced.
+- Preserves shared/hotswap hotkeys, cycle ordering, mouse-only thumbnails and all 1.0.10-1.0.12 map/icon behavior.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
+# PEARL 1.0.12 TEST
+
+- Widens the map region selector dynamically so full region names remain readable instead of being truncated to short prefixes.
+- Treats Incursion, Metaliminal Storm and Thera/Turnur emblems as one tactical-icon layout category and automatically distributes multiple symbols that share the same system or universe-region node.
+- Adds persistent global tactical-icon Size, Offset X/Y and Spacing controls to Map adjustments; the fixed `?` help and adjustment group both document the shared controls.
+- Makes active-client map follow center the exact solar system at a deterministic close zoom when force zoom is enabled.
+- Rebuilds Preview client activation as one immediate Win32 input transaction: input queues are attached before foreground/active/focus transfer, the target thread's existing focus child is preserved when possible, GUI-thread focus is verified, and queues are detached immediately.
+- Stops recycling `RegisterHotKey` during EVE-to-EVE switches while the foreground remains inside the same allowed PEARL/EVE context.
+- Updates active Preview borders and the map-follow signal immediately after verified native activation instead of waiting for the foreground safety timer.
+- Makes Preview thumbnails strictly mouse-only/non-focusable: left click switches client, right drag moves and middle drag resizes; Ctrl/Alt/Shift no longer affect or get sampled by thumbnail activation.
+- Keeps synchronous `BringWindowToTop` and artificial activation sleeps absent.
+- Keeps PEARL 1.0.9 as the stable baseline for this Windows test round.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
+# PEARL 1.0.11 TEST
+
+- Replaces the Incursion cloud marker with the hostile skull emblem selected for the tactical map.
+- Replaces plain Metaliminal Storm clouds with the lightning-cloud emblem while preserving storm-type colors; Strong/Core is shown with a solid ring and Weak/Periphery with a dashed/faded ring.
+- Adds the warning emblem to Thera/Turnur wormhole markers without removing the existing black/yellow and black/red ring language; the emblem itself is tinted yellow for Thera and red for Turnur.
+- Uses the same emblem language in regional and universe maps and therefore also in the detached map scene.
+- Extends the fixed map `?` help legend with Incursion, Storm and Thera/Turnur meanings and keeps the help control out of the detached map.
+- Keeps Incursion/Storm layer toggles, hover details, public-data cache behavior and 1.0.10 offer/Locations behavior unchanged.
+- Adds packaged `resources/map_icons` assets; PyInstaller already collects the complete resources tree.
+- Keeps PEARL 1.0.9 as the stable baseline for this test round.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
+# Changelog
+
+## PEARL 1.0.9
+
+- Makes copied Locations type detection reuse the same tolerant escalation-notation rules as the market offer parser instead of an exact-format list.
+- Recognizes `10/10`, `10-10`, `10.10`, `10 10`, `1010` and equivalent 7/10–9/10 notations in bookmark Labels.
+- Adds context-safe shorthand support for labels such as `10 22h` without making a bare `10` a global market trigger.
+- Known 10/10 faction/escalation aliases remain valid fallbacks, including Chinese Angel Naval Shipyard labels.
+- Location duplicate identity is now ping-specific (system + creation timestamp + creator + normalized label), never system-only, so multiple legitimate escalations in the same system are preserved.
+- Adds the reported nine-row Locations sample as a regression fixture and requires both W4E-IT entries to survive independently.
+- Bookmark `Expiry` remains ignored for escalation timing.
+- No ESI scope changes; authenticated scope count remains 14.
+
+## PEARL 1.0.8
+
+- Added a separate EVE Locations clipboard importer so the existing manual escalation entry flow remains untouched.
+- The importer reads escalation type and remaining hours from the bookmark Label, supports Chinese Angel Cartel Naval Shipyard labels such as `13H天使海军造船厂` / `开15H天使海军造船厂`, and imports Solar System, Region, ping Date and Creator.
+- Bookmark `Expiry` is intentionally ignored because it belongs to the bookmark/ping, not the escalation timer. Escalation expiration is calculated only from the remaining time encoded in the Label and the ping creation timestamp.
+- Exact duplicate location imports are skipped by system + ping timestamp + creator.
+- Teamwork FC can now apply one participant set to all current-run escalations, with **Only unfinished escalations** enabled by default so completed/failed historical participation is preserved.
+- Added **Remove selected** and **Remove all** controls for Teamwork run escalations without deleting their Active Escalations source records.
+- Finishing and archiving a Teamwork run now removes the linked completed entries from Active Escalations after the ledger archive succeeds.
+- No ESI scope changes; authenticated scope count remains 14.
+
+## PEARL 1.0.7
+
+- Fixed Intel/Danger monitored channels being cleared during startup before the Intel channel list finished populating.
+- Intel rules, sound and related settings now persist automatically; removed the redundant manual Save Intel Settings button.
+- First-open map workspace now uses balanced default proportions only when no user splitter layout exists: roughly 15% Intel/ZKill, 60% map and 25% route/panel controls, with the Intel/ZKill vertical split kept even.
+- Generic startup saves can no longer promote temporary hidden-tab splitter geometry into a user preference.
+- Existing saved splitter sizes remain authoritative after restart.
+- No ESI scope changes; authenticated scope count remains 14.
+
+## PEARL 1.0.6
+
+- Corrige a falha real mostrada no log da 1.0.5: as hotkeys eram capturadas e o alvo correto era escolhido, porém `SetForegroundWindow` era recusado e o foreground permanecia no cliente anterior.
+- Usa `RegisterHotKey`/`WM_HOTKEY` como entrega principal das hotkeys, mantendo `WH_KEYBOARD_LL` apenas como fallback quando o Windows recusar registrar uma combinação.
+- Restaura `SetFocus` após `SetForegroundWindow` e, no fallback, conecta temporariamente a thread do PEARL tanto ao foreground quanto à thread do cliente alvo; ambos são desconectados imediatamente.
+- `BringWindowToTop` continua proibido e ausente do caminho de ativação por ter causado os congelamentos de vários segundos encontrados na 1.0.3.
+- Separa telemetria de hotswap/shared hotkey (`hotkey:shared`) e ciclo global (`hotkey:cycle`) e preserva a ordem configurada entre clientes que compartilham o mesmo atalho.
+- Nenhum scope ESI foi alterado; continuam 14 scopes autenticados.
+
+## PEARL 1.0.5
+
+- Corrige regressão da 1.0.4 em que hotkeys funcionavam com uma miniatura/PEARL em foreground, mas deixavam de responder depois de clicar diretamente dentro do cliente EVE.
+- O hook dedicado continua isolado da thread Qt, porém o contexto de hotkey passa a confiar primeiro no HWND raiz dos clientes EVE atualmente gerenciados pelo Preview; PID fica apenas como fallback.
+- Mantém removidos `BringWindowToTop`, `SetFocus` e qualquer espera síncrona longa da ativação de clientes.
+- Adiciona testes de regressão para foreground EVE por HWND, PEARL, fallback por PID, janela externa e janela minimizada.
+- Nenhum scope ESI foi alterado; continuam 14 scopes autenticados.
+
+## PEARL 1.0.4
+
+- Corrige o congelamento grave do Preview observado nos logs: `BringWindowToTop` chegou a bloquear a thread de UI por 15,26 s durante troca por hotkey. A chamada síncrona e `SetFocus` foram removidos do caminho de ativação.
+- O fallback de foreground mantém `AttachThreadInput` somente durante uma única chamada `SetForegroundWindow` e desconecta imediatamente.
+- Move o hook global `WH_KEYBOARD_LL` para uma thread Win32 dedicada, isolando hotkeys do event loop Qt e impedindo que stalls da interface atrasem o processamento global do teclado.
+- O refresh periódico de localização deixa de reconstruir Teamwork, Industry, Buyer, Intel, Killfeed e todos os combos ESI; agora atualiza apenas os rótulos dependentes da localização.
+- Limita o lote de callbacks concluídos na thread GUI e registra callbacks/etapas lentas para diagnóstico futuro.
+- Reduz polling de foreground do Preview de 120 ms para 500 ms, animações do mapa para ~30 FPS e captura ao vivo do editor de crop para 4 FPS; remove `DwmFlush` dessa captura.
+- Mantém os mesmos 14 scopes ESI. Nenhum scope foi adicionado, removido ou alterado.
+
+## PEARL 1.0.3
+
+- Corrige a coluna **Estoque** do Industrial Works para mostrar a quantidade total realmente disponível no snapshot ESI, em vez de limitar o valor ao quanto o plano atual precisa consumir.
+- Mantém **Falta** e a poda da cadeia baseadas apenas na parcela de estoque efetivamente utilizada pelo plano.
+- Marcação manual como adquirido deixa de fabricar um falso número de estoque; ela satisfaz o planejamento sem alterar a quantidade ESI exibida.
+- O botão/status de assets agora informa que o endpoint de assets do personagem pode ser cacheado pela CCP por até 1 hora; atualizar repetidamente ou dock/undock não força dados mais novos antes do cache expirar.
+- Adiciona regressões cobrindo os casos 64 em estoque / 20 necessários e mudança de 5000 → 3000 mantendo necessidade de 2561.
+- Nenhum scope ESI foi adicionado, removido ou alterado. Continuam 14 scopes autenticados.
+
+## PEARL 1.0.2
+
+- Fixes startup `ImportError` caused by `DEFAULT_REDIRECT_URI` being removed from the `app.esi` compatibility export surface during the 1.0.1 unused-import cleanup.
+- Adds direct import-contract regression coverage for `app.esi` and `app.main_window`.
+- Re-audits every 1.0.1 removed import for cross-module re-export use.
+- No authenticated ESI scope changed.
+
+## PEARL 1.0.1
+
+- Audited the full source/resource/config surface conservatively and removed only verified redundant generated top-level artifacts and unused imports.
+- Startup splash now prefers a transparent radar/ship PNG instead of rendering the opaque black-square ICO.
+- Remaining main-window combo boxes now ignore mouse-wheel selection changes.
+- Industrial Works automatic recalculation is silent; visible calculation progress is explicitly user-triggered and shares an existing row to prevent layout jumps.
+- Added external-window isolation policy coverage for Preview switching and inactive-client minimization.
+- ESI scope set remains unchanged at 14.
+
+## PEARL 1.0.0
+
+- Introduces the **Industrialist** workflow: physical production locations are persistent station profiles and category warehouses, with location-aware stock and a dedicated Logistics transfer plan.
+- Adds personal Blueprint and Industry Job ESI integration for real blueprint ME/TE/BPC runs and production already in progress. Authenticated scope total increases from 12 to 14.
+- Adds Tech II structure rig presets and corrects engineering/reaction/reprocessing rig bases and security multipliers; official structure role bonuses can be overridden manually and restored.
+- Adds economic material value, cash-to-finish and industry installation-fee estimates using Jita inputs, CCP adjusted prices, current system cost index, structure cost reduction, facility tax and SCC surcharge.
+- Makes Industrial Works configuration dialogs modeless so Preview remains interactive while editing station, rig, ME/TE or ore-variant settings.
+- Removes the old Ctrl+thumbnail minimize action, adds a direct Windows foreground fast path with the proven AttachThreadInput sequence as fallback and adds step-level activation diagnostics.
+- Avoids periodic UI churn when automatic ESI location polling returns unchanged locations.
+
+## 0.9.9
+
+- Restored refined minerals, moon materials and ice products to Production resource collection so Mining is driven by the same remaining base-material deficits.
+- Moved the full-chain copy action beside the base-input copy and kept Excel/EVE Multi-Buy compatible output.
+- Added background Jita 4-4 base-cost, missing-input and sale estimates using batched market aggregates.
+
+# PEARL 0.9.9
+
+- Industrial Works dropdowns are wheel-safe.
+- Clarified storage vs production/manufacturing location labels.
+- Added per-category acquired-item clearing.
+- Expanded/reflowed the Mining Region/Space selector.
+
+# 0.9.8
+
+- Made Mining source selection deterministic and excluded Border/A0 ores and Spodumain from automatic plans.
+- Corrected Resource Processing skill-family mappings and added gas decompression support.
+- Added Gas to the Mining workspace, including compressed-gas stock conversion through refinery + ESI skill efficiency.
+- Doubled Production/Mining table heights, widened the space selector and display the selected ore grade directly.
+- Changed industrial clipboard output to Excel/Multi-Buy-friendly tab-separated rows.
+- Made background ESI asset refresh silent so progress bars no longer cause layout jumps.
+
+## PEARL 0.9.7
+
+- Fixed Industrial Works Mining source selection so only real asteroid ore, moon ore and ice families are considered; modules/charges and Prismaticite/Unrefined mechanics are excluded.
+- Added High-sec/Low-sec/Null-sec/Wormhole/Pochven source filtering, red incompatibility warnings and a Where to obtain fallback view.
+- Main Mining lists now use base ore families; double-click opens non-compressed grade/variant selection with required-quantity comparison.
+- Moved heavy Production/Mining calculations to background workers with progress and coalescing; target item/quantity changes apply only when Calculate chain is pressed.
+- Added a dedicated favorite-location shortcut and persistent per-structure industrial profiles with structure-type detection where ESI provides it.
+- No authenticated ESI scope changed.
+
+## PEARL 0.9.6
+
+- Reorganized Industrial Works production tables and merged ME/TE editing.
+- Added preconfigured station/rig profiles with editable bonuses.
+- Added Mining targets from the active production chain using reprocessing skills, station/rig/implant bonuses and existing raw inventory.
+- Industrial Works refreshes assets/locations/skills once when entered.
+
+## PEARL 0.9.5
+
+- Industrial Works Production is now inventory-aware: owned/acquired intermediate items prune their lower material branches, including partial stock.
+- Added reusable manual station profiles with structure presets, rigs, implants and future reprocessing fields.
+- Manufacturing and Reaction groups can use different station profiles.
+- Added effective production-time calculations with blueprint TE and ESI Industry / Advanced Industry / Reactions skills.
+- Expanded manufacturing-character/inventory-location controls and added favorite inventory locations.
+- Added clearer acquired/satisfied row feedback.
+- Added `esi-skills.read_skills.v1`; existing characters must reconnect once to load industrial skill levels.
+
+## PEARL 0.9.4
+
+- Reorganiza **Industrial Works > Produção** para dar prioridade às listas: o seletor de item/quantidade/ME/SDE agora abre em uma janela separada pelo botão compacto **Selecionar item**.
+- Aumenta a altura mínima das tabelas para aproximadamente oito linhas visíveis por categoria e compacta a largura do produto; **Usado por** mostra o conteúdo completo no hover.
+- Remove os textos explicativos redundantes da área principal de Produção.
+- Adiciona marcação manual **adquirido** para cada item das listas.
+- Adiciona seleção de personagem de fabricação e local de estoque, com leitura opcional dos ativos pessoais via ESI e colunas **Estoque** / **Falta**.
+- Itens dentro de containers/ships são atribuídos ao local ESI raiz antes de somar o estoque.
+- Adiciona o scope autenticado `esi-assets.read_assets.v1`; personagens existentes precisam de uma reconexão ESI para usar a comparação de estoque.
+
+## PEARL 0.9.3
+
+- Reorganiza **Industrial Works > Produção** em duas visões: **Coleta de recursos** e **Construção**.
+- Coleta de recursos mostra somente as matérias-primas finais da cadeia, agrupadas por asteroides/minerais, lua, gelo, gás, PI, exploração/salvage e outros recursos base.
+- Construção separa Manufacturing e Reactions e mantém quantidade necessária, runs, saída por run, produzido, sobra e ME.
+- Adiciona **Copiar itens base da linha de produção**, copiando apenas os ingredientes iniciais necessários para produzir o item do zero, sem intermediários.
+- Adiciona cópia da janela inteira e de cada categoria individual em Coleta e Construção.
+- Mantém PI como recurso base sem decompor a cadeia de PI.
+- Nenhum scope ESI alterado.
+
+## PEARL 0.9.2
+
+- Corrige HTTP 404 ao baixar os dados industriais após mudança do layout do dump do Fuzzwork.
+- Usa o novo caminho `dump/latest/csv/*.csv`.
+- Mantém fallback automático para os formatos antigos `.csv.bz2`, `.csv.gz` e `.csv`.
+- O parser industrial agora aceita CSV puro, gzip e bzip2 sem alterar o cache SQLite final.
+- Nenhum scope ESI alterado.
+
+## PEARL 0.9.1
+
+- Added the first functional **Industrial Works > Production** planner.
+- Added compact buildable-item browsing by EVE market-group hierarchy plus text search.
+- Added recursive manufacturing/reaction expansion down to non-blueprint inputs, leaving PI and resource inputs as base materials in this first version.
+- Added exact fixed-batch planning: required amount, minimum runs, output per run, produced quantity and surplus are tracked for every intermediate.
+- Added Material Efficiency support with a configurable default BPO ME and editable per-product manufacturing ME overrides. Tech II products default to invented-BPC ME 2 until changed; reactions use ME 0.
+- Shared intermediate requirements are aggregated before selecting downstream runs, avoiding independent over-rounding of the same reaction/component used by multiple parents.
+- Added first-use selective SDE download and a local SQLite industry cache instead of bundling the full EVE catalog into the executable.
+- Mining remains a reserved empty Industrial Works page for the next iteration.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.9.0
+
+- Added optional **Regional gates** to jump-drive/conduit routing. Stargates that cross a region boundary can be used as long-range shortcuts without consuming the ordinary hybrid-gate budget.
+- Kept A→B and suggested-escalation Regional gates settings independent and disabled by default.
+- Added compact map markers for Jove Observatory systems (Unidentified Wormhole-capable locations) and ice systems.
+- Added the new main **Industrial Works** workspace beside Pathfinder with empty **Mining** and **Production** sub-tabs ready for incremental industrial tooling.
+- Bundled the static `JoveSystems.csv` and `iceSystems.csv` marker datasets from SMT under the existing MIT attribution.
+- Preserved 0.8.10 route-origin separation, manual cyno-only sending and Preview foreground cleanup.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.8.10
+
+- Separated A→B and suggested escalation route origin characters so changing one planner cannot alter the other.
+- Manual-origin A→B jump routes can now send only the registered cyno route when the traveling ship is not registered in PEARL.
+- Coalesced Preview foreground events and skipped redundant native topmost/name-overlay operations while preserving the known-good 0.8.8 activation path.
+- Added Preview timing diagnostics for unusually slow foreground activation/state refreshes.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.8.9
+
+## 0.8.9
+- Stabilized suggested escalation routes across waypoint/fuel synchronization.
+- Added Jump Freighters skill level to A→B Jump Freighter fuel estimates.
+- Finalizing Teamwork runs now completes all listed escalations before archive.
+- CLR intel circles now fade/shrink in white.
+- Fixed Teamwork receipt extra-recipient text being reset during refresh.
+- Added compact GitHub Release highlights and per-version update-popup dismissal.
+
+
+- Fixed suggested escalation routes being wiped after Teamwork/accounting synchronization.
+- Treats `purchased`, `active` and `in_progress` as the same open routing state, so fuel updates cannot invalidate a route just because Teamwork normalized a status label.
+- When the real set of active escalation stops changes, PEARL now recalculates the suggested route from the current location instead of blanking the route immediately.
+- Keeps the existing suggested route visible while an automatic replacement is calculated, and clears it only when fewer than two active escalations remain or no valid replacement exists.
+- Added regression coverage for the fuel-sync `purchased -> active` transition and route-preservation behavior.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.8.8
+
+- Fixed the Preview window-switch regression affecting thumbnail clicks, direct/shared hotkeys and hotswap cycling.
+- Restored the known-good 0.8.4 Windows foreground activation path shared by all Preview switching methods.
+- Removed the 0.8.5 target-thread/root-normalization activation hardening and retry path that remained active in 0.8.7.
+- Preserved all 0.8.7 click behavior and 0.8.6 Teamwork/EVE Mail/Market Monitoring changes.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.8.7
+
+- Fixed a Windows Preview regression where clicking a thumbnail could fail to switch to the selected EVE client.
+- Restored client activation to the actual mouse input event instead of deferring it through `QTimer.singleShot(0, ...)`.
+- Preserved the newer foreground hardening added in 0.8.5: root HWND normalization, `AttachThreadInput`, foreground verification, activation logs and one bounded retry.
+- No authenticated ESI scope was added, removed or changed.
+
+## PEARL 0.8.6
+
+- Fixed EVE Mail receipt colors to use the exact in-game palette values.
+- Final receipt amount now shows the actual transferred ISK including reimbursement adjustments.
+- Reimbursement no longer counts as 10/10 profit; profit is based on loot credit minus investment share.
+- Removed personal default receipt footer/subject and made generic defaults follow the selected language.
+- Added `MyCorp,MyAlliance,MyFriends` as the extra-recipient formatting placeholder.
+- Added guided Market Monitoring setup: channel selection -> Regions & Filters -> automatic start after a valid target is selected.
+- No ESI scope changes.
+
+## PEARL 0.8.5
+
+- Groups Teamwork history by run in an expandable tree, keeping each run compact while preserving per-member credit/investment/profit details underneath. The global pooled unpaid-credit settlement remains the default.
+- Adds optional settlement of selected runs, deletion of selected historical runs, and safe settlement invalidation when a settled source run is removed.
+- Carries Teamwork reimbursement transfers into final loot settlement: amounts a member owes are deducted from that member's payout and amounts owed to a member are added to the payout, while the final distributed total still closes exactly against the entered net sale.
+- Adds optional automatic EVE Mail receipts after settlement, with configurable sender, paid-member recipients, extra character/corporation/alliance recipients, subject, intro, footer and a restricted EVE-safe color palette. Receipt failure never rolls back an already saved settlement.
+- Adds Teamwork controls to import later-bought Active Escalations, remove selected/all saved members, and remove selected/all participants from a run without deleting the saved member. Non-participants are hidden from run settlement/history summaries.
+- Hardens Preview mouse activation by leaving the `WM_MOUSEACTIVATE/MA_NOACTIVATE` transaction before requesting foreground activation, attaching input threads when needed, performing one bounded retry, and logging activation diagnostics for future rare failures.
+- Makes Focus Active Client center/zoom the active solar system instead of fitting the whole region, labels first-hop cross-region boundary nodes with the destination region name, and lets Favorites focus locations or send routes to all/individual characters.
+- Prevents Pharolux overlay markers from masking system hover details, moves Intel alert text to a separated footer in system tooltips, keeps sovereignty disabled by default, simplifies map context-menu route wording, and removes the redundant Select Escalation Here action.
+- Preserves the strict 0.8.4 jump-range boundary fix and all existing Pathfinder/privacy/updater behavior.
+- No authenticated ESI scope changed.
+
+## PEARL 0.8.4
+
+- Removes the unsafe +0.05 LY Pharolux bridge-range tolerance. Jump/bridge eligibility now uses the configured ship range with only a microscopic floating-point epsilon.
+- Adds a regression test for the real `0VK-43 → T6GY-Y` case: PEARL calculates about 8.013 LY and correctly rejects the T6GY-Y Pharolux for an 8.0 LY Black Ops.
+- Displays jump/bridge leg distances to three decimals in route details for easier comparison with EVE's client readout.
+- Preserves 0.8.3 Preview sharing/offline-profile behavior and all previous routing, Teamwork and Pathfinder integrations.
+- No authenticated ESI scope changed.
+
+## PEARL 0.8.3
+
+- Preview direct/shared hotkeys can now be reused across any number of characters and rotate only through open clients sharing the key in hotswap order.
+- Offline profile hotkeys remain saved but are removed from the active hook while their clients are closed.
+- Sources and Hotswap tables show online clients by default; saved offline profiles remain persistent and can be revealed with an explicit toggle when editing is needed.
+- Crop favorites now store reusable templates/slots so both single and multi-source crop sets can be transferred to other character groups.
+- Layouts now store reusable positional slots and apply to the current online group without copying source identity/display names.
+- Preview schema v3 preserves prior profile visual settings during migration.
+- Added pure, Qt-independent sharing helpers and regression coverage for shared hotkeys, offline persistence, reusable crops/layouts and migration behavior.
+- No authenticated ESI scope changed.
+
 ## PEARL 0.8.2
 
 - Completes a full eight-language UI catalog audit across pt-BR, English, Spanish, French, German, Italian, Russian and Simplified Chinese. Every catalog now carries the same 1,209 keys and the audit validates formatting placeholders in every language.

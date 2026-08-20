@@ -2,6 +2,7 @@ from pathlib import Path
 
 from app.update_manager import (
     GITHUB_RELEASES_URL,
+    extract_release_highlights,
     is_newer_version,
     parse_release_tag,
     preferred_local_executable,
@@ -16,9 +17,9 @@ def source(path: str) -> str:
 
 
 def test_version_and_network_identity_are_060():
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
 
 
 def test_stable_updater_only_accepts_exact_v_semver_tags():
@@ -84,3 +85,13 @@ def test_teamwork_059_features_are_preserved_in_060():
     assert "copy_sale_payouts" in widget
     assert "payout_preview" in ledger
     assert "teamwork_backups" in source("app/app_paths.py")
+
+
+def test_release_highlights_are_explicit_and_compact():
+    body = """## PEARL 0.9.9\n\n### Update highlights\n- Jump Freighter skill level added\n- CLR circles are now white\n- Suggested routes stay stable\n\n### Details\n- This should not be shown in the popup\n"""
+    assert extract_release_highlights(body) == (
+        "Jump Freighter skill level added",
+        "CLR circles are now white",
+        "Suggested routes stay stable",
+    )
+    assert extract_release_highlights("- random release bullet") == ()

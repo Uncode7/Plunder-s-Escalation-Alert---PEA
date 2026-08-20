@@ -15,9 +15,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_052() -> None:
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
 
 
 def test_escalation_alarm_controls_live_in_manual_settings_dialog() -> None:
@@ -49,7 +49,7 @@ def test_map_route_clear_invalidates_worker_and_drops_animated_items() -> None:
 def test_route_animation_runs_with_precise_60fps_timer() -> None:
     widget = source("app/map_tool/widget.py")
     assert "self.animation_timer.setTimerType(Qt.TimerType.PreciseTimer)" in widget
-    assert "self.animation_timer.setInterval(16)" in widget
+    assert "self.animation_timer.setInterval(33)" in widget
     assert "pen.setDashOffset(dash_offset)" in widget
 
 

@@ -88,6 +88,65 @@ def normalize_escalations(values: object) -> list[dict[str, object]]:
     return result
 
 
+
+def apply_participant_standard(
+    values: object,
+    participant_ids: Iterable[str],
+    *,
+    only_unfinished: bool = True,
+) -> tuple[list[dict[str, object]], int]:
+    """Apply one participant set across the current run without rewriting closed rows by default."""
+    participants: list[str] = []
+    for value in participant_ids:
+        member_id = str(value or "").strip()
+        if member_id and member_id not in participants:
+            participants.append(member_id)
+    result = normalize_escalations(values)
+    closed = {"completed", "failed", "removed", "expired"}
+    changed = 0
+    for entry in result:
+        status = str(entry.get("status", "active") or "active").casefold()
+        if only_unfinished and status in closed:
+            continue
+        entry["participants"] = list(participants)
+        changed += 1
+    return result, changed
+
+
+def complete_run_escalations(
+    values: object, completed_at: str,
+) -> list[dict[str, object]]:
+    """Return a final run snapshot with every listed escalation completed."""
+    timestamp = str(completed_at or "").strip()
+    result = normalize_escalations(values)
+    for entry in result:
+        entry["status"] = "completed"
+        if not str(entry.get("completed_at", "") or "").strip():
+            entry["completed_at"] = timestamp
+    return result
+
+
+def route_membership_state(values: object) -> set[tuple[str, str, str]]:
+    """Return only Teamwork state that can actually change routing.
+
+    Open-state aliases such as ``purchased``, ``active`` and ``in_progress``
+    are equivalent for navigation. Accounting/fuel synchronization is allowed
+    to normalize those labels without invalidating the current suggested route.
+    """
+    state: set[tuple[str, str, str]] = set()
+    closed = {"completed", "failed", "removed", "expired"}
+    for item in normalize_escalations(values):
+        source_id = str(item.get("source_escalation_id", "") or "")
+        if not source_id:
+            continue
+        status = str(item.get("status", "active") or "active").casefold()
+        state.add((
+            source_id,
+            str(item.get("system", "") or "").strip().upper(),
+            "closed" if status in closed else "active",
+        ))
+    return state
+
 def closed_teamwork_source_ids(values: object) -> set[str]:
     """Source escalation IDs closed inside the current Teamwork run."""
     result: set[str] = set()

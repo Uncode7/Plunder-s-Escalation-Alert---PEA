@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable
+from typing import Iterable
 
 TRANSFER_FORMAT = "PEA escalation transfer"
 TRANSFER_VERSION = 1
@@ -29,6 +29,7 @@ PORTABLE_SETTING_KEYS = (
     "navigation_jump_ship",
     "navigation_black_ops_ship",
     "navigation_jump_fuel_conservation_level",
+    "navigation_jump_freighters_level",
     "navigation_conduit_passengers",
     "navigation_use_conduit",
     "route_gate_use_ansiblex",
@@ -43,6 +44,7 @@ PORTABLE_SETTING_KEYS = (
     "escalation_jdc_level",
     "escalation_jump_fuel_conservation_level",
     "escalation_use_conduit",
+    "escalation_origin_character_id",
     "escalation_destination_character_id",
     "escalation_gate_use_ansiblex",
     "escalation_jump_hybrid_use_ansiblex",

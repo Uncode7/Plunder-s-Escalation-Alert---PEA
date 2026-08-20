@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QPixmap,
     QPolygonF,
     QResizeEvent,
 )
@@ -47,6 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from .data import MapDataRepository
+from .static_markers import ice_systems, jove_observatory_systems
 from .markers import (
     INTEL_TTL_SECONDS,
     MARKET_TTL_SECONDS,
@@ -54,6 +56,8 @@ from .markers import (
     market_marker_state,
 )
 from ..navigation import JUMP_PROFILES, jump_profile_range_ly
+from ..app_paths import resource_path
+from ..map_live_data import METALIMINAL_STORM_EFFECTS
 from ..crash_diagnostics import runtime_marker
 
 
@@ -138,6 +142,10 @@ class InteractiveMapView(QGraphicsView):
         self._context_frozen_v_scroll = 0
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
+
+        # Map help intentionally does not live inside the QGraphicsView.  It is
+        # owned by MapToolWidget's fixed toolbar so zoom/pan/scrollbar geometry
+        # can never move it or make it appear attached to a solar-system node.
 
     def set_background_opacity(self, value: int) -> None:
         alpha = max(0, min(255, round(int(value) * 2.55)))
@@ -488,9 +496,6 @@ class InteractiveMapView(QGraphicsView):
             else (self.property("label_add_escalation_monitor") or "Add to escalation monitoring")
         )
         favorite = menu.addAction(self.property("label_add_favorite") or "Add to favorites")
-        escalation = menu.addAction(
-            self.property("label_select_escalation") or "Select escalation here"
-        )
         complete_actions: dict[object, str] = {}
         active_escalations = self._context_escalations.get(name.strip().upper(), [])
         if active_escalations:
@@ -562,8 +567,6 @@ class InteractiveMapView(QGraphicsView):
             self.toggleEscalationMonitoringRequested.emit(name)
         elif chosen is favorite:
             self.addFavoriteRequested.emit(name)
-        elif chosen is escalation:
-            self.selectEscalationRequested.emit(name)
         elif chosen in complete_actions:
             entry_id = complete_actions[chosen]
             if entry_id:
@@ -609,6 +612,10 @@ class MapToolWidget(QWidget):
         "adm_label_y": 10.0,
         "gate_width": 1.8,
         "marker_scale": 1.0,
+        "tactical_icon_scale": 0.82,
+        "tactical_icon_offset_x": 0.0,
+        "tactical_icon_offset_y": 0.0,
+        "tactical_icon_spacing": 1.0,
         "label_min_zoom": 0.0,
     }
 
@@ -661,6 +668,9 @@ class MapToolWidget(QWidget):
         self._blue_sovereignty_alliance_ids: set[int] = set()
         self._wormhole_connections: list[dict[str, object]] = []
         self._pathfinder_connections: list[dict[str, object]] = []
+        self._incursions: list[dict[str, object]] = []
+        self._metaliminal_storms: list[dict[str, object]] = []
+        self._map_icon_pixmaps: dict[str, QPixmap] = {}
 
         self._build_ui()
         self._restore_settings()
@@ -680,7 +690,7 @@ class MapToolWidget(QWidget):
         # never rebuilds the static map scene and stops doing work when hidden.
         self.animation_timer = QTimer(self)
         self.animation_timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self.animation_timer.setInterval(16)
+        self.animation_timer.setInterval(33)
         self.animation_timer.timeout.connect(self._update_animated_markers)
         if not self._lite_mode:
             self.animation_timer.start()
@@ -817,6 +827,284 @@ class MapToolWidget(QWidget):
         self._pathfinder_connections = normalized
         self.render_map(fit=False)
 
+    def set_environmental_overlays(
+        self,
+        incursions: list[dict[str, object]] | None,
+        storms: list[dict[str, object]] | None,
+    ) -> None:
+        normalized_incursions = [
+            dict(item) for item in (incursions or []) if isinstance(item, dict)
+        ]
+        normalized_storms = [
+            dict(item) for item in (storms or []) if isinstance(item, dict)
+        ]
+        if (
+            normalized_incursions == self._incursions
+            and normalized_storms == self._metaliminal_storms
+        ):
+            return
+        self._incursions = normalized_incursions
+        self._metaliminal_storms = normalized_storms
+        self.render_map(fit=False)
+
+    def _incursions_by_system(self) -> dict[str, list[dict[str, object]]]:
+        result: dict[str, list[dict[str, object]]] = {}
+        for row in self._incursions:
+            systems = row.get("systems", [])
+            if not isinstance(systems, list):
+                systems = []
+            values = {
+                str(system).strip().upper()
+                for system in systems
+                if str(system).strip()
+            }
+            staging = str(row.get("staging_system", "") or "").strip().upper()
+            if staging:
+                values.add(staging)
+            for system in values:
+                result.setdefault(system, []).append(row)
+        return result
+
+    def _storms_by_system(self) -> dict[str, list[dict[str, object]]]:
+        result: dict[str, list[dict[str, object]]] = {}
+        for raw in self._metaliminal_storms:
+            center = str(raw.get("system", "") or "").strip().upper()
+            if center not in self.data.systems:
+                continue
+            for system, distance in self.data.systems_within_jumps(center, 3).items():
+                row = dict(raw)
+                row["distance"] = int(distance)
+                row["strength"] = "strong" if int(distance) <= 1 else "weak"
+                result.setdefault(system, []).append(row)
+        return result
+
+    @staticmethod
+    def _storm_color(storm_type: str) -> QColor:
+        colors = {
+            "Electric": QColor("#76d7ff"),
+            "Gamma": QColor("#b48cff"),
+            "Exotic": QColor("#65d69b"),
+            "Plasma": QColor("#ff8b5c"),
+        }
+        return colors.get(str(storm_type or "").title(), QColor("#b7c3bd"))
+
+    def _storm_tooltip(self, system: str, row: dict[str, object]) -> str:
+        storm_type = str(row.get("type", "") or "").title()
+        strength = str(row.get("strength", "strong") or "strong").casefold()
+        value_index = 1 if strength == "strong" else 2
+        effects: list[str] = []
+        for effect_key, strong_value, weak_value in METALIMINAL_STORM_EFFECTS.get(storm_type, ()): 
+            value = strong_value if value_index == 1 else weak_value
+            if not value:
+                continue
+            label = self.text(f"map_storm_effect_{effect_key}")
+            display_value = self.text("map_storm_effect_yes") if value == "yes" else value
+            effects.append(f"{label}: {display_value}")
+        return self.text(
+            "map_storm_tooltip",
+            system=system,
+            name=str(row.get("name", "") or storm_type),
+            type=storm_type,
+            center=str(row.get("system", "") or "").upper(),
+            strength=self.text(
+                "map_storm_strength_strong" if strength == "strong" else "map_storm_strength_weak"
+            ),
+            distance=int(row.get("distance", 0) or 0),
+            report=str(row.get("last_report", "") or "—"),
+            hours=int(row.get("hours_in_system", 0) or 0),
+            reporter=str(row.get("reported_by", "") or "—"),
+            effects="; ".join(effects) or "—",
+        )
+
+    def _incursion_tooltip(self, system: str, row: dict[str, object]) -> str:
+        try:
+            influence = max(0.0, min(1.0, float(row.get("influence", 0.0) or 0.0))) * 100.0
+        except (TypeError, ValueError):
+            influence = 0.0
+        return self.text(
+            "map_incursion_tooltip",
+            system=system,
+            state=str(row.get("state", "") or "—"),
+            influence=f"{influence:.0f}%",
+            staging=str(row.get("staging_system", "") or "—"),
+            faction=str(row.get("faction_name", "") or row.get("faction_id", "") or "—"),
+            constellation=str(
+                row.get("constellation_name", "")
+                or row.get("constellation_id", "")
+                or "—"
+            ),
+            boss=self.text(
+                "map_incursion_boss_available"
+                if bool(row.get("has_boss", False))
+                else "map_incursion_boss_unavailable"
+            ),
+        )
+
+    def _map_icon_pixmap(self, icon_name: str, tint_color: QColor | None = None) -> QPixmap:
+        tint_key = tint_color.name() if tint_color is not None else ""
+        cache_key = f"{icon_name}:{tint_key}"
+        cached = self._map_icon_pixmaps.get(cache_key)
+        if cached is not None:
+            return cached
+        path = resource_path("resources", "map_icons", f"{icon_name}.png")
+        pixmap = QPixmap(str(path))
+        if tint_color is not None and not pixmap.isNull():
+            tinted = QPixmap(pixmap.size())
+            tinted.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(tinted)
+            painter.drawPixmap(0, 0, pixmap)
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+            painter.fillRect(tinted.rect(), QColor(tint_color))
+            painter.end()
+            pixmap = tinted
+        self._map_icon_pixmaps[cache_key] = pixmap
+        return pixmap
+
+    def _draw_map_icon_badge(
+        self,
+        point: QPointF,
+        icon_name: str,
+        tooltip: str,
+        *,
+        offset_x: float,
+        offset_y: float,
+        size: float,
+        ring_color: QColor | None = None,
+        ring_style: Qt.PenStyle = Qt.PenStyle.SolidLine,
+        ring_alpha: int = 220,
+        z_value: float = 14.0,
+        fallback_symbol: str = "◆",
+        tint_color: QColor | None = None,
+    ) -> QGraphicsItem:
+        target_size = max(6.0, float(size))
+        center_x = point.x() + float(offset_x)
+        center_y = point.y() + float(offset_y)
+        pixmap = self._map_icon_pixmap(icon_name, tint_color)
+        if not pixmap.isNull() and pixmap.width() > 0:
+            item = self.scene.addPixmap(pixmap)
+            item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+            factor = target_size / float(max(1, pixmap.width()))
+            item.setScale(factor)
+            item.setPos(center_x - target_size * 0.5, center_y - target_size * 0.5)
+            item.setToolTip(tooltip)
+            item.setZValue(z_value)
+            icon_item: QGraphicsItem = item
+        else:
+            font = QFont("Segoe UI Symbol")
+            font.setPointSizeF(max(7.0, target_size * 0.72))
+            font.setBold(True)
+            text_item = self.scene.addSimpleText(fallback_symbol, font)
+            text_item.setBrush(QBrush(ring_color or QColor("#e7eee9")))
+            rect = text_item.boundingRect()
+            text_item.setPos(center_x - rect.width() * 0.5, center_y - rect.height() * 0.5)
+            text_item.setToolTip(tooltip)
+            text_item.setZValue(z_value)
+            icon_item = text_item
+
+        if ring_color is not None:
+            color = QColor(ring_color)
+            color.setAlpha(max(20, min(255, int(ring_alpha))))
+            radius = target_size * 0.54
+            pen = QPen(color, max(0.8, target_size * 0.075))
+            pen.setStyle(ring_style)
+            ring = self.scene.addEllipse(
+                center_x - radius, center_y - radius,
+                radius * 2.0, radius * 2.0,
+                pen, QBrush(Qt.BrushStyle.NoBrush),
+            )
+            ring.setToolTip(tooltip)
+            ring.setZValue(z_value - 0.02)
+        return icon_item
+
+    def _tactical_badge_layout(
+        self,
+        index: int,
+        total: int,
+        anchor_radius: float,
+        *,
+        size_factor: float,
+    ) -> tuple[float, float, float]:
+        """Return a stable non-overlapping slot for tactical map emblems.
+
+        Incursion, storm and Thera/Turnur emblems share this layout so adding a
+        new tactical category cannot silently pile icons on top of one another.
+        Global scale/offset/spacing values live in the existing map calibration
+        profile and therefore persist with the rest of the map adjustments.
+        """
+        count = max(1, int(total))
+        slot = max(0, min(int(index), count - 1))
+        icon_scale = max(0.35, float(self.calibration_controls["tactical_icon_scale"].value()))
+        spacing = max(0.5, float(self.calibration_controls["tactical_icon_spacing"].value()))
+        global_x = float(self.calibration_controls["tactical_icon_offset_x"].value())
+        global_y = float(self.calibration_controls["tactical_icon_offset_y"].value())
+        icon_size = max(8.0, float(anchor_radius) * float(size_factor) * icon_scale)
+
+        # One to four symbols use a top semicircle, keeping labels below the
+        # node readable. Larger clusters fan around a complete second ring.
+        if count == 1:
+            angles = (-62.0,)
+        elif count == 2:
+            angles = (-138.0, -42.0)
+        elif count == 3:
+            angles = (-150.0, -90.0, -30.0)
+        elif count == 4:
+            angles = (-165.0, -115.0, -65.0, -15.0)
+        else:
+            angles = tuple(-90.0 + 360.0 * item / count for item in range(count))
+        angle = math.radians(angles[slot])
+        cluster_radius = (float(anchor_radius) * (2.15 + 0.18 * max(0, count - 1)) + icon_size * 0.34) * spacing
+        return (
+            math.cos(angle) * cluster_radius + global_x,
+            math.sin(angle) * cluster_radius + global_y,
+            icon_size,
+        )
+
+    def _draw_incursion_badge(
+        self, point: QPointF, tooltip: str, *, offset_x: float, offset_y: float, size: float, z_value: float
+    ) -> QGraphicsItem:
+        return self._draw_map_icon_badge(
+            point, "incursion_skull", tooltip,
+            offset_x=offset_x, offset_y=offset_y, size=size,
+            ring_color=QColor("#ef5b5b"), ring_alpha=205, z_value=z_value,
+            fallback_symbol="☠",
+        )
+
+    def _draw_storm_badge(
+        self, point: QPointF, row: dict[str, object], tooltip: str, *, offset_x: float, offset_y: float, size: float, z_value: float
+    ) -> QGraphicsItem:
+        strength = str(row.get("strength", "strong") or "strong").casefold()
+        color = self._storm_color(str(row.get("type", "") or ""))
+        return self._draw_map_icon_badge(
+            point, "storm_lightning", tooltip,
+            offset_x=offset_x, offset_y=offset_y, size=size,
+            ring_color=color,
+            ring_style=(Qt.PenStyle.SolidLine if strength == "strong" else Qt.PenStyle.DashLine),
+            ring_alpha=(235 if strength == "strong" else 145),
+            z_value=z_value, fallback_symbol="🌩",
+        )
+
+    def _draw_wormhole_alert_badge(
+        self,
+        point: QPointF,
+        ring_radius: float,
+        hub: str,
+        tooltip: str,
+        z_value: float,
+        *,
+        offset_x: float | None = None,
+        offset_y: float | None = None,
+        size: float | None = None,
+    ) -> QGraphicsItem:
+        accent = QColor("#f4d35e") if hub == "Thera" else QColor("#e5383b")
+        target_size = max(8.0, float(size) if size is not None else ring_radius * 0.92)
+        return self._draw_map_icon_badge(
+            point, "wormhole_alert", tooltip,
+            offset_x=(ring_radius * 0.66 if offset_x is None else float(offset_x)),
+            offset_y=(-ring_radius * 0.74 if offset_y is None else float(offset_y)),
+            size=target_size, ring_color=accent, ring_alpha=235,
+            z_value=z_value, fallback_symbol="⚠", tint_color=accent,
+        )
+
     @staticmethod
     def _duration_text(seconds: float) -> str:
         value = max(0, int(seconds))
@@ -879,10 +1167,25 @@ class MapToolWidget(QWidget):
         self.universe_button.setAutoRaise(False)
         self.region_label = QLabel()
         self.region_combo = NoWheelComboBox()
-        self.region_combo.setMinimumWidth(92)
-        self.region_combo.setMaximumWidth(155)
-        for region in self.data.region_names():
+        region_names = self.data.region_names()
+        for region in region_names:
             self.region_combo.addItem(region, region)
+        # Region names such as "The Kalevala Expanse" must remain readable.
+        # Keep enough fixed toolbar width for the longest normal region name
+        # instead of allowing the combo to collapse to a few characters.
+        longest_region = max(
+            (self.region_combo.fontMetrics().horizontalAdvance(name) for name in region_names),
+            default=120,
+        )
+        region_combo_width = max(220, min(320, longest_region + 56))
+        # This toolbar is reparented into MainWindow.  A mere minimum width can
+        # still be violated when the parent layout compresses the embedded
+        # toolbar, which is why 1.0.12 could show only "Tener".  Make the
+        # selector genuinely fixed and give the toolbar its own minimum hint.
+        self.region_combo.setFixedWidth(region_combo_width)
+        self.region_combo.setMinimumContentsLength(14)
+        self.region_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.region_combo.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.search_edit = QLineEdit()
         self.search_edit.setMinimumWidth(78)
         self.search_edit.setMaximumWidth(180)
@@ -893,6 +1196,16 @@ class MapToolWidget(QWidget):
         self.search_button = QPushButton()
         self.fit_button = QPushButton()
         self.refresh_button = QPushButton()
+        self.map_help_button = QToolButton()
+        self.map_help_button.setText("?")
+        self.map_help_button.setFixedSize(24, 24)
+        self.map_help_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.map_help_button.setCursor(Qt.CursorShape.WhatsThisCursor)
+        self.map_help_button.setStyleSheet(
+            "QToolButton { background: rgba(15, 28, 21, 205); color: #e7eee9; "
+            "border: 1px solid #638271; border-radius: 12px; font-weight: 800; padding: 0; }"
+            "QToolButton:hover { background: rgba(43, 75, 57, 235); border-color: #d8b65a; }"
+        )
         self.calibration_toggle = QToolButton()
         self.calibration_toggle.setCheckable(True)
         self.calibration_toggle.setArrowType(Qt.ArrowType.RightArrow)
@@ -903,7 +1216,12 @@ class MapToolWidget(QWidget):
         toolbar.addWidget(self.search_button)
         toolbar.addWidget(self.fit_button)
         toolbar.addWidget(self.refresh_button)
-        self.toolbar_widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        toolbar.addStretch(1)
+        toolbar.addWidget(self.map_help_button)
+        # Reserve enough space for the non-collapsible region selector plus the
+        # compact search/actions.  This survives the later MainWindow reparent.
+        self.toolbar_widget.setMinimumWidth(region_combo_width + 430)
+        self.toolbar_widget.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
         root.addWidget(self.toolbar_widget)
 
         self.calibration_group = QGroupBox()
@@ -923,6 +1241,10 @@ class MapToolWidget(QWidget):
             ("adm_label_y", -100.0, 100.0, 1.0),
             ("gate_width", 0.2, 8.0, 0.1),
             ("marker_scale", 0.4, 4.0, 0.1),
+            ("tactical_icon_scale", 0.35, 2.5, 0.05),
+            ("tactical_icon_offset_x", -120.0, 120.0, 1.0),
+            ("tactical_icon_offset_y", -120.0, 120.0, 1.0),
+            ("tactical_icon_spacing", 0.5, 3.0, 0.05),
             ("label_min_zoom", 0.0, 5.0, 0.05),
         )
         for index, (key, minimum, maximum, step) in enumerate(specs):
@@ -977,6 +1299,8 @@ class MapToolWidget(QWidget):
         self.show_labels = QCheckBox()
         self.show_security = QCheckBox()
         self.show_sovereignty = QCheckBox()
+        self.show_incursions = QCheckBox()
+        self.show_storms = QCheckBox()
         self.show_characters = QCheckBox()
         self.show_escalations = QCheckBox()
         self.show_route = QCheckBox()
@@ -994,6 +1318,8 @@ class MapToolWidget(QWidget):
             self.show_labels,
             self.show_security,
             self.show_sovereignty,
+            self.show_incursions,
+            self.show_storms,
             self.show_characters,
             self.show_escalations,
             self.show_route,
@@ -1210,6 +1536,8 @@ class MapToolWidget(QWidget):
             self.show_labels,
             self.show_security,
             self.show_sovereignty,
+            self.show_incursions,
+            self.show_storms,
             self.show_characters,
             self.show_escalations,
             self.show_route,
@@ -1289,6 +1617,8 @@ class MapToolWidget(QWidget):
             self.show_labels: True,
             self.show_security: True,
             self.show_sovereignty: False,
+            self.show_incursions: True,
+            self.show_storms: True,
             self.show_characters: True,
             self.show_escalations: True,
             self.show_route: True,
@@ -1306,6 +1636,8 @@ class MapToolWidget(QWidget):
             self.show_labels: "labels",
             self.show_security: "security",
             self.show_sovereignty: "sovereignty",
+            self.show_incursions: "incursions",
+            self.show_storms: "storms",
             self.show_characters: "characters",
             self.show_escalations: "escalations",
             self.show_route: "route",
@@ -1356,6 +1688,8 @@ class MapToolWidget(QWidget):
                 "labels": self.show_labels.isChecked(),
                 "security": self.show_security.isChecked(),
                 "sovereignty": self.show_sovereignty.isChecked(),
+                "incursions": self.show_incursions.isChecked(),
+                "storms": self.show_storms.isChecked(),
                 "characters": self.show_characters.isChecked(),
                 "escalations": self.show_escalations.isChecked(),
                 "route": self.show_route.isChecked(),
@@ -1390,6 +1724,7 @@ class MapToolWidget(QWidget):
         self.refresh_button.setToolTip(self.text("map_refresh_tooltip"))
         self.calibration_toggle.setText(self.text("map_calibration_toggle"))
         self.calibration_group.setTitle(self.text("map_calibration_title"))
+        self.calibration_group.setToolTip(self.text("map_tactical_adjustments_tip"))
         calibration_keys = {
             "system_radius": "map_cal_system_radius",
             "system_font": "map_cal_system_font",
@@ -1404,6 +1739,10 @@ class MapToolWidget(QWidget):
             "adm_label_y": "map_cal_adm_offset_y",
             "gate_width": "map_cal_gate_width",
             "marker_scale": "map_cal_marker_scale",
+            "tactical_icon_scale": "map_cal_tactical_icon_scale",
+            "tactical_icon_offset_x": "map_cal_tactical_icon_offset_x",
+            "tactical_icon_offset_y": "map_cal_tactical_icon_offset_y",
+            "tactical_icon_spacing": "map_cal_tactical_icon_spacing",
             "label_min_zoom": "map_cal_label_min_zoom",
         }
         for label in self.calibration_group.findChildren(QLabel):
@@ -1416,6 +1755,8 @@ class MapToolWidget(QWidget):
         self.show_labels.setText(self.text("map_layer_labels"))
         self.show_security.setText(self.text("map_layer_security"))
         self.show_sovereignty.setText(self.text("map_layer_sovereignty"))
+        self.show_incursions.setText(self.text("map_layer_incursions"))
+        self.show_storms.setText(self.text("map_layer_storms"))
         self.show_characters.setText(self.text("map_layer_characters"))
         self.show_escalations.setText(self.text("map_layer_escalations"))
         self.show_route.setText(self.text("map_layer_route"))
@@ -1437,6 +1778,10 @@ class MapToolWidget(QWidget):
         self.route_legend_toggle.setText(self.text("map_route_legend"))
         self.route_legend_group.setTitle(self.text("map_route_legend"))
         self.route_legend_label.setText(self.text("map_route_legend_text"))
+        self.map_help_button.setToolTip(
+            self.text("map_overlay_help_tooltip")
+            + "<br><br><i>" + self.text("map_tactical_adjustments_tip") + "</i>"
+        )
         self.route_plan_checkbox.setText(self.text("map_route_plan_layer"))
         self.route_current_checkbox.setText(self.text("map_route_current_layer"))
         self.route_ansiblex_checkbox.setText(self.text("map_route_ansiblex_layer"))
@@ -1992,13 +2337,31 @@ class MapToolWidget(QWidget):
         if not active_system:
             return False
         active_region = self.data.system_region(active_system)
+        region_changed = False
         if active_region:
             index = self.region_combo.findData(active_region)
             if index >= 0 and self.region_combo.currentIndex() != index:
                 self.region_combo.setCurrentIndex(index)
+                region_changed = True
         self.selected_system = active_system
-        if fit:
-            self.render_map(fit=True)
+        # A client-focus action targets the solar system itself, never merely
+        # the containing region. Resetting to a deterministic transform avoids
+        # carrying the universe-map zoom into the newly selected region.
+        self.render_map(fit=False)
+        item = self._node_items.get(active_system)
+        if item is not None:
+            if fit:
+                self.view.resetTransform()
+                self.view.scale(2.35, 2.35)
+                self._on_zoom_changed(self.view.transform().m11())
+            elif region_changed and float(self.view.transform().m11() or 0.0) < 0.35:
+                # When force-zoom is disabled, preserve a useful regional scale
+                # without forcing the close-up used by the explicit option.
+                self.view.resetTransform()
+                self.view.scale(1.0, 1.0)
+                self._on_zoom_changed(self.view.transform().m11())
+            self.view.centerOn(item)
+        self._refresh_selection_details()
         return True
 
     def sync_dynamic_state(self, force: bool = False) -> None:
@@ -2189,6 +2552,43 @@ class MapToolWidget(QWidget):
             region = self.data.system_region(system)
             if region in positions and hub in {"Thera", "Turnur"}:
                 wormhole_regions.setdefault(region, {}).setdefault(hub, []).append(row)
+
+        incursion_regions: dict[str, list[dict[str, object]]] = {}
+        if self.show_incursions.isChecked():
+            for row in self._incursions:
+                raw_systems = row.get("systems", [])
+                systems = raw_systems if isinstance(raw_systems, list) else []
+                staging = str(row.get("staging_system", "") or "").strip().upper()
+                affected_regions = {
+                    self.data.system_region(str(system).strip().upper())
+                    for system in systems
+                    if str(system).strip()
+                }
+                if staging:
+                    affected_regions.add(self.data.system_region(staging))
+                for affected_region in affected_regions:
+                    if affected_region in positions:
+                        incursion_regions.setdefault(affected_region, []).append(row)
+
+        storm_regions: dict[str, list[dict[str, object]]] = {}
+        if self.show_storms.isChecked():
+            for raw in self._metaliminal_storms:
+                center = str(raw.get("system", "") or "").strip().upper()
+                if center not in self.data.systems:
+                    continue
+                distance_by_region: dict[str, int] = {}
+                for system, distance in self.data.systems_within_jumps(center, 3).items():
+                    affected_region = self.data.system_region(system)
+                    if affected_region not in positions:
+                        continue
+                    previous = distance_by_region.get(affected_region)
+                    if previous is None or int(distance) < previous:
+                        distance_by_region[affected_region] = int(distance)
+                for affected_region, distance in distance_by_region.items():
+                    row = dict(raw)
+                    row["distance"] = distance
+                    row["strength"] = "strong" if distance <= 1 else "weak"
+                    storm_regions.setdefault(affected_region, []).append(row)
         if self.show_gates.isChecked():
             drawn: set[tuple[str, str]] = set()
             for name, details in regions.items():
@@ -2206,6 +2606,7 @@ class MapToolWidget(QWidget):
                     line.setZValue(-10)
         radius = calibration["region_radius"]
         for name, point in positions.items():
+            tactical_badges: list[tuple[str, object, str, float, float]] = []
             by_hub = wormhole_regions.get(name, {})
             for hub_index, hub in enumerate(("Thera", "Turnur")):
                 rows = by_hub.get(hub, [])
@@ -2218,13 +2619,12 @@ class MapToolWidget(QWidget):
                     region=name,
                     systems=", ".join(systems),
                 )
-                self._draw_wormhole_ring(
-                    point,
-                    radius * (1.55 + hub_index * 0.34),
-                    hub,
-                    tooltip,
-                    -1.7 + hub_index * 0.03,
-                )
+                ring_radius = radius * (1.55 + hub_index * 0.34)
+                ring_z = -1.7 + hub_index * 0.03
+                self._draw_wormhole_ring(point, ring_radius, hub, tooltip, ring_z)
+                tactical_badges.append((
+                    "wormhole", hub, tooltip, ring_radius, 8.35 + hub_index * 0.03
+                ))
             pf_region_rows = pathfinder_regions.get(name, [])
             if pf_region_rows:
                 destinations = sorted({
@@ -2245,6 +2645,39 @@ class MapToolWidget(QWidget):
                     "pathfinder_universe_tooltip", region=name, systems=", ".join(destinations)
                 ))
                 pf_ring.setZValue(-1.55)
+            for incursion in incursion_regions.get(name, []):
+                staging = str(incursion.get("staging_system", "") or "").strip().upper()
+                tactical_badges.append((
+                    "incursion", incursion, self._incursion_tooltip(staging or name, incursion),
+                    0.0, 8.0 + len(tactical_badges) * 0.01,
+                ))
+            for storm in storm_regions.get(name, []):
+                row = dict(storm)
+                center = str(row.get("system", "") or "").strip().upper()
+                tactical_badges.append((
+                    "storm", row, self._storm_tooltip(center or name, row),
+                    0.0, 8.0 + len(tactical_badges) * 0.01,
+                ))
+            for badge_index, (badge_kind, payload, tooltip, ring_radius, badge_z) in enumerate(tactical_badges):
+                offset_x, offset_y, badge_size = self._tactical_badge_layout(
+                    badge_index, len(tactical_badges), radius, size_factor=1.62
+                )
+                if badge_kind == "wormhole":
+                    self._draw_wormhole_alert_badge(
+                        point, ring_radius, str(payload), tooltip, badge_z,
+                        offset_x=offset_x, offset_y=offset_y, size=badge_size,
+                    )
+                elif badge_kind == "incursion":
+                    self._draw_incursion_badge(
+                        point, tooltip, offset_x=offset_x, offset_y=offset_y,
+                        size=badge_size, z_value=badge_z,
+                    )
+                else:
+                    storm_row = payload if isinstance(payload, dict) else {}
+                    self._draw_storm_badge(
+                        point, storm_row, tooltip, offset_x=offset_x, offset_y=offset_y,
+                        size=badge_size, z_value=badge_z,
+                    )
             if self.show_danger.isChecked() and name in danger_regions:
                 halo = self.scene.addEllipse(
                     point.x() - radius * 1.8,
@@ -3133,11 +3566,21 @@ class MapToolWidget(QWidget):
                 endpoint["destination"] = source
                 pathfinder_by_system.setdefault(target, []).append(endpoint)
 
+        incursions_by_system = (
+            self._incursions_by_system() if self.show_incursions.isChecked() else {}
+        )
+        storms_by_system = (
+            self._storms_by_system() if self.show_storms.isChecked() else {}
+        )
+
         jump_palette = (
             QColor("#55a7ff"), QColor("#b78cff"), QColor("#ffb75e"),
             QColor("#6bd6c2"), QColor("#ef7da8"), QColor("#d7cf69"),
         )
+        jove_marker_systems = jove_observatory_systems()
+        ice_marker_systems = ice_systems()
         for name, point in positions.items():
+            system_overlay_tooltip_items: list[object] = []
             system_details = self.data.system(name)
             security = float(system_details.get("security", 0.0) or 0.0)
             out_of_region = bool(layouts[name].get("out", False))
@@ -3219,8 +3662,10 @@ class MapToolWidget(QWidget):
                     color = QColor("#e5383b")
                     edge_color = QColor("#ff6b6b")
                 elif state == "clear":
-                    color = QColor("#f4d35e")
-                    edge_color = QColor("#ffe899")
+                    # CLR markers shrink/fade in white so they cannot be
+                    # confused with the yellow escalation overlays.
+                    color = QColor("#ffffff")
+                    edge_color = QColor("#ffffff")
                 else:
                     color = QColor("#e5383b")
                     edge_color = QColor("#ff9f1c")
@@ -3258,6 +3703,7 @@ class MapToolWidget(QWidget):
                     metric_circle.setToolTip(self._live_metric_tooltip(name, metric_entry))
                     metric_circle.setZValue(-4.0)
 
+            tactical_badges: list[tuple[str, object, str, float, float]] = []
             by_hub = wormholes_by_system.get(name, {})
             for hub_index, hub in enumerate(("Thera", "Turnur")):
                 rows = by_hub.get(hub, [])
@@ -3265,9 +3711,11 @@ class MapToolWidget(QWidget):
                     continue
                 ring_radius = base_radius * (2.25 + hub_index * 0.55) * marker_scale
                 tooltip = self._wormhole_rows_tooltip(hub, name, rows)
-                self._draw_wormhole_ring(
-                    point, ring_radius, hub, tooltip, 9.55 + hub_index * 0.1
-                )
+                ring_z = 9.55 + hub_index * 0.1
+                self._draw_wormhole_ring(point, ring_radius, hub, tooltip, ring_z)
+                tactical_badges.append((
+                    "wormhole", hub, tooltip, ring_radius, 10.35 + hub_index * 0.1
+                ))
 
             pathfinder_rows = pathfinder_by_system.get(name, [])
             if pathfinder_rows:
@@ -3310,6 +3758,40 @@ class MapToolWidget(QWidget):
                     pf_label.setZValue(11.2)
                     self._label_items.append(pf_label)
 
+            # Incursion, storm and Thera/Turnur emblems are one tactical-icon
+            # category. Build the complete cluster first so symbols sharing the
+            # same solar system receive deterministic non-overlapping slots.
+            for incursion in incursions_by_system.get(name, []):
+                tactical_badges.append((
+                    "incursion", incursion, self._incursion_tooltip(name, incursion),
+                    0.0, 12.8 + len(tactical_badges) * 0.01,
+                ))
+            for storm in storms_by_system.get(name, []):
+                tactical_badges.append((
+                    "storm", storm, self._storm_tooltip(name, storm),
+                    0.0, 12.8 + len(tactical_badges) * 0.01,
+                ))
+            for badge_index, (badge_kind, payload, tooltip, ring_radius, badge_z) in enumerate(tactical_badges):
+                offset_x, offset_y, badge_size = self._tactical_badge_layout(
+                    badge_index, len(tactical_badges), base_radius, size_factor=2.25
+                )
+                if badge_kind == "wormhole":
+                    self._draw_wormhole_alert_badge(
+                        point, ring_radius, str(payload), tooltip, badge_z,
+                        offset_x=offset_x, offset_y=offset_y, size=badge_size,
+                    )
+                elif badge_kind == "incursion":
+                    self._draw_incursion_badge(
+                        point, tooltip, offset_x=offset_x, offset_y=offset_y,
+                        size=badge_size, z_value=badge_z,
+                    )
+                else:
+                    storm_row = payload if isinstance(payload, dict) else {}
+                    self._draw_storm_badge(
+                        point, storm_row, tooltip, offset_x=offset_x, offset_y=offset_y,
+                        size=badge_size, z_value=badge_z,
+                    )
+
             all_pharolux_entries = all_pharolux_by_system.get(name, [])
             if self.show_all_pharolux.isChecked() and all_pharolux_entries:
                 all_details = "\n".join(dict.fromkeys(
@@ -3333,6 +3815,7 @@ class MapToolWidget(QWidget):
                 )
                 pink.setToolTip(all_details)
                 pink.setZValue(8.7)
+                system_overlay_tooltip_items.append(pink)
 
             pharolux_entries = pharolux_by_system.get(name, [])
             if self.show_pharolux.isChecked() and pharolux_entries:
@@ -3350,7 +3833,7 @@ class MapToolWidget(QWidget):
                                 distance=int(entry.get("distance", 0) or 0),
                                 gates=int(entry.get("gate_count", 0) or 0),
                                 ansiblex=int(entry.get("ansiblex_count", 0) or 0),
-                                light_years=f"{float(entry.get('bridge_distance_ly', 0.0) or 0.0):.2f}",
+                                light_years=f"{float(entry.get('bridge_distance_ly', 0.0) or 0.0):.3f}",
                             )
                         )
                     else:
@@ -3372,6 +3855,7 @@ class MapToolWidget(QWidget):
                 )
                 outer.setToolTip(pharolux_tooltip)
                 inner.setToolTip(pharolux_tooltip)
+                system_overlay_tooltip_items.extend((outer, inner))
                 outer.setZValue(9.0)
                 inner.setZValue(9.1)
                 self._animated_pharolux_markers.append({
@@ -3403,7 +3887,56 @@ class MapToolWidget(QWidget):
             item.setData(ROLE_NAME, name)
             item.setData(ROLE_KIND, "system")
             item.setCursor(Qt.CursorShape.PointingHandCursor)
+
+            # Compact static-resource glyphs. The Jove marker sits inside the
+            # system sphere; ice is kept just outside so both remain readable
+            # when a system has both properties. They behave like the node for
+            # hit-testing and inherit its complete tooltip below.
+            if name in jove_marker_systems:
+                jove_icon = self.scene.addSimpleText(
+                    "⌬",
+                    QFont(
+                        "Segoe UI Symbol",
+                        max(5, int(float(calibration["system_font"]) * 0.58)),
+                        QFont.Weight.DemiBold,
+                    ),
+                )
+                jove_icon.setBrush(QBrush(QColor("#e3d5ff")))
+                bounds = jove_icon.boundingRect()
+                jove_icon.setPos(
+                    point.x() - bounds.width() * 0.5,
+                    point.y() - bounds.height() * 0.52,
+                )
+                jove_icon.setData(ROLE_NAME, name)
+                jove_icon.setData(ROLE_KIND, "system")
+                jove_icon.setCursor(Qt.CursorShape.PointingHandCursor)
+                jove_icon.setZValue(2.4)
+                system_overlay_tooltip_items.append(jove_icon)
+            if name in ice_marker_systems:
+                ice_icon = self.scene.addSimpleText(
+                    "❄",
+                    QFont(
+                        "Segoe UI Symbol",
+                        max(5, int(float(calibration["system_font"]) * 0.60)),
+                        QFont.Weight.DemiBold,
+                    ),
+                )
+                ice_icon.setBrush(QBrush(QColor("#c9f2ff")))
+                ice_icon.setPos(
+                    point.x() + radius * 0.62,
+                    point.y() - radius * 1.48,
+                )
+                ice_icon.setData(ROLE_NAME, name)
+                ice_icon.setData(ROLE_KIND, "system")
+                ice_icon.setCursor(Qt.CursorShape.PointingHandCursor)
+                ice_icon.setZValue(2.5)
+                system_overlay_tooltip_items.append(ice_icon)
+
             tooltip = [name, f"{self.data.system_region(name)} · {security:.2f}"]
+            if name in jove_marker_systems:
+                tooltip.append(self.text("map_jove_observatory_tooltip"))
+            if name in ice_marker_systems:
+                tooltip.append(self.text("map_ice_system_tooltip"))
             adm_entry = self._adm_data.get(name)
             if isinstance(adm_entry, dict):
                 tooltip.append(self._adm_tooltip(name, adm_entry))
@@ -3421,6 +3954,7 @@ class MapToolWidget(QWidget):
                     )
                 )
             intel_event = intel_by_system.get(name)
+            intel_tooltip = ""
             if intel_event:
                 timestamp = float(intel_event.get("timestamp", 0.0) or 0.0)
                 stamp = time.strftime("%H:%M", time.localtime(timestamp)) if timestamp else ""
@@ -3428,7 +3962,7 @@ class MapToolWidget(QWidget):
                 channel = str(intel_event.get("channel", "") or "")
                 message = str(intel_event.get("message", "") or "")
                 header = " · ".join(value for value in (stamp, channel, author) if value)
-                tooltip.append((header + "\n" if header else "") + message)
+                intel_tooltip = (header + "\n" if header else "") + message
             for hub in ("Thera", "Turnur"):
                 rows = wormholes_by_system.get(name, {}).get(hub, [])
                 if not rows:
@@ -3484,7 +4018,7 @@ class MapToolWidget(QWidget):
                                 distance=int(entry.get("distance", 0) or 0),
                                 gates=int(entry.get("gate_count", 0) or 0),
                                 ansiblex=int(entry.get("ansiblex_count", 0) or 0),
-                                light_years=f"{float(entry.get('bridge_distance_ly', 0.0) or 0.0):.2f}",
+                                light_years=f"{float(entry.get('bridge_distance_ly', 0.0) or 0.0):.3f}",
                             )
                         )
                     else:
@@ -3502,7 +4036,15 @@ class MapToolWidget(QWidget):
                     for endpoint in endpoints
                 )
                 tooltip.append(f"Ansiblex: {endpoint_text}")
+            if intel_tooltip:
+                tooltip.append("* * * * *")
+                tooltip.append(self.text("map_intel_alerts_detected", details=intel_tooltip))
             item.setToolTip("\n".join(tooltip))
+            for overlay_item in system_overlay_tooltip_items:
+                try:
+                    overlay_item.setToolTip(item.toolTip())
+                except AttributeError:
+                    pass
             item.setZValue(1)
             self._node_items[name] = item
             hit_radius = max(radius + 5.0, 12.0)
@@ -3606,6 +4148,21 @@ class MapToolWidget(QWidget):
                 label.setCursor(Qt.CursorShape.PointingHandCursor)
                 label.setZValue(3)
                 self._label_items.append(label)
+                if out_of_region and int(layouts[name].get("external_depth", 1) or 1) == 1:
+                    boundary_region = str(layouts[name].get("region", "") or self.data.system_region(name)).strip()
+                    current_region = str(self.region_combo.currentData() or "").strip()
+                    if boundary_region and boundary_region != current_region:
+                        region_label = self.scene.addSimpleText(
+                            boundary_region, self._font(max(7.0, calibration["system_font"] * 0.76), True)
+                        )
+                        region_label.setBrush(QBrush(QColor("#f0c864")))
+                        region_label.setPos(
+                            point.x() + calibration["system_label_x"],
+                            point.y() + calibration["system_label_y"] - max(15.0, calibration["system_font"] * 1.45),
+                        )
+                        region_label.setToolTip(self.text("map_boundary_region_tooltip", region=boundary_region, system=name))
+                        region_label.setZValue(3.05)
+                        self._label_items.append(region_label)
 
         main_count = sum(1 for item in layouts.values() if not item.get("out"))
         external_count = len(layouts) - main_count

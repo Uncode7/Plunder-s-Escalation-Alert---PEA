@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+import time
 import traceback
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -130,10 +131,18 @@ class BackgroundTaskHub:
         if not self._closed:
             self._completed.put(("callback", (callback, args, kwargs)))
 
-    def drain(self, maximum: int = 128) -> int:
-        """Deliver completed jobs. This method must be called on the GUI thread."""
+    def drain(self, maximum: int = 128, time_budget_ms: float | None = None) -> int:
+        """Deliver completions without monopolizing the GUI event loop.
+
+        A budget limits *batches* of ready callbacks; individual callbacks are
+        also timed so the next diagnostics log identifies the offending task.
+        """
         delivered = 0
+        drain_started = time.perf_counter()
+        budget_s = None if time_budget_ms is None else max(0.0, float(time_budget_ms)) / 1000.0
         while delivered < max(1, int(maximum)):
+            if delivered and budget_s is not None and time.perf_counter() - drain_started >= budget_s:
+                break
             try:
                 kind, payload = self._completed.get_nowait()
             except queue.Empty:
@@ -143,10 +152,15 @@ class BackgroundTaskHub:
                 if self._closed:
                     continue
                 callback, args, kwargs = payload  # type: ignore[misc]
+                callback_started = time.perf_counter()
                 try:
                     callback(*args, **kwargs)
                 except Exception:  # noqa: BLE001
                     LOGGER.exception("Background GUI callback failed")
+                finally:
+                    callback_ms = (time.perf_counter() - callback_started) * 1000.0
+                    if callback_ms >= 75.0:
+                        LOGGER.warning("Background GUI callback took %.1f ms: %r", callback_ms, callback)
                 continue
 
             if kind == "success":
@@ -172,6 +186,7 @@ class BackgroundTaskHub:
             )
 
             if not self._closed and not task.cancelled:
+                completion_started = time.perf_counter()
                 try:
                     if kind == "success":
                         if task.on_success is not None:
@@ -193,6 +208,12 @@ class BackgroundTaskHub:
                             task.on_done()
                         except Exception:  # noqa: BLE001
                             LOGGER.exception("Background task finalizer failed: %s", task.key)
+                    completion_ms = (time.perf_counter() - completion_started) * 1000.0
+                    if completion_ms >= 75.0:
+                        LOGGER.warning(
+                            "Background completion callback took %.1f ms: key=%s group=%s",
+                            completion_ms, task.key, task.group,
+                        )
 
             if task.group and not self._closed and task.group not in self._active_groups:
                 pending = self._pending_groups.get(task.group)

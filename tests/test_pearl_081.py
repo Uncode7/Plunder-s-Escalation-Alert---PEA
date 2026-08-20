@@ -94,14 +94,11 @@ def test_teamwork_real_sale_is_one_global_pool_across_all_unpaid_runs(tmp_path: 
     assert len(store.credit_history_rows(store.runs())) == 4
 
 
-def test_history_ui_selection_cannot_split_the_real_sale_pool() -> None:
+def test_history_ui_keeps_global_pool_default_with_optional_selected_run_settlement() -> None:
     widget = source("app/teamwork_widget.py")
-    block = widget.split("def _selected_history_runs", 1)[1].split(
-        "def refresh_history_dialog", 1
-    )[0]
-    assert "return self.ledger.unsettled_runs()" in block
     assert "outstanding_payout_preview" in widget
-    assert "settle_outstanding_runs" in widget
+    assert "def settle_all_runs" in widget
+    assert "def settle_selected_runs" in widget
     assert "credit_history_rows" in widget
 
 
@@ -167,11 +164,11 @@ def test_gate_preference_policy_is_encoded_for_cyno_and_pharolux_ties() -> None:
 
 
 def test_version_is_081_for_runtime_and_build() -> None:
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
-    assert "PEARL/0.8.2" in source("app/map_live_data.py")
-    assert "PEARL 0.8.2" in source("build_exe.bat")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert "PEARL/1.1.0" in source("app/map_live_data.py")
+    assert "PEARL 1.1.0" in source("build_exe.bat")
 
 
 def test_shortest_route_keeps_an_escalation_at_the_origin_as_first_stop() -> None:

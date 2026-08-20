@@ -27,11 +27,11 @@ def details(name: str, system_id: int, x_ly: float, security: float) -> tuple[st
 
 
 def test_072_version_identity() -> None:
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
-    assert "PEARL/0.8.2" in source("app/map_live_data.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
-    assert "PEARL 0.8.2" in source("build_exe.bat")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
+    assert "PEARL/1.1.0" in source("app/map_live_data.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert "PEARL 1.1.0" in source("build_exe.bat")
 
 
 def test_routes_are_transient_by_default_but_can_be_persisted() -> None:
@@ -116,7 +116,7 @@ def test_lite_mode_is_persistent_and_reduces_active_polling() -> None:
     assert "45_000 if self._lite_mode else 10_000" in main
     assert "self.animation_timer.stop()" in map_widget
     assert "90_000 if self._lite_mode else 30_000" in preview
-    assert "500 if self._lite_mode else 120" in preview
+    assert "1_000 if self._lite_mode else 500" in preview
     assert "15_000 if self._lite_mode else 5_000" in pathfinder
     assert "app.exit(72)" in main
 

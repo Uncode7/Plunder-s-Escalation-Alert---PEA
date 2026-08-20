@@ -23,6 +23,7 @@ RETAINED: dict[tuple[str, str], str] = {
     ("app/main_window.py", "message_marks_offer_unavailable"): "tested history/business helper API",
     ("app/main_window.py", "market_reply_action"): "tested history/business helper API",
     ("app/main_window.py", "wheelEvent"): "Qt event override",
+    ("app/industry_widget.py", "wheelEvent"): "Qt event override",
     ("app/main_window.py", "fullText"): "Qt completer override",
     ("app/main_window.py", "_route_cyno_waypoints"): "route compatibility helper retained for older integrations",
     ("app/main_window.py", "_escalation_send_character"): "primary-pilot compatibility alias",
@@ -32,12 +33,12 @@ RETAINED: dict[tuple[str, str], str] = {
     ("app/navigation.py", "plan_multi_stop_route"): "public/tested navigation helper",
     ("app/teamwork_ledger.py", "monthly_files"): "public/tested ledger inspection API",
     ("app/teamwork_ledger.py", "outstanding_credit_history"): "public/tested ledger inspection API",
+    ("app/teamwork_ledger.py", "settle_outstanding_runs"): "public compatibility wrapper for global pooled settlement",
     ("app/chatlogs.py", "select_new_messages"): "public/tested chatlog helper",
     ("app/chatlogs.py", "parse_chat_log"): "public/tested parser helper",
     ("app/pathfinder.py", "endpoint_rows_for_system"): "public/tested Pathfinder helper",
     ("app/fuel.py", "estimate_black_ops_fuel"): "public/tested fuel helper",
     ("app/teamwork_widget.py", "wheelEvent"): "Qt event override",
-    ("app/teamwork_widget.py", "_selected_history_runs"): "0.8.1 compatibility view of pooled settlement history",
     ("app/timers.py", "wheelEvent"): "Qt event override",
     ("app/preview_tool.py", "wheelEvent"): "Qt event override (multiple subclasses)",
     ("app/preview_tool.py", "paintEvent"): "Qt paint override (multiple subclasses)",
@@ -47,6 +48,9 @@ RETAINED: dict[tuple[str, str], str] = {
     ("app/esi.py", "log_message"): "BaseHTTPRequestHandler override",
     ("app/map_tool/widget.py", "wheelEvent"): "Qt event override (multiple subclasses)",
     ("app/map_tool/widget.py", "drawBackground"): "QGraphicsScene override",
+    ("app/map_live_data.py", "handle_starttag"): "HTMLParser callback override",
+    ("app/map_live_data.py", "handle_data"): "HTMLParser callback override",
+    ("app/map_live_data.py", "handle_endtag"): "HTMLParser callback override",
 }
 
 

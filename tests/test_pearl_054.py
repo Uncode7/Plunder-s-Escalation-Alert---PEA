@@ -10,9 +10,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_054() -> None:
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
 
 
 def test_cyno_game_route_uses_jump_ship_waypoints_not_logistics_tail() -> None:

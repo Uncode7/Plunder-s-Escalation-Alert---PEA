@@ -10,11 +10,11 @@ def source(rel: str) -> str:
 
 
 def test_076_version_identity() -> None:
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
-    assert "PEARL/0.8.2" in source("app/map_live_data.py")
-    assert "PEARL 0.8.2" in source("build_exe.bat")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert "PEARL/1.1.0" in source("app/map_live_data.py")
+    assert "PEARL 1.1.0" in source("build_exe.bat")
 
 
 def test_076_probe_proves_dom_render_instead_of_internal_init_signal() -> None:

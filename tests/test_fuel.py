@@ -47,3 +47,30 @@ def test_panther_jfc_four_matches_in_game_consumption_per_light_year() -> None:
     assert route.jump_units == 6519
     assert route.conduit_units == 3000
     assert route.total_units == 9519
+
+
+def test_jump_freighter_skill_stacks_with_jump_fuel_conservation() -> None:
+    from app.fuel import FALLBACK_JUMP_SHIPS, estimate_jump_fuel
+
+    rhea = FALLBACK_JUMP_SHIPS["Rhea"]
+    estimate = estimate_jump_fuel(
+        [1.0], rhea,
+        jump_fuel_conservation_level=5,
+        jump_freighters_level=5,
+    )
+    assert estimate.jump_fuel_conservation_level == 5
+    assert estimate.jump_freighters_level == 5
+    assert estimate.jump_units == 2500
+
+
+def test_jump_freighters_skill_does_not_reduce_rorqual_fuel() -> None:
+    from app.fuel import FALLBACK_JUMP_SHIPS, estimate_jump_fuel
+
+    rorqual = FALLBACK_JUMP_SHIPS["Rorqual"]
+    estimate = estimate_jump_fuel(
+        [1.0], rorqual,
+        jump_fuel_conservation_level=5,
+        jump_freighters_level=5,
+    )
+    assert estimate.jump_freighters_level == 0
+    assert estimate.jump_units == 2000

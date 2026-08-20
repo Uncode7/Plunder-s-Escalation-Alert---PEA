@@ -5,14 +5,16 @@ import math
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from typing import Iterable
 
 import requests
 
 ESI_BASE_URL = "https://esi.evetech.net"
 EVE_SCOUT_BASE_URL = "https://api.eve-scout.com"
+EVE_SCOUT_STORM_TRACK_URL = "https://evescoutrescue.com/home/stormtrack.php"
 ESI_COMPATIBILITY_DATE = "2026-08-08"
-USER_AGENT = "PEARL/0.8.2 (map live-data overlays)"
+USER_AGENT = "PEARL/1.1.0 (map live-data overlays)"
 LOGGER = logging.getLogger(__name__)
 
 # Selectable white-circle overlays. Sovereignty remains in the snapshot as a
@@ -25,6 +27,44 @@ METRIC_KEYS = (
     "adm",
     "skyhooks",
 )
+
+# Current Metaliminal Storm effects.  Values are stored structurally so the
+# map can translate the effect names while keeping CCP's strong/weak numbers
+# intact.  The center + 1 jump are strong; 2-3 jumps are weak.
+METALIMINAL_STORM_EFFECTS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "Gamma": (
+        ("explosive_resists", "-25%", "-10%"),
+        ("shield_hp", "+25%", "+10%"),
+        ("remote_rep_amount", "-90%", "-50%"),
+        ("capacitor_capacity", "+25%", "+10%"),
+        ("signature_radius", "-25%", "-10%"),
+        ("extra_rogue_drone_sites", "yes", ""),
+    ),
+    "Electric": (
+        ("em_resists", "-25%", "-10%"),
+        ("capacitor_recharge_time", "-25%", "-10%"),
+        ("virus_coherence", "+25", "+10"),
+        ("scan_probe_strength", "+50%", "+20%"),
+        ("cloaking_disabled", "yes", "yes"),
+        ("extra_relic_sites", "yes", ""),
+    ),
+    "Plasma": (
+        ("thermal_resists", "-25%", "-10%"),
+        ("armor_hp", "+25%", "+10%"),
+        ("weapon_damage", "+50%", "+20%"),
+        ("turret_drone_tracking", "-50%", "-20%"),
+        ("missile_fighter_explosion_radius", "+50%", "+20%"),
+        ("extra_triglavian_sites", "yes", ""),
+    ),
+    "Exotic": (
+        ("kinetic_resists", "-25%", "-10%"),
+        ("scan_resolution", "+25%", "+10%"),
+        ("mining_laser_cycle_time", "-25%", "-10%"),
+        ("warp_speed", "+100%", "+40%"),
+        ("local_repair_cycle_time", "-25%", "-10%"),
+        ("extra_ore_anomalies", "yes", ""),
+    ),
+}
 
 
 def _int(value: object, default: int = 0) -> int:
@@ -380,10 +420,124 @@ def normalize_eve_scout_connections(
     return connections
 
 
+def normalize_incursions(
+    payload: object,
+    system_name_by_id: dict[int, str],
+) -> list[dict[str, object]]:
+    """Normalize the public ESI /incursions response into map-ready names."""
+    if not isinstance(payload, list):
+        return []
+    rows: list[dict[str, object]] = []
+    for raw in payload:
+        if not isinstance(raw, dict):
+            continue
+        raw_systems = raw.get("infested_solar_systems", [])
+        system_ids = [
+            _int(value) for value in raw_systems
+            if _int(value) > 0
+        ] if isinstance(raw_systems, list) else []
+        systems = [
+            system_name_by_id[value].upper()
+            for value in system_ids
+            if value in system_name_by_id
+        ]
+        staging_id = _int(raw.get("staging_solar_system_id"))
+        staging = system_name_by_id.get(staging_id, "").upper()
+        if not systems and not staging:
+            continue
+        rows.append({
+            "constellation_id": _int(raw.get("constellation_id")),
+            "faction_id": _int(raw.get("faction_id")),
+            "has_boss": bool(raw.get("has_boss", False)),
+            "systems": systems,
+            "system_ids": system_ids,
+            "influence": max(0.0, min(1.0, _float(raw.get("influence")))),
+            "staging_system": staging,
+            "staging_system_id": staging_id,
+            "state": str(raw.get("state", "") or "").strip(),
+            "type": str(raw.get("type", "Incursion") or "Incursion").strip(),
+        })
+    return rows
+
+
+class _HtmlTableRows(HTMLParser):
+    """Tiny dependency-free table reader for the EVE-Scout Rescue tracker."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.rows: list[list[str]] = []
+        self._row: list[str] | None = None
+        self._cell: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs) -> None:  # type: ignore[no-untyped-def]
+        del attrs
+        if tag.casefold() == "tr":
+            self._row = []
+        elif tag.casefold() in {"td", "th"} and self._row is not None:
+            self._cell = []
+
+    def handle_data(self, data: str) -> None:
+        if self._cell is not None:
+            self._cell.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        normalized = tag.casefold()
+        if normalized in {"td", "th"} and self._row is not None and self._cell is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif normalized == "tr" and self._row is not None:
+            if self._row:
+                self.rows.append(self._row)
+            self._row = None
+            self._cell = None
+
+
+def normalize_storm_track_html(text: str) -> list[dict[str, object]]:
+    """Parse the community EVE-Scout Rescue Storm Track HTML table.
+
+    The public tracker has no official JSON API, so PEARL deliberately depends
+    only on semantic columns and tolerates unrelated tables/markup changes.
+    """
+    parser = _HtmlTableRows()
+    try:
+        parser.feed(str(text or ""))
+    except Exception:  # noqa: BLE001
+        return []
+    result: list[dict[str, object]] = []
+    allowed = {"electric": "Electric", "gamma": "Gamma", "exotic": "Exotic", "plasma": "Plasma"}
+    for values in parser.rows:
+        if len(values) < 7:
+            continue
+        region, system, name, storm_type, last_report, hours, reporter = values[:7]
+        canonical_type = allowed.get(storm_type.strip().casefold(), "")
+        normalized_system = system.strip().upper()
+        if not canonical_type or not normalized_system or normalized_system.casefold() == "system":
+            continue
+        try:
+            hours_value = max(0, int(float(hours.strip())))
+        except (TypeError, ValueError):
+            hours_value = 0
+        result.append({
+            "region": region.strip(),
+            "system": normalized_system,
+            "name": name.strip(),
+            "type": canonical_type,
+            "last_report": last_report.strip(),
+            "hours_in_system": hours_value,
+            "reported_by": reporter.strip(),
+        })
+    return result
+
+
 @dataclass
 class LiveMapSnapshot:
     metrics: dict[str, dict[str, dict[str, object]]]
     fetched_at: float
+    # None means the optional upstream could not be refreshed; callers should
+    # retain their last good cache. An empty list means a successful refresh
+    # confirmed there are currently no matching environmental events.
+    incursions: list[dict[str, object]] | None = None
+    storms: list[dict[str, object]] | None = None
 
 
 class LiveMapDataClient:
@@ -539,7 +693,49 @@ class LiveMapDataClient:
                     "count": len(hooks),
                     "skyhooks": hooks,
                 }
-        return LiveMapSnapshot(metrics=metrics, fetched_at=time.time())
+        incursions: list[dict[str, object]] | None = None
+        try:
+            incursions = normalize_incursions(
+                self._get_esi("/incursions/"), system_name_by_id
+            )
+            lookup_ids = {
+                _int(row.get("faction_id"))
+                for row in incursions
+                if _int(row.get("faction_id")) > 0
+            } | {
+                _int(row.get("constellation_id"))
+                for row in incursions
+                if _int(row.get("constellation_id")) > 0
+            }
+            incursion_names = self._resolve_names(lookup_ids) if lookup_ids else {}
+            for row in incursions:
+                faction_id = _int(row.get("faction_id"))
+                constellation_id = _int(row.get("constellation_id"))
+                row["faction_name"] = incursion_names.get(faction_id, str(faction_id) if faction_id else "")
+                row["constellation_name"] = incursion_names.get(
+                    constellation_id, str(constellation_id) if constellation_id else ""
+                )
+        except (requests.RequestException, ValueError):
+            LOGGER.warning("Unable to refresh Incursion overlay", exc_info=True)
+
+        storms: list[dict[str, object]] | None = None
+        try:
+            response = requests.get(
+                EVE_SCOUT_STORM_TRACK_URL,
+                headers={"User-Agent": self.headers["User-Agent"]},
+                timeout=(12, 30),
+            )
+            response.raise_for_status()
+            storms = normalize_storm_track_html(response.text)
+        except requests.RequestException:
+            LOGGER.warning("Unable to refresh Metaliminal Storm tracker", exc_info=True)
+
+        return LiveMapSnapshot(
+            metrics=metrics,
+            fetched_at=time.time(),
+            incursions=incursions,
+            storms=storms,
+        )
 
     def fetch_wormholes(self, known_systems: Iterable[str]) -> list[dict[str, object]]:
         known = tuple(known_systems)

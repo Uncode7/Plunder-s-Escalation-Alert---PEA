@@ -49,3 +49,16 @@ Releases:
 - PEARL versions older than 0.6.0 cannot be retroactively redirected because they do not contain
   this update manager. Using the fixed `PEARL.exe` filename and replacing the old file avoids that
   problem going forward.
+
+## Compact in-app update highlights
+
+PEARL 0.8.9+ can show a short, release-specific summary inside the update popup. To customize it, add this section to the GitHub Release body:
+
+```markdown
+### Update highlights
+- First user-visible change
+- Second user-visible change
+- Third user-visible change
+```
+
+Only bullet points under that heading are shown in the compact in-app notice. The rest of the Release body remains available only on GitHub. Keep this section short and focused on changes users should know before updating.

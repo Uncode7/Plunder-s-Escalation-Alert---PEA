@@ -16,9 +16,9 @@ def source(rel: str) -> str:
 
 
 def test_version_and_network_identity_are_065() -> None:
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
 
 
 def test_python_313_is_the_exact_recommended_runtime_for_074() -> None:
@@ -57,18 +57,18 @@ def test_dependency_minimums_match_074_backend() -> None:
 def test_startup_warning_has_requested_dont_show_again_behavior() -> None:
     main = source("app/main_window.py")
     config = source("app/config.py")
-    translations = source("app/translations.py")
+    translations = source("app/translations.py") + source("app/translations_100.py")
     assert "_show_build_python_warning_if_needed" in main
     assert '"build_python_warning_dismissed_recommendation": ""' in config
     assert '"build_python_warning_dont_show": "Não ver mais"' in translations
     assert "Esta versão foi compilada usando Python {version}" in translations
-    assert "PEARL 0.8.2 é recomendado compilar usando Python 3.13" in translations
+    assert "PEARL 1.1.0 é recomendado compilar usando Python 3.13" in translations
     assert 'self.config.set(' in main
     assert '"build_python_warning_dismissed_recommendation"' in main
 
 
 def test_warning_explains_prebuilt_exe_does_not_require_local_python() -> None:
-    translations = source("app/translations.py")
+    translations = source("app/translations.py") + source("app/translations_100.py")
     readme = source("README.md")
     assert "não exige que o usuário tenha Python instalado" in translations
     assert "do **not** need Python installed" in readme
@@ -77,7 +77,7 @@ def test_warning_explains_prebuilt_exe_does_not_require_local_python() -> None:
 def test_battle_report_is_system_local_and_uses_real_standing_sides() -> None:
     killfeed = source("app/killfeed.py")
     main = source("app/main_window.py")
-    translations = source("app/translations.py")
+    translations = source("app/translations.py") + source("app/translations_100.py")
     assert "by_system" in killfeed
     assert "len(system_ids) == 1" in killfeed
     assert "parsed - first_time > window" in killfeed

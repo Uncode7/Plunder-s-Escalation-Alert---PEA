@@ -1,6 +1,33 @@
-# PEARL 0.8.2
+# PEARL 1.1.0
 
 **PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
+
+## PEARL 1.1.0 highlights
+
+PEARL 1.1.0 promotes the recent map/Preview work into the next release line and fixes the last two issues reported during the 1.0.12 test round. The map region selector is now a genuinely fixed-width control calculated from the longest region name and the embedded toolbar reserves that width even after MainWindow reparents it, preventing names such as Tenerifis from being crushed.
+
+Preview hotkey switching now performs the foreground hand-off directly inside the native `WM_HOTKEY` message thread, before any Qt signal or UI refresh is queued. The primary hotkey path uses Windows' normal `SetForegroundWindow` activation semantics and deliberately avoids `AttachThreadInput`, forced `SetFocus`, `SetActiveWindow`, sleeps and `BringWindowToTop`. Qt only updates the active border, map-follow state and other UI after the native switch has already happened. The older verified focus transaction remains available as a fallback for thumbnail activation or an exceptional native failure.
+
+The tactical map icons, active-client map focus, mouse-only thumbnails, Locations importer, Teamwork bulk controls, environmental overlays and all connected help/layer/persistence behavior from the 1.0.10-1.0.12 test rounds remain preserved. No authenticated ESI scope changed.
+
+## PEARL 1.0.9 tolerant copied-Locations parsing
+
+PEARL 1.0.9 makes the copied EVE Locations importer share the market parser's tolerant escalation notation rules instead of maintaining a narrow exact-format list. Labels such as `10/10 22h`, `10-10 22h`, `10.10 22h`, `10 10 22h`, `1010 22h` and the bookmark shorthand `10 22h` are accepted, while known escalation/faction aliases remain valid fallbacks. Duplicate detection is ping-specific rather than system-specific, so multiple legitimate escalations in the same solar system remain separate. Bookmark Expiry continues to be ignored for escalation timing. Teamwork bulk controls from 1.0.8 remain unchanged.
+
+## PEARL 1.0.7 Intel persistence and first-run map layout
+
+PEARL 1.0.7 fixes Intel/Danger monitored-channel persistence, removes the manual Intel save button in favor of automatic persistence, and gives the map workspace healthy first-open proportions only when no user layout has been saved. Existing user splitter sizes remain authoritative. Preview hotkey/hotswap stability work from 1.0.6 is preserved.
+
+## PEARL 1.0.0 Industrialist highlights
+
+- **Industrial Works** now treats manufacturing and reaction selections as physical production locations and category warehouses instead of abstract bonus-only profiles.
+- Physical station profiles persist by ESI location, retain manually configured rigs/taxes, detect known Upwell structure types when possible and keep official role bonuses separately from optional manual overrides.
+- Structure rig presets include Tech I and Tech II values, security multipliers are applied once, and reprocessing uses structure, rig, security, skills and implant modifiers.
+- Personal Blueprint and Industry Job ESI data can feed real ME/TE, BPC runs and production already in progress. Existing characters must reconnect once for the two new scopes.
+- A Logistics view explains which owned, incoming or planned materials must move between configured production locations and includes total hauling volume.
+- Cost planning separates economic material value from cash still required and estimates industry installation fees from EIV, system cost index, structure cost reduction, facility tax and SCC surcharge.
+- Industrial configuration dialogs are modeless so Preview thumbnails remain usable while station/rig/ME/TE settings are open. Preview foreground activation now has a direct fast path, preserves the proven AttachThreadInput sequence only as fallback and logs each native step for Windows-only stalls.
+- Unchanged automatic ESI location polls no longer rewrite config or rebuild Preview/map/character UI every ten seconds.
 
 PEARL stores its own settings in:
 
@@ -36,6 +63,91 @@ PEARL stores its own settings in:
    - per-client crops, layouts, hotkeys, snap and always-on-top modes;
    - continuous live previews even when a cropped area is visually static.
 
+5. **Industrial Works**
+   - dedicated industrial workspace beside Pathfinder;
+   - separate **Mining** and **Production** sub-tabs;
+   - Production can recursively expand manufacturing and reaction recipes from a selected final item down to non-blueprint base inputs;
+   - per-blueprint Material Efficiency (ME), required runs, output per run and unavoidable surplus are shown in the production table;
+   - the item browser follows EVE market-group paths and also provides a compact buildable-item search;
+   - industry reference data is downloaded on first use into a local SQLite cache instead of being bundled into every PEARL executable.
+
+
+## PEARL 0.9.8 highlights
+
+- Makes the Mining planner deterministic: Border/A0 ores (Ducinium, Eifyrium, Mordunium, Ytirium) and Spodumain are reference-only and are never selected automatically.
+- Corrects grouped Resource Processing skill families and uses ESI Reprocessing, Reprocessing Efficiency, family ore/moon/ice skills and the manual reprocessing implant in raw-resource estimates.
+- Adds Gas as a Mining resource. Compressed gas stock is discounted using the selected refinery type plus ESI Gas Decompression Efficiency.
+- Widens the space selector, doubles Production and Mining table heights and shows the actually selected ore grade in the main Mining table.
+- Changes industrial copy output to tab-separated Item/Quantity rows suitable for Excel and EVE Multi-Buy; construction rows retain extra Excel-friendly columns after the first two fields.
+- Automatic ESI/asset refreshes now recalculate silently without showing/hiding progress widgets. Visible progress is reserved for user-triggered calculations and station/space changes.
+- Keeps Prismaticite/Unrefined mechanics excluded from normal mining planning and preserves persistent per-location station profiles/favorites.
+- No authenticated ESI scope was added, removed or changed in 0.9.8.
+
+## PEARL 0.9.5 highlights
+
+- Makes the Production chain inventory-aware: owned or manually acquired intermediates subtract from the quantity that still needs to be built and prune their lower material branches.
+- Adds reusable station profiles with structure presets, manual rigs, manual implant bonuses and reprocessing fields.
+- Allows Manufacturing and Reactions to use different station profiles while keeping one default profile at the top.
+- Adds blueprint Time Efficiency (TE) and effective job-time calculations using the selected character's Industry, Advanced Industry and Reactions skills.
+- Widens manufacturing character/location controls, adds favorite inventory locations and improves acquired/satisfied row feedback.
+- Adds `esi-skills.read_skills.v1`; reconnect the manufacturing character once to grant the new permission.
+
+## PEARL 0.9.3 highlights
+
+- Reorganizes **Industrial Works > Production** into **Resource collection** and **Construction** views.
+- Resource collection acts as a from-zero shopping list and shows only terminal/base inputs, grouped by asteroid minerals, moon materials, ice, gas, PI, exploration/salvage and other base resources.
+- Construction separates Manufacturing and Reactions while preserving required quantity, runs, output per run, produced amount, surplus and editable manufacturing ME.
+- Adds a global **Copy base items for the production line** action that copies only the true starting ingredients, excluding every intermediate that will be produced later.
+- Adds copy actions for each whole view and for every individual resource/production category.
+- Keeps recursive Manufacturing/Reaction expansion, shared-demand aggregation, fixed-run rounding and the compact SDE SQLite cache from 0.9.1/0.9.2.
+- PI remains a base input and is not recursively decomposed.
+- No authenticated ESI scopes were added, removed or changed.
+
+## PEARL 0.9.0 highlights
+
+- Adds optional **Regional gates** to jump-drive/conduit routing. Cross-region stargates can be used as shortcuts without consuming the separate ordinary-gate allowance.
+- Keeps the Regional gates option independent between A→B routes and suggested escalation routes and disabled by default.
+- Marks Jove Observatory systems with a compact symbol inside the system node and ice systems with a small ice/snowflake symbol beside the node.
+- Adds the main **Industrial Works** tab beside Pathfinder with empty **Mining** and **Production** pages, ready for the next industrial-development steps.
+- Keeps the stable 0.8.10 A→B/escalation-origin split, manual cyno-only sending and Preview foreground changes.
+- No authenticated ESI scopes were added, removed or changed.
+
+## PEARL 0.8.8 highlights
+
+- Fixes the Preview client-switch regression affecting thumbnail clicks, direct/shared hotkeys and hotswap cycling.
+- Restores the known-good Windows foreground activation path used by PEARL 0.8.4.
+- Removes the broader 0.8.5 target-thread attachment/root-normalization activation experiment that could report success without actually switching EVE clients on affected Windows systems.
+- Keeps the 0.8.7 immediate thumbnail click path and all 0.8.6 Teamwork/EVE Mail/Market Monitoring fixes.
+- No authenticated ESI scopes were added, removed or changed.
+
+### 0.8.6 features retained
+
+- Fixes automatic Teamwork EVE Mail colors by using only the exact color values from EVE's in-game palette. The default tax, reimbursement and total colors are red, green and yellow using EVE AARRGGBB values.
+- The first amount on each receipt line is now the **actual ISK transfer**, so reimbursements are added to the receiver and deductions are removed from the debtor before the number is shown.
+- Reimbursement is no longer counted as 10/10 profit. Actual profit is calculated from that pilot's real loot-sale credit minus the archived investment share, independently of who fronted the purchase.
+- Removes the old personal default receipt footer/subject. Generic defaults follow the active PEARL language, while user-entered custom text is preserved.
+- Shows `MyCorp,MyAlliance,MyFriends` as the extra-recipient formatting example for character/corporation/alliance resolution.
+- Adds guided Market Monitoring setup: clicking Start with no channel opens the channel settings; after selection and close, PEARL moves to **Regions & Filters** and starts automatically as soon as a valid market target is selected.
+- Preserves all 0.8.5 Teamwork history, Preview, map and settlement behavior not explicitly corrected above. No authenticated PEARL ESI scope changed.
+
+## PEARL 0.8.4 highlights
+
+- Fixes a jump-range safety bug in Pharolux cyno support. PEARL no longer adds the old `+0.05 LY` allowance when deciding whether a beacon is in bridge range.
+- Reproduces the reported EVE client case directly: `0VK-43 → T6GY-Y` is about `8.013 LY`, so an `8.0 LY` Black Ops rejects that Pharolux instead of suggesting an impossible bridge.
+- Keeps the existing EVE-coordinate distance conversion; the distance itself was already correct. The bug was only the positive range tolerance.
+- Jump/bridge distances in route details are shown to three decimals where practical, making boundary cases easier to compare with the EVE client.
+- Preserves the Preview sharing work from 0.8.3 and all prior Teamwork/route/Pathfinder behavior.
+- No authenticated PEARL ESI scope changed.
+
+## PEARL 0.8.3 highlights
+
+- Preview direct hotkeys are now truly **shared**: the same key can be assigned to any number of characters. Pressing it cycles only through currently open clients using that hotkey and follows the configured hotswap order.
+- Offline Preview profiles no longer clutter the operational Sources/Hotswap tables by default. Their hotkeys, crops, positions and settings remain persisted and are restored automatically when the character returns; a compact **Show saved offline profiles** toggle exposes them when editing is needed.
+- Offline-only hotkeys are excluded from the active global keyboard hook, so a saved shortcut cannot consume a key while all of its assigned clients are closed.
+- Saved crop sets are reusable across any character group. Exact character matches keep personalized crops, while positional slots let the same multi-client crop set be transferred to a completely different group.
+- Saved layouts now carry reusable positional slots as well. Positions, sizes, crops and visual layout settings can be applied to another currently online group without copying source character names or deleting the original offline profiles.
+- Preview profile schema advances to v3 without replaying the old visual migration, preserving existing sizes, opacity, borders and aspect settings during upgrade.
+- Translation catalog remains aligned across all eight supported languages; no authenticated PEARL ESI scope changed.
 
 ## PEARL 0.8.2 highlights
 
@@ -449,7 +561,7 @@ Gate routes sent or displayed for each ESI character now include active Ansiblex
 
 ## Run from source
 
-PEARL 0.8.2 uses **Python 3.13 x64** as the exact official source/build/test runtime. Run `install_requirements.bat` first; the BAT files intentionally call `py -3.13` and stop if that interpreter is unavailable. This pin is retained for the native WebView2 integration in 0.8.2.
+PEARL 0.8.8 uses **Python 3.13 x64** as the exact official source/build/test runtime. Run `install_requirements.bat` first; the BAT files intentionally call `py -3.13` and stop if that interpreter is unavailable. This pin is retained for the native WebView2 integration in 0.8.5.
 
 ```text
 install_requirements.bat

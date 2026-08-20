@@ -4628,57 +4628,57 @@ for _language, _display_name in LANGUAGE_OPTIONS:
 _PEARL_065_TRANSLATIONS = {
     "en": {
         "build_python_warning_title": "Python build recommendation",
-        "build_python_warning_body_frozen": "This version was compiled using Python {version}. Python 3.13 is the recommended build runtime for PEARL 0.8.2.",
-        "build_python_warning_body_source": "This copy is running from source using Python {version}. Python 3.13 is the recommended build runtime for PEARL 0.8.2.",
+        "build_python_warning_body_frozen": "This version was compiled using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.1.0.",
+        "build_python_warning_body_source": "This copy is running from source using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.1.0.",
         "build_python_warning_info": "This warning concerns only people who compile PEARL from source. The official PEARL.exe already includes its Python runtime and does not require Python to be installed on the user's PC.",
         "build_python_warning_dont_show": "Don't show again",
     },
     "pt-BR": {
         "build_python_warning_title": "Recomendação da versão do Python",
-        "build_python_warning_body_frozen": "Esta versão foi compilada usando Python {version}. Para o PEARL 0.8.2 é recomendado compilar usando Python 3.13.",
-        "build_python_warning_body_source": "Esta cópia está sendo executada pelo source usando Python {version}. Para o PEARL 0.8.2 é recomendado usar Python 3.13.",
+        "build_python_warning_body_frozen": "Esta versão foi compilada usando Python {version}. Para o PEARL 1.1.0 é recomendado compilar usando Python 3.13.",
+        "build_python_warning_body_source": "Esta cópia está sendo executada pelo source usando Python {version}. Para o PEARL 1.1.0 é recomendado usar Python 3.13.",
         "build_python_warning_info": "Este aviso é somente para quem compila o PEARL pelo source. O PEARL.exe oficial já inclui o Python usado na compilação e não exige que o usuário tenha Python instalado no PC.",
         "build_python_warning_dont_show": "Não ver mais",
     },
     "es": {
         "build_python_warning_title": "Recomendación de versión de Python",
-        "build_python_warning_body_frozen": "Esta versión fue compilada con Python {version}. Para PEARL 0.8.2 se recomienda usar Python 3.13.",
-        "build_python_warning_body_source": "Esta copia se está ejecutando desde el código fuente con Python {version}. Para PEARL 0.8.2 se recomienda usar Python 3.13.",
+        "build_python_warning_body_frozen": "Esta versión fue compilada con Python {version}. Para PEARL 1.1.0 se recomienda usar Python 3.13.",
+        "build_python_warning_body_source": "Esta copia se está ejecutando desde el código fuente con Python {version}. Para PEARL 1.1.0 se recomienda usar Python 3.13.",
         "build_python_warning_info": "Este aviso solo afecta a quienes compilan PEARL desde el código fuente. El PEARL.exe oficial ya incluye su runtime de Python y no requiere Python instalado en el PC del usuario.",
         "build_python_warning_dont_show": "No volver a mostrar",
     },
     "fr": {
         "build_python_warning_title": "Recommandation de version Python",
-        "build_python_warning_body_frozen": "Cette version a été compilée avec Python {version}. Python 3.13 est recommandé pour compiler PEARL 0.8.2.",
-        "build_python_warning_body_source": "Cette copie est exécutée depuis les sources avec Python {version}. Python 3.13 est recommandé pour PEARL 0.8.2.",
+        "build_python_warning_body_frozen": "Cette version a été compilée avec Python {version}. Python 3.13 est recommandé pour compiler PEARL 1.1.0.",
+        "build_python_warning_body_source": "Cette copie est exécutée depuis les sources avec Python {version}. Python 3.13 est recommandé pour PEARL 1.1.0.",
         "build_python_warning_info": "Cet avertissement concerne uniquement les personnes qui compilent PEARL depuis les sources. Le PEARL.exe officiel inclut déjà son runtime Python et ne nécessite pas l'installation de Python sur le PC de l'utilisateur.",
         "build_python_warning_dont_show": "Ne plus afficher",
     },
     "de": {
         "build_python_warning_title": "Empfohlene Python-Version",
-        "build_python_warning_body_frozen": "Diese Version wurde mit Python {version} kompiliert. Für PEARL 0.8.2 wird Python 3.13 als Build-Laufzeit empfohlen.",
-        "build_python_warning_body_source": "Diese Kopie wird aus dem Quellcode mit Python {version} ausgeführt. Für PEARL 0.8.2 wird Python 3.13 empfohlen.",
+        "build_python_warning_body_frozen": "Diese Version wurde mit Python {version} kompiliert. Für PEARL 1.1.0 wird Python 3.13 als Build-Laufzeit empfohlen.",
+        "build_python_warning_body_source": "Diese Kopie wird aus dem Quellcode mit Python {version} ausgeführt. Für PEARL 1.1.0 wird Python 3.13 empfohlen.",
         "build_python_warning_info": "Dieser Hinweis betrifft nur Personen, die PEARL selbst aus dem Quellcode kompilieren. Die offizielle PEARL.exe enthält bereits ihre Python-Laufzeit und benötigt keine Python-Installation auf dem PC des Benutzers.",
         "build_python_warning_dont_show": "Nicht mehr anzeigen",
     },
     "it": {
         "build_python_warning_title": "Versione Python consigliata",
-        "build_python_warning_body_frozen": "Questa versione è stata compilata con Python {version}. Per PEARL 0.8.2 è consigliato Python 3.13.",
-        "build_python_warning_body_source": "Questa copia viene eseguita dal sorgente con Python {version}. Per PEARL 0.8.2 è consigliato Python 3.13.",
+        "build_python_warning_body_frozen": "Questa versione è stata compilata con Python {version}. Per PEARL 1.1.0 è consigliato Python 3.13.",
+        "build_python_warning_body_source": "Questa copia viene eseguita dal sorgente con Python {version}. Per PEARL 1.1.0 è consigliato Python 3.13.",
         "build_python_warning_info": "Questo avviso riguarda solo chi compila PEARL dal sorgente. Il PEARL.exe ufficiale include già il proprio runtime Python e non richiede Python installato sul PC dell'utente.",
         "build_python_warning_dont_show": "Non mostrare più",
     },
     "ru": {
         "build_python_warning_title": "Рекомендация по версии Python",
-        "build_python_warning_body_frozen": "Эта версия собрана с Python {version}. Для сборки PEARL 0.8.2 рекомендуется Python 3.13.",
-        "build_python_warning_body_source": "Эта копия запущена из исходного кода с Python {version}. Для PEARL 0.8.2 рекомендуется Python 3.13.",
+        "build_python_warning_body_frozen": "Эта версия собрана с Python {version}. Для сборки PEARL 1.1.0 рекомендуется Python 3.13.",
+        "build_python_warning_body_source": "Эта копия запущена из исходного кода с Python {version}. Для PEARL 1.1.0 рекомендуется Python 3.13.",
         "build_python_warning_info": "Это предупреждение относится только к тем, кто собирает PEARL из исходного кода. Официальный PEARL.exe уже содержит среду Python и не требует установленного Python на компьютере пользователя.",
         "build_python_warning_dont_show": "Больше не показывать",
     },
     "zh-CN": {
         "build_python_warning_title": "Python 版本建议",
-        "build_python_warning_body_frozen": "此版本使用 Python {version} 编译。PEARL 0.8.2 建议使用 Python 3.13 进行构建。",
-        "build_python_warning_body_source": "此副本正在使用 Python {version} 从源代码运行。PEARL 0.8.2 建议使用 Python 3.13。",
+        "build_python_warning_body_frozen": "此版本使用 Python {version} 编译。PEARL 1.1.0 建议使用 Python 3.13 进行构建。",
+        "build_python_warning_body_source": "此副本正在使用 Python {version} 从源代码运行。PEARL 1.1.0 建议使用 Python 3.13。",
         "build_python_warning_info": "此提示仅适用于自行从源代码编译 PEARL 的用户。官方 PEARL.exe 已包含其 Python 运行时，普通用户的电脑无需安装 Python。",
         "build_python_warning_dont_show": "不再显示",
     },
@@ -5914,3 +5914,130 @@ _PEARL_082_POLISH = {
 for _language, _values in _PEARL_082_POLISH.items():
     TRANSLATIONS[_language].update(_values)
 EN.update(_PEARL_082_POLISH["en"])
+
+# PEARL 0.8.3 — reusable Preview hotkeys/crops/layouts and online-only source lists.
+from .translations_083 import OVERRIDES as _PEARL_083_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_083_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_083_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 0.8.5 — Teamwork settlements/receipts and final map/preview UX polish.
+from .translations_085 import OVERRIDES as _PEARL_085_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_085_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_085_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 0.8.6 — EVE Mail-safe Teamwork receipts and guided market-monitor setup.
+from .translations_086 import OVERRIDES as _PEARL_086_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_086_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_086_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 0.8.9 — Jump Freighter fuel skill and compact updater highlights.
+from .translations_089 import OVERRIDES as _PEARL_089_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_089_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_089_TRANSLATION_OVERRIDES["en"])
+
+
+# PEARL 0.8.10 — independent A→B/escalation origins and safer Preview foreground refresh.
+from .translations_0810 import OVERRIDES as _PEARL_0810_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_0810_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_0810_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 0.9.0 — regional-gate jump shortcuts, static map resources and Industrial Works shell.
+from .translations_090 import OVERRIDES as _PEARL_090_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_090_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_090_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 0.9.3 — first recursive Industrial Works production-chain planner.
+from .translations_091 import OVERRIDES as _PEARL_091_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_091_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_091_TRANSLATION_OVERRIDES["en"])
+
+
+# PEARL 0.9.3 — grouped Industrial Works shopping-list and construction views.
+from .translations_093 import OVERRIDES as _PEARL_093_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_093_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_093_TRANSLATION_OVERRIDES["en"])
+
+
+# PEARL 0.9.4 — compact production workspace and optional ESI asset comparison.
+from .translations_094 import OVERRIDES as _PEARL_094_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_094_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_094_TRANSLATION_OVERRIDES["en"])
+
+
+# PEARL 0.9.6 — station profiles, ESI production skills and inventory-aware chain pruning.
+from .translations_095 import OVERRIDES as _PEARL_095_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_095_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_095_TRANSLATION_OVERRIDES["en"])
+
+
+# PEARL 0.9.6 — compact industrial tables, station/rig presets and mining calculator.
+from .translations_096 import OVERRIDES as _PEARL_096_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_096_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_096_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 0.9.8 — strict mining sources, regional availability and asynchronous industrial calculations.
+from .translations_097 import OVERRIDES as _PEARL_097_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_097_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_097_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 0.9.8 — deterministic mining sources, gas decompression and quiet background refresh.
+from .translations_098 import OVERRIDES as _PEARL_098_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_098_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_098_TRANSLATION_OVERRIDES["en"])
+
+
+# PEARL 1.0.0 — wheel-safe Industrial Works controls and clearer production labels.
+from .translations_099 import OVERRIDES as _PEARL_099_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_099_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_099_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 1.0.0 — Industrialist workspace, physical production locations and logistics.
+from .translations_100 import OVERRIDES as _PEARL_100_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_100_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_100_TRANSLATION_OVERRIDES["en"])
+
+
+# PEARL 1.0.4 — truthful stock values and explicit CCP ESI asset-cache notice.
+from .translations_103 import OVERRIDES as _PEARL_103_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_103_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_103_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 1.0.9 — copied Locations importer and Teamwork bulk-run controls.
+from .translations_108 import OVERRIDES as _PEARL_108_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_108_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_108_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 1.0.11 — organized Location preview, outside-region offers and environmental map overlays.
+from .translations_1010 import OVERRIDES as _PEARL_1010_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_1010_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_1010_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 1.0.11 — connected tactical-map icon language for Incursions, storms and Thera/Turnur.
+from .translations_1011 import OVERRIDES as _PEARL_1011_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_1011_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_1011_TRANSLATION_OVERRIDES["en"])
+
+# PEARL 1.1.0 — tactical icon calibration, active-system focus and mouse-only Preview thumbnails.
+from .translations_1012 import OVERRIDES as _PEARL_1012_TRANSLATION_OVERRIDES
+for _language, _values in _PEARL_1012_TRANSLATION_OVERRIDES.items():
+    TRANSLATIONS[_language].update(_values)
+EN.update(_PEARL_1012_TRANSLATION_OVERRIDES["en"])

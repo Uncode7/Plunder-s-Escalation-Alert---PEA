@@ -9,12 +9,12 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_048() -> None:
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
 
 
 def test_map_widget_imports_every_qt_class_used_by_toolbar() -> None:
     widget = source("app/map_tool/widget.py")
     assert "    QSizePolicy," in widget
-    assert "self.toolbar_widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)" in widget
+    assert "self.toolbar_widget.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)" in widget

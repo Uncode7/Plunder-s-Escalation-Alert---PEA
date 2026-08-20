@@ -12,11 +12,11 @@ def source(rel: str) -> str:
 
 
 def test_version_and_network_identity_are_066() -> None:
-    assert '__version__ = "0.8.2"' in source("app/__init__.py")
-    assert "PEARL/0.8.2" in source("app/universe.py")
-    assert "PEARL/0.8.2" in source("app/killfeed.py")
-    assert "PEARL/0.8.2" in source("app/map_live_data.py")
-    assert "PEARL 0.8.2" in source("build_exe.bat")
+    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert "PEARL/1.1.0" in source("app/universe.py")
+    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert "PEARL/1.1.0" in source("app/map_live_data.py")
+    assert "PEARL 1.1.0" in source("build_exe.bat")
 
 
 def test_live_metric_set_matches_requested_public_layers() -> None:
@@ -59,9 +59,9 @@ def test_white_metric_layer_has_true_off_state_and_zero_values_are_hidden() -> N
     assert 'QColor(255, 255, 255, 38)' in map_widget
 
 
-def test_intel_and_wormhole_marker_colors_match_066_design() -> None:
+def test_intel_clear_is_white_and_wormhole_marker_colors_remain_distinct() -> None:
     map_widget = source("app/map_tool/widget.py")
-    assert 'color = QColor("#f4d35e")' in map_widget
+    assert 'color = QColor("#ffffff")' in map_widget
     assert 'color = QColor("#e5383b")' in map_widget
     assert 'edge_color = QColor("#ff9f1c")' in map_widget
     assert 'accent = QColor("#f4d35e") if hub == "Thera" else QColor("#e5383b")' in map_widget

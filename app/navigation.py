@@ -10,11 +10,11 @@ from .ansiblex import AnsiblexLink, ansiblex_adjacency
 
 EVE_LIGHT_YEAR_METERS = 9_460_000_000_000_000.0
 BLACK_OPS_BASE_RANGE_LY = 4.0
-# Small allowance for locally cached map coordinates whose displayed LY value
-# can straddle the client boundary by a few hundredths. The real calculated
-# distance remains exposed in the result and no ordinary system becomes a
-# valid target unless it is already a discovered Pharolux.
-PHAROLUX_RANGE_TOLERANCE_LY = 0.05
+# Jump/bridge range must match the client strictly. A previous +0.05 LY
+# Pharolux allowance could make PEARL recommend a bridge that EVE rejects
+# (for example 0VK-43 -> T6GY-Y at 8.013 LY for an 8.0 LY Black Ops).
+# Keep only a microscopic floating-point epsilon, never a gameplay allowance.
+JUMP_RANGE_EPSILON_LY = 1e-9
 
 
 @dataclass(frozen=True)
@@ -678,7 +678,6 @@ def pharolux_support_options(
     character_id: int | None = None,
     use_ansiblex: bool = True,
     nearby_step_limit: int = 2,
-    range_tolerance_ly: float = PHAROLUX_RANGE_TOLERANCE_LY,
 ) -> list[dict[str, object]]:
     """Return Pharolux alternatives near each planned jump waypoint.
 
@@ -690,7 +689,6 @@ def pharolux_support_options(
 
     limit = max(0, min(20, int(nearby_step_limit)))
     maximum = max(0.0, float(maximum_range_ly))
-    tolerance = max(0.0, min(0.25, float(range_tolerance_ly)))
     options: list[dict[str, object]] = []
     seen: set[tuple[int, int, str, str]] = set()
     for leg_index, step in enumerate(black_ops_steps, start=1):
@@ -713,7 +711,7 @@ def pharolux_support_options(
             if not isinstance(details, dict) or not _valid_jump_destination(system, details):
                 continue
             bridge_distance = distance_ly(system_details, jump_from, system)
-            if bridge_distance is None or bridge_distance > maximum + tolerance + 1e-9:
+            if bridge_distance is None or bridge_distance > maximum + JUMP_RANGE_EPSILON_LY:
                 continue
             support_route = plan_gate_route_with_ansiblex(
                 stargates,
@@ -742,7 +740,6 @@ def pharolux_support_options(
                 "gate_count": support_route.gate_count,
                 "ansiblex_count": support_route.ansiblex_count,
                 "bridge_distance_ly": bridge_distance,
-                "range_tolerance_ly": tolerance,
                 "cyno_route": list(support_route.systems),
                 "cyno_steps": [item.to_dict() for item in support_route.steps],
                 "hybrid_route": list(support_route.systems),
@@ -1189,13 +1186,17 @@ def plan_hybrid_jump_route(
     maximum_gate_jumps: int = 0,
     character_id: int | None = None,
     use_ansiblex: bool = True,
+    allow_regional_gates: bool = False,
     allow_highsec_gate_tail: bool = False,
 ) -> HybridRoute | None:
-    """Plan a jump-drive route that may use Ansiblex and a limited gate budget.
+    """Plan a jump-drive route with optional shortcut gates.
 
-    The search prioritizes fewer jump-drive activations, then fewer normal gates,
-    then fewer Ansiblex crossings and finally shorter jump distance. Ansiblex
-    crossings never consume the normal-gate budget.
+    The search prioritizes fewer jump-drive activations, then fewer gate crossings,
+    then fewer Ansiblex crossings and finally shorter jump distance. Ansiblex never
+    consumes the normal-gate budget. When ``allow_regional_gates`` is enabled, a
+    stargate whose endpoints belong to different regions may also be used without
+    consuming that budget. This makes long inter-region gates useful as capital/
+    conduit shortcuts while keeping the user's ordinary-gate allowance separate.
     """
     start = origin.strip().upper()
     target = destination.strip().upper()
@@ -1254,7 +1255,9 @@ def plan_hybrid_jump_route(
         jump_neighbors_cache[name] = found
         return found
 
-    shortcuts_enabled = bool(ansiblex_graph) or maximum_gates > 0 or target_highsec
+    shortcuts_enabled = (
+        bool(ansiblex_graph) or maximum_gates > 0 or bool(allow_regional_gates) or target_highsec
+    )
 
     def heuristic(name: str) -> int:
         if shortcuts_enabled:
@@ -1316,7 +1319,21 @@ def plan_hybrid_jump_route(
         for neighbor in stargates.get(current, ()):
             normalized = str(neighbor).upper()
             neighbor_highsec = is_highsec_system(system_details, normalized)
-            if not in_highsec_tail and state_gates < maximum_gates:
+            current_region = str(system_details.get(current, {}).get("region", "") or "").strip()
+            neighbor_region = str(system_details.get(normalized, {}).get("region", "") or "").strip()
+            regional_gate = bool(
+                current_region and neighbor_region and current_region.casefold() != neighbor_region.casefold()
+            )
+            if not in_highsec_tail and allow_regional_gates and regional_gate:
+                # Regional gates are an independent shortcut class. They count as
+                # real gate travel in the route score/display, but do not consume
+                # the user's optional ordinary-gate budget.
+                transitions.append((
+                    normalized, state_gates, False,
+                    HybridStep(current, normalized, "gate"),
+                    (0, 1, 0, 0.0),
+                ))
+            elif not in_highsec_tail and state_gates < maximum_gates:
                 transitions.append((
                     normalized, state_gates + 1, False,
                     HybridStep(current, normalized, "gate"),
@@ -1391,6 +1408,7 @@ def plan_hybrid_multi_stop_route(
     maximum_gate_jumps: int = 0,
     character_id: int | None = None,
     use_ansiblex: bool = True,
+    allow_regional_gates: bool = False,
     final_destination: str = "",
     preserve_order: bool = False,
     allow_highsec_gate_targets: bool = False,
@@ -1416,6 +1434,7 @@ def plan_hybrid_multi_stop_route(
                 maximum_gate_jumps,
                 character_id,
                 use_ansiblex,
+                allow_regional_gates=allow_regional_gates,
                 allow_highsec_gate_tail=(
                     allow_highsec_gate_targets
                     and is_highsec_system(system_details, nodes[target_index])

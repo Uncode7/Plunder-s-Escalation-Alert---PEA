@@ -1,0 +1,108 @@
+"""PEARL 0.8.3 Preview sharing/localization overrides."""
+
+OVERRIDES = {
+    "en": {
+        "preview_show_offline_profiles": "Show saved offline profiles",
+
+        "preview_detected_clients": "Online EVE clients and sources",
+        "preview_hotkey_hint": "Direct/shared hotkeys may be reused by any number of characters. Pressing a shared hotkey cycles only through the currently open clients that use it, following the configured hotswap order.",
+        "preview_hotkey_dialog_message": "Press the direct/shared hotkey for {character}. The same hotkey may be used by other characters. Delete or Backspace clears it.",
+        "preview_hotkey_shared_count": "{hotkey} · shared ×{count}",
+        "preview_offline_profiles_hidden": "{count} offline profile(s) hidden from the source/hotswap lists. Their hotkeys, crops, positions and layout settings remain saved and return automatically when those clients open.",
+        "preview_crop_favorite_hint": "Saved crop sets are reusable templates. A crop can be applied to any selected character, and multi-source sets can be transferred to another group by slot/order while exact character matches keep their personalized crop.",
+        "preview_apply_matching_crop": "Restore matching profiles",
+        "preview_layout_include_crops": "Include each preview crop in this reusable layout",
+        "preview_layouts_group": "Reusable positions and layouts",
+    },
+    "pt-BR": {
+        "preview_show_offline_profiles": "Mostrar perfis offline salvos",
+
+        "preview_detected_clients": "Clientes EVE e fontes online",
+        "preview_hotkey_hint": "Atalhos diretos/compartilhados podem ser reutilizados por qualquer quantidade de personagens. Ao pressionar um atalho compartilhado, o PEARL alterna somente entre os clientes abertos que usam a mesma tecla, seguindo a ordem configurada no hotswap.",
+        "preview_hotkey_dialog_message": "Pressione o atalho direto/compartilhado de {character}. A mesma tecla pode ser usada por outros personagens. Delete ou Backspace remove o atalho.",
+        "preview_hotkey_shared_count": "{hotkey} · compartilhado ×{count}",
+        "preview_offline_profiles_hidden": "{count} perfil(is) offline oculto(s) das listas de fontes/hotswap. Hotkeys, recortes, posições e configurações de layout continuam salvos e retornam automaticamente quando esses clientes abrirem.",
+        "preview_crop_favorite_hint": "Os conjuntos de recortes salvos são modelos reutilizáveis. Um recorte pode ser aplicado a qualquer personagem selecionado e conjuntos com várias fontes podem ser transferidos para outro grupo por posição/ordem; correspondências exatas mantêm o recorte personalizado do personagem.",
+        "preview_apply_matching_crop": "Restaurar perfis correspondentes",
+        "preview_layout_include_crops": "Incluir o recorte de cada preview neste layout reutilizável",
+        "preview_layouts_group": "Posições e layouts reutilizáveis",
+    },
+    "es": {
+        "preview_show_offline_profiles": "Mostrar perfiles offline guardados",
+
+        "preview_detected_clients": "Clientes EVE y fuentes en línea",
+        "preview_hotkey_hint": "Los atajos directos/compartidos pueden reutilizarse en cualquier número de personajes. Al pulsar un atajo compartido, PEARL alterna solo entre los clientes abiertos que usan esa tecla, siguiendo el orden de hotswap configurado.",
+        "preview_hotkey_dialog_message": "Pulsa el atajo directo/compartido de {character}. Otros personajes pueden usar la misma tecla. Delete o Backspace lo elimina.",
+        "preview_hotkey_shared_count": "{hotkey} · compartido ×{count}",
+        "preview_offline_profiles_hidden": "{count} perfil(es) sin conexión ocultos de las listas de fuentes/hotswap. Sus atajos, recortes, posiciones y ajustes de diseño siguen guardados y vuelven automáticamente cuando se abren esos clientes.",
+        "preview_crop_favorite_hint": "Los conjuntos de recortes guardados son plantillas reutilizables. Un recorte puede aplicarse a cualquier personaje seleccionado y los conjuntos de varias fuentes pueden transferirse a otro grupo por posición/orden; las coincidencias exactas conservan su recorte personalizado.",
+        "preview_apply_matching_crop": "Restaurar perfiles coincidentes",
+        "preview_layout_include_crops": "Incluir el recorte de cada preview en este diseño reutilizable",
+        "preview_layouts_group": "Posiciones y diseños reutilizables",
+    },
+    "fr": {
+        "preview_show_offline_profiles": "Afficher les profils hors ligne enregistrés",
+
+        "preview_detected_clients": "Clients EVE et sources en ligne",
+        "preview_hotkey_hint": "Les raccourcis directs/partagés peuvent être réutilisés par autant de personnages que souhaité. Un raccourci partagé alterne uniquement entre les clients ouverts qui l’utilisent, selon l’ordre de hotswap configuré.",
+        "preview_hotkey_dialog_message": "Appuyez sur le raccourci direct/partagé de {character}. La même touche peut être utilisée par d’autres personnages. Delete ou Backspace l’efface.",
+        "preview_hotkey_shared_count": "{hotkey} · partagé ×{count}",
+        "preview_offline_profiles_hidden": "{count} profil(s) hors ligne masqué(s) des listes de sources/hotswap. Leurs raccourcis, recadrages, positions et réglages de disposition restent enregistrés et reviennent automatiquement à l’ouverture des clients.",
+        "preview_crop_favorite_hint": "Les ensembles de recadrages enregistrés sont des modèles réutilisables. Un recadrage peut être appliqué à n’importe quel personnage sélectionné et un ensemble multi-source peut être transféré à un autre groupe par position/ordre ; les correspondances exactes conservent leur recadrage personnalisé.",
+        "preview_apply_matching_crop": "Restaurer les profils correspondants",
+        "preview_layout_include_crops": "Inclure le recadrage de chaque aperçu dans cette disposition réutilisable",
+        "preview_layouts_group": "Positions et dispositions réutilisables",
+    },
+    "de": {
+        "preview_show_offline_profiles": "Gespeicherte Offline-Profile anzeigen",
+
+        "preview_detected_clients": "Online-EVE-Clients und Quellen",
+        "preview_hotkey_hint": "Direkte/geteilte Hotkeys können von beliebig vielen Charakteren wiederverwendet werden. Ein geteilter Hotkey wechselt nur zwischen aktuell geöffneten Clients mit derselben Taste und folgt der konfigurierten Hotswap-Reihenfolge.",
+        "preview_hotkey_dialog_message": "Drücke den direkten/geteilten Hotkey für {character}. Andere Charaktere dürfen dieselbe Taste verwenden. Delete oder Backspace entfernt ihn.",
+        "preview_hotkey_shared_count": "{hotkey} · geteilt ×{count}",
+        "preview_offline_profiles_hidden": "{count} Offline-Profil(e) werden in den Quellen-/Hotswap-Listen ausgeblendet. Hotkeys, Zuschnitte, Positionen und Layout-Einstellungen bleiben gespeichert und werden beim Öffnen der Clients automatisch wiederverwendet.",
+        "preview_crop_favorite_hint": "Gespeicherte Zuschnitt-Sets sind wiederverwendbare Vorlagen. Ein Zuschnitt kann auf jeden ausgewählten Charakter angewendet werden; Mehrquellen-Sets lassen sich nach Position/Reihenfolge auf andere Gruppen übertragen, während exakte Treffer ihren persönlichen Zuschnitt behalten.",
+        "preview_apply_matching_crop": "Passende Profile wiederherstellen",
+        "preview_layout_include_crops": "Zuschnitt jedes Previews in dieses wiederverwendbare Layout aufnehmen",
+        "preview_layouts_group": "Wiederverwendbare Positionen und Layouts",
+    },
+    "it": {
+        "preview_show_offline_profiles": "Mostra profili offline salvati",
+
+        "preview_detected_clients": "Client EVE e fonti online",
+        "preview_hotkey_hint": "Gli hotkey diretti/condivisi possono essere riutilizzati da qualsiasi numero di personaggi. Premendo un hotkey condiviso, PEARL alterna solo tra i client aperti che usano lo stesso tasto, seguendo l’ordine hotswap configurato.",
+        "preview_hotkey_dialog_message": "Premi l’hotkey diretto/condiviso di {character}. Lo stesso tasto può essere usato da altri personaggi. Delete o Backspace lo rimuove.",
+        "preview_hotkey_shared_count": "{hotkey} · condiviso ×{count}",
+        "preview_offline_profiles_hidden": "{count} profilo/i offline nascosto/i dalle liste fonti/hotswap. Hotkey, ritagli, posizioni e impostazioni del layout restano salvati e tornano automaticamente quando i client vengono aperti.",
+        "preview_crop_favorite_hint": "I set di ritagli salvati sono modelli riutilizzabili. Un ritaglio può essere applicato a qualsiasi personaggio selezionato e i set multi-fonte possono essere trasferiti a un altro gruppo per posizione/ordine; le corrispondenze esatte mantengono il ritaglio personalizzato.",
+        "preview_apply_matching_crop": "Ripristina profili corrispondenti",
+        "preview_layout_include_crops": "Includi il ritaglio di ogni preview in questo layout riutilizzabile",
+        "preview_layouts_group": "Posizioni e layout riutilizzabili",
+    },
+    "ru": {
+        "preview_show_offline_profiles": "Показывать сохранённые офлайн-профили",
+
+        "preview_detected_clients": "Онлайн-клиенты EVE и источники",
+        "preview_hotkey_hint": "Прямые/общие горячие клавиши можно назначать любому числу персонажей. Общая клавиша переключает только между открытыми клиентами с этой клавишей в настроенном порядке hotswap.",
+        "preview_hotkey_dialog_message": "Нажмите прямую/общую горячую клавишу для {character}. Эту же клавишу можно назначить другим персонажам. Delete или Backspace удаляет её.",
+        "preview_hotkey_shared_count": "{hotkey} · общая ×{count}",
+        "preview_offline_profiles_hidden": "{count} офлайн-профиль(я/ей) скрыто из списков источников/hotswap. Горячие клавиши, обрезки, позиции и настройки раскладки остаются сохранёнными и автоматически возвращаются при запуске клиентов.",
+        "preview_crop_favorite_hint": "Сохранённые наборы обрезок являются повторно используемыми шаблонами. Обрезку можно применить к любому выбранному персонажу, а набор из нескольких источников перенести на другую группу по позиции/порядку; точные совпадения сохраняют персональную обрезку.",
+        "preview_apply_matching_crop": "Восстановить совпадающие профили",
+        "preview_layout_include_crops": "Сохранять обрезку каждого preview в этой повторно используемой раскладке",
+        "preview_layouts_group": "Повторно используемые позиции и раскладки",
+    },
+    "zh-CN": {
+        "preview_show_offline_profiles": "显示已保存的离线配置",
+
+        "preview_detected_clients": "在线 EVE 客户端和来源",
+        "preview_hotkey_hint": "直接/共享快捷键可由任意数量的角色重复使用。按下共享快捷键时，PEARL 只会在当前已打开且使用该按键的客户端之间切换，并遵循已配置的 hotswap 顺序。",
+        "preview_hotkey_dialog_message": "请按下 {character} 的直接/共享快捷键。其他角色也可以使用同一按键。Delete 或 Backspace 可清除。",
+        "preview_hotkey_shared_count": "{hotkey} · 共享 ×{count}",
+        "preview_offline_profiles_hidden": "来源/hotswap 列表中已隐藏 {count} 个离线配置。其快捷键、裁剪、位置和布局设置仍会保存，并在客户端再次打开时自动恢复。",
+        "preview_crop_favorite_hint": "已保存的裁剪组现在是可复用模板。裁剪可应用到任意选中的角色，多来源裁剪组也可按位置/顺序迁移到另一组；角色完全匹配时仍保留其个性化裁剪。",
+        "preview_apply_matching_crop": "恢复匹配的配置",
+        "preview_layout_include_crops": "在此可复用布局中包含每个 preview 的裁剪",
+        "preview_layouts_group": "可复用的位置和布局",
+    },
+}

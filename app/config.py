@@ -8,6 +8,7 @@ from typing import Any
 from .app_paths import config_path, legacy_config_path
 from .esi_settings import DEFAULT_ESI_CLIENT_ID, DEFAULT_REDIRECT_URI
 from .fuel import DEFAULT_ISOTOPE_PRICES
+from .teamwork_receipts import EVE_MAIL_COLORS, safe_eve_color
 
 DEFAULT_FACTION_FILTERS: dict[str, dict[str, Any]] = {
     "angel": {
@@ -71,6 +72,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "update_latest_version": "",
     "update_latest_release_url": "",
     "update_latest_release_name": "",
+    "update_latest_highlights": [],
+    "update_dismissed_version": "",
     "chatlogs_path": "",
     "show_private_channels": False,
     "show_special_regions": False,
@@ -103,6 +106,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "route_use_pathfinder_wormholes": False,
     "pathfinder_connections_cache": [],
     "pathfinder_snapshot_updated_at": 0.0,
+    "industry_default_me": 10,
+    "industry_me_overrides": {},
+    "industry_target_quantity": 1,
+    "industry_selected_market_group_id": 0,
+    "industry_selected_product_type_id": 0,
+    "industry_manufacturing_character_id": 0,
+    "industry_inventory_location_id": 0,
+    "industry_acquired_items": {},
     "wormhole_seen_keys": [],
     "wormhole_alert_enabled": True,
     "wormhole_alert_sound_preset": "siren",
@@ -139,6 +150,19 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "teamwork_escalations": [],
     "teamwork_minimum_loot_millions": 220.0,
     "teamwork_default_payer_member_id": "",
+    "teamwork_receipt_auto_send": False,
+    "teamwork_receipt_sender_character_id": 0,
+    "teamwork_receipt_include_paid_members": True,
+    "teamwork_receipt_extra_recipients": "",
+    # Empty subject/footer means "use the localized built-in default". This
+    # lets the automatic receipt follow the active PEARL language while still
+    # allowing a user to type a custom override.
+    "teamwork_receipt_subject": "",
+    "teamwork_receipt_intro": "",
+    "teamwork_receipt_footer": "",
+    "teamwork_receipt_color_tax": EVE_MAIL_COLORS["red"],
+    "teamwork_receipt_color_net": EVE_MAIL_COLORS["green"],
+    "teamwork_receipt_color_total": EVE_MAIL_COLORS["yellow"],
     "escalation_alarm_enabled": True,
     "escalation_alarm_warning_minutes": 60,
     "escalation_alarm_urgent_minutes": 30,
@@ -170,6 +194,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "navigation_jump_ship": "Redeemer",
     "navigation_black_ops_ship": "Redeemer",  # legacy migration key
     "navigation_jump_fuel_conservation_level": 5,
+    "navigation_jump_freighters_level": 5,
     "navigation_conduit_passengers": 0,
     "navigation_use_conduit": False,
     "navigation_fuel_consumption_overrides": {},
@@ -178,6 +203,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "escalation_jdc_level": 5,
     "escalation_jump_fuel_conservation_level": 5,
     "escalation_use_conduit": False,
+    "escalation_origin_character_id": None,
     "escalation_destination_character_id": None,
     # Independent route planning options.  The legacy navigation_* keys are
     # still read as migration fallbacks, but each planner now stores its own
@@ -190,9 +216,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "lite_mode": False,
     "escalation_gate_use_ansiblex": False,
     "route_jump_hybrid_use_ansiblex": False,
+    "route_jump_hybrid_use_regional_gates": False,
     "route_jump_hybrid_max_normal_gates": 0,
     "route_use_pharolux": False,
     "escalation_jump_hybrid_use_ansiblex": False,
+    "escalation_jump_hybrid_use_regional_gates": False,
     "escalation_jump_hybrid_max_normal_gates": 0,
     "escalation_use_pharolux": False,
     # Legacy aliases retained for migration and older portable exports.
@@ -212,6 +240,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "detached_timer_handles_visible": True,
     "detached_timer_geometry": "",
     "hybrid_route_warning_enabled": True,
+    "route_mode_tip_enabled": True,
+    "route_mode_tip_seen": False,
     "pharolux_cache": {},
     "pharolux_global_cache": {"updated_at": 0.0, "structures": []},
     "pharolux_allowed_alliance_names": ["Brave Collective"],
@@ -283,6 +313,7 @@ class ConfigStore:
         self._migrate_pharolux_access_policy()
         self._migrate_intel_channel_patterns()
         self._migrate_sound_defaults()
+        self._migrate_teamwork_receipt_settings()
 
     def _migrate_legacy_channel(self) -> None:
         profiles = self.data.get("channel_profiles")
@@ -392,6 +423,20 @@ class ConfigStore:
         self.data["market_default_sound_preset"] = "coin_insert"
         self.data["market_coin_default_migrated"] = True
 
+    def _migrate_teamwork_receipt_settings(self) -> None:
+        """Normalize 0.8.5 receipt defaults to the EVE Mail-safe 0.8.6 contract."""
+        legacy_footer = "Não responda este e-mail automático, dúvidas DM no Discord do Plunder."
+        if str(self.data.get("teamwork_receipt_footer", "") or "").strip() == legacy_footer:
+            self.data["teamwork_receipt_footer"] = ""
+        if str(self.data.get("teamwork_receipt_subject", "") or "").strip() == "Recibo Leeroy 10-10":
+            self.data["teamwork_receipt_subject"] = ""
+        for key, fallback in (
+            ("teamwork_receipt_color_tax", EVE_MAIL_COLORS["red"]),
+            ("teamwork_receipt_color_net", EVE_MAIL_COLORS["green"]),
+            ("teamwork_receipt_color_total", EVE_MAIL_COLORS["yellow"]),
+        ):
+            self.data[key] = safe_eve_color(self.data.get(key, fallback), fallback)
+
     def _migrate_navigation_settings(self) -> None:
         try:
             legacy_passengers = int(
@@ -424,12 +469,28 @@ class ConfigStore:
         self.data.setdefault("lite_mode", False)
         self.data.setdefault("escalation_gate_use_ansiblex", False)
         self.data.setdefault("route_jump_hybrid_use_ansiblex", False)
+        self.data.setdefault("route_jump_hybrid_use_regional_gates", False)
         self.data.setdefault("route_jump_hybrid_max_normal_gates", 0)
         self.data.setdefault("escalation_jump_hybrid_use_ansiblex", False)
+        self.data.setdefault("escalation_jump_hybrid_use_regional_gates", False)
         self.data.setdefault("escalation_jump_hybrid_max_normal_gates", 0)
         self.data.setdefault("hybrid_route_warning_enabled", True)
+        self.data.setdefault("route_mode_tip_enabled", True)
+        self.data.setdefault("route_mode_tip_seen", False)
         self.data.setdefault("route_use_pharolux", False)
         self.data.setdefault("escalation_use_pharolux", False)
+        # 0.8.10 gives suggested escalation routes their own origin pilot.
+        # Existing installs inherit the A -> B ESI origin exactly once so the
+        # two planners immediately become independent after migration.
+        if self.data.get("escalation_origin_character_id") in (None, ""):
+            legacy_origin = str(self.data.get("navigation_origin", "") or "")
+            if legacy_origin.startswith("character:"):
+                try:
+                    self.data["escalation_origin_character_id"] = int(
+                        legacy_origin.split(":", 1)[1]
+                    )
+                except (TypeError, ValueError):
+                    pass
         # 0.5.5 starts every optional travel helper disabled. Apply this once
         # to existing portable configs, then preserve all later user choices.
         if not bool(self.data.get("travel_helpers_default_off_v055", False)):

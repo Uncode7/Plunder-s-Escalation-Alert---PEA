@@ -7,7 +7,6 @@ import locale
 import re
 import time
 import uuid
-import sys
 from collections import Counter
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
@@ -16,8 +15,8 @@ from typing import Callable, Iterable
 
 LOGGER = logging.getLogger(__name__)
 
-from PySide6.QtCore import QByteArray, QEvent, QLocale, QMetaObject, QProcess, QThread, QTimer, Qt, QUrl
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QDesktopServices, QIcon
+from PySide6.QtCore import QByteArray, QEvent, QLocale, QMetaObject, QThread, QTimer, Qt, QUrl
+from PySide6.QtGui import QAction, QCloseEvent, QColor, QDesktopServices, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -26,7 +25,6 @@ from PySide6.QtWidgets import (
     QCompleter,
     QDialog,
     QFileDialog,
-    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -101,6 +99,7 @@ from .fuel import (
     DEFAULT_ISOTOPE_PRICES,
     JumpShip,
     estimate_jump_fuel,
+    is_jump_freighter,
     jump_ship_catalog,
     ships_for_profile,
 )
@@ -110,6 +109,11 @@ from .mail_sync import (
     find_latest_complete_mail_sync,
 )
 from .matcher import MANUAL_REGION, AlertMatcher, MatchResult, SystemMatch
+from .location_escalation_import import (
+    location_clipboard_preview_rows,
+    location_row_identity,
+    parse_locations_clipboard,
+)
 from .preview_tool import PreviewToolWidget, WindowsApi
 from .map_tool.widget import MapToolWidget
 from .map_live_data import LiveMapDataClient, METRIC_KEYS
@@ -124,6 +128,8 @@ from .pharolux_access import (
     pharolux_owner_allowed,
 )
 from .pathfinder_widget import PathfinderWidget
+from .industry_widget import IndustryProductionWidget
+from .industry_mining_widget import IndustryMiningWidget
 from .detached_map import DetachedMapWindow
 from .killfeed import (
     MiniBattleReport,
@@ -142,16 +148,13 @@ from .navigation import (
     JUMP_PROFILES,
     HybridStep,
     distance_ly,
-    gate_route,
     is_highsec_system,
     jump_profile_range_ly,
     jump_ship_can_enter_highsec,
-    plan_black_ops_route,
     plan_gate_multi_stop_route,
     plan_gate_route_with_ansiblex,
     plan_hybrid_jump_route,
     plan_hybrid_multi_stop_route,
-    plan_multi_stop_route,
     plan_cyno_support_route,
     pharolux_support_options,
 )
@@ -390,6 +393,8 @@ class MainWindow(QMainWindow):
         self.universe = UniverseDatabase()
         self.live_map_client = LiveMapDataClient()
         self._live_map_metrics: dict[str, dict[str, dict[str, object]]] = {}
+        self._live_incursions: list[dict[str, object]] = []
+        self._metaliminal_storms: list[dict[str, object]] = []
         self._wormhole_connections: list[dict[str, object]] = []
         self._pathfinder_connections: list[dict[str, object]] = []
         self._pathfinder_snapshot: dict[str, object] = {}
@@ -406,6 +411,10 @@ class MainWindow(QMainWindow):
         self.matcher = AlertMatcher({}, [], [], [], [], exact_system_match=True)
 
         self.monitoring = False
+        # Guided first-run market setup. These flags are transient UI state;
+        # the actual channel/region choices remain persisted by ConfigStore.
+        self._market_setup_channel_dialog_pending = False
+        self._market_setup_waiting_for_target = False
         self.monitor_thread: QThread | None = None
         self.monitor_worker: ChatMonitorWorker | None = None
         self.quitting = False
@@ -476,6 +485,20 @@ class MainWindow(QMainWindow):
         self._loading_buyer_characters = False
         self._loading_channels = False
         self._loading_intel_channels = False
+        self._intel_channels_populated = False
+        self._initial_map_layout_applied = False
+        stored_splitters = self.config.get("ui_splitter_sizes", {})
+        self._startup_saved_splitter_names: set[str] = set()
+        if isinstance(stored_splitters, dict):
+            for splitter_name, raw_sizes in stored_splitters.items():
+                if not isinstance(raw_sizes, list) or not raw_sizes:
+                    continue
+                try:
+                    sizes = [max(0, int(value)) for value in raw_sizes]
+                except (TypeError, ValueError):
+                    continue
+                if sum(sizes) > 0:
+                    self._startup_saved_splitter_names.add(str(splitter_name))
         self._loading_intel_characters = False
         self._loading_my_escalations = False
         self._loading_navigation_ui = False
@@ -549,6 +572,10 @@ class MainWindow(QMainWindow):
         self._layout_save_timer.setSingleShot(True)
         self._layout_save_timer.setInterval(350)
         self._layout_save_timer.timeout.connect(self._save_ui_layout_state)
+        self._intel_autosave_timer = QTimer(self)
+        self._intel_autosave_timer.setSingleShot(True)
+        self._intel_autosave_timer.setInterval(300)
+        self._intel_autosave_timer.timeout.connect(self._save_intel_settings_automatic)
         self._detached_geometry_save_timer = QTimer(self)
         self._detached_geometry_save_timer.setSingleShot(True)
         self._detached_geometry_save_timer.setInterval(350)
@@ -642,7 +669,7 @@ class MainWindow(QMainWindow):
     def _drain_background_tasks(self) -> None:
         # Only this GUI-thread timer executes completion callbacks. Worker
         # threads never own or manipulate Qt objects.
-        self.background_tasks.drain()
+        self.background_tasks.drain(maximum=24, time_budget_ms=8.0)
 
     def tr(self, key: str, **values: object) -> str:
         return translate(self.language, key, **values)
@@ -788,6 +815,60 @@ class MainWindow(QMainWindow):
         self.config.data["ui_splitter_sizes"] = splitters
         self.config.data["ui_responsive_scale"] = round(self._last_responsive_scale, 4)
         self.config.save()
+
+    def _has_saved_splitter_layout(self, name: str, count: int) -> bool:
+        # Use the startup snapshot rather than the live config. Generic
+        # save_settings() can run before the user ever opens the map tab and
+        # must not turn Qt's temporary hidden-tab geometry into a user choice.
+        if name not in getattr(self, "_startup_saved_splitter_names", set()):
+            return False
+        stored = self.config.get("ui_splitter_sizes", {})
+        if not isinstance(stored, dict):
+            return False
+        values = stored.get(name)
+        return isinstance(values, list) and len(values) == count
+
+    def _apply_initial_map_splitter_defaults(self) -> None:
+        """Apply first-run map proportions only when no saved layout exists.
+
+        The map tab is built while hidden, so QSplitter can redistribute most
+        later width to its stretchable map child and leave the route panel
+        nearly collapsed. Apply proportions after the tab becomes visible.
+        Once persisted, the user's splitter sizes always win.
+        """
+        if self._initial_map_layout_applied:
+            return
+        if not all(hasattr(self, name) for name in (
+            "map_workspace_splitter", "map_routes_splitter", "map_feeds_splitter"
+        )):
+            return
+
+        changed = False
+        if not self._has_saved_splitter_layout("mapWorkspaceHorizontalSplitter", 2):
+            total = max(1, self.map_workspace_splitter.width(), sum(self.map_workspace_splitter.sizes()))
+            feeds = max(90, int(round(total * 0.15)))
+            feeds = min(feeds, max(1, total - 360))
+            self.map_workspace_splitter.setSizes([feeds, max(1, total - feeds)])
+            changed = True
+
+        if not self._has_saved_splitter_layout("mapRoutesHorizontalSplitter", 2):
+            total = max(1, self.map_routes_splitter.width(), sum(self.map_routes_splitter.sizes()))
+            panels = max(250, int(round(total * 0.29)))
+            panels = min(panels, max(1, total - 320))
+            self.map_routes_splitter.setSizes([max(1, total - panels), panels])
+            changed = True
+
+        if not self._has_saved_splitter_layout("mapFeedsVerticalSplitter", 2):
+            total = max(1, self.map_feeds_splitter.height(), sum(self.map_feeds_splitter.sizes()))
+            top = max(90, total // 2)
+            self.map_feeds_splitter.setSizes([top, max(90, total - top)])
+            changed = True
+
+        self._initial_map_layout_applied = True
+        if changed:
+            # Persist the healthy first-run proportions immediately. Any user
+            # drag afterwards is saved by splitterMoved as usual.
+            QTimer.singleShot(0, self._save_ui_layout_state)
 
     @staticmethod
     def _measurement_rect(rect) -> dict[str, int]:  # type: ignore[no-untyped-def]
@@ -1127,7 +1208,7 @@ class MainWindow(QMainWindow):
 
         language_box = QHBoxLayout()
         self.language_label = QLabel()
-        self.language_combo = QComboBox()
+        self.language_combo = ClickOnlyComboBox()
         for code, name in LANGUAGE_OPTIONS:
             self.language_combo.addItem(name, code)
         self.language_combo.setMinimumWidth(160)
@@ -1490,6 +1571,7 @@ class MainWindow(QMainWindow):
         )
         self.teamwork_tool.runChanged.connect(self._on_teamwork_run_changed)
         self.teamwork_tool.escalationChanged.connect(self._on_teamwork_escalation_changed)
+        self.teamwork_tool.archivedEscalations.connect(self._on_teamwork_escalations_archived)
         self.teamwork_tool.createEscalationRequested.connect(self._create_teamwork_escalation)
         self.teamwork_tool.destinationRequested.connect(self.map_set_destination_for_character)
         self.teamwork_tool.quickRouteRequested.connect(self._teamwork_quick_route)
@@ -1498,8 +1580,29 @@ class MainWindow(QMainWindow):
         self.pathfinder_tool = PathfinderWidget(self.config, self.tr, self)
         self.pathfinder_tool.snapshotChanged.connect(self._on_pathfinder_snapshot)
         self.tabs.addTab(self.pathfinder_tool, "")
+
+        # Industrial Works shares one production chain and inventory snapshot.
+        # Mining consumes the refined-material requirements from Production and
+        # converts them into raw asteroid/moon/ice targets using reprocessing
+        # station, rig, implant and ESI skill bonuses.
+        self.industrial_tabs = QTabWidget()
+        self.industrial_tabs.setObjectName("industrialWorksTabBar")
+        self.industrial_production_page = IndustryProductionWidget(
+            self.config, self.tr, self.background_tasks, self.esi_client, self
+        )
+        self.industrial_mining_page = IndustryMiningWidget(
+            self.config, self.tr, self.industrial_production_page, self
+        )
+        self.industrial_tabs.addTab(self.industrial_mining_page, "")
+        self.industrial_tabs.addTab(self.industrial_production_page, "")
+        self.tabs.addTab(self.industrial_tabs, "")
         self.tabs.currentChanged.connect(self.on_main_tab_changed)
         try:
+            self.preview_tool.manager.activeClientChanged.connect(
+                self._on_preview_foreground_changed
+            )
+            # Native foreground/client events remain fallback synchronization
+            # paths for mouse/taskbar switches outside Preview hotkeys.
             self.preview_tool.manager.window_events.foregroundChanged.connect(
                 self._on_preview_foreground_changed
             )
@@ -1531,6 +1634,7 @@ class MainWindow(QMainWindow):
         self.teamwork_planner_tab_index = 2
         self.regions_filters_planner_tab_index = 3
         self.pathfinder_tab_index = 5
+        self.industrial_works_tab_index = 6
         root.addWidget(self.tabs, 1)
 
         self.app_settings_group = QGroupBox()
@@ -1970,6 +2074,7 @@ class MainWindow(QMainWindow):
         self.monitor_settings_dialog.setModal(False)
         self.monitor_settings_dialog.resize(920, 680)
         self.monitor_settings_dialog.setMinimumSize(620, 430)
+        self.monitor_settings_dialog.finished.connect(self._on_monitor_settings_closed)
         dialog_layout = QVBoxLayout(self.monitor_settings_dialog)
         dialog_layout.setContentsMargins(10, 10, 10, 10)
         dialog_layout.setSpacing(8)
@@ -2168,6 +2273,7 @@ class MainWindow(QMainWindow):
         ):
             editor.setMinimumHeight(90)
             editor.setMaximumHeight(125)
+            editor.textChanged.connect(self._queue_intel_settings_autosave)
         rules_layout.addWidget(self.intel_triggers_label, 0, 0)
         rules_layout.addWidget(self.intel_clear_label, 0, 1)
         rules_layout.addWidget(self.intel_ignore_label, 0, 2)
@@ -2192,11 +2298,11 @@ class MainWindow(QMainWindow):
         self.intel_sound_combo.currentIndexChanged.connect(
             self.update_intel_custom_sound_button
         )
+        self.intel_sound_combo.currentIndexChanged.connect(
+            self._queue_intel_settings_autosave
+        )
         self.intel_test_sound_button = QPushButton()
         self.intel_test_sound_button.clicked.connect(self.test_intel_sound)
-        self.intel_apply_button = QPushButton()
-        self.intel_apply_button.setObjectName("primaryButton")
-        self.intel_apply_button.clicked.connect(self.save_intel_settings)
         self.intel_extras_button = QToolButton()
         self.intel_extras_button.setText("⋯")
         self.intel_extras_button.setObjectName("compactGearButton")
@@ -2208,7 +2314,6 @@ class MainWindow(QMainWindow):
         controls.addWidget(self.intel_test_sound_button)
         controls.addWidget(self.intel_extras_button)
         controls.addStretch()
-        controls.addWidget(self.intel_apply_button)
         layout.addLayout(controls)
 
         # A deliberately unobtrusive extra: large fleet-count callouts can
@@ -2687,7 +2792,7 @@ class MainWindow(QMainWindow):
         manual_layout.setContentsMargins(8, 7, 8, 7)
         manual_layout.setSpacing(6)
         self.manual_escalation_type_label = QLabel()
-        self.manual_escalation_type_combo = QComboBox()
+        self.manual_escalation_type_combo = ClickOnlyComboBox()
         self.manual_escalation_type_combo.setEditable(True)
         for escalation_type in ("10-10", "9-10", "8-10", "7-10"):
             self.manual_escalation_type_combo.addItem(escalation_type)
@@ -2704,6 +2809,9 @@ class MainWindow(QMainWindow):
         self.manual_escalation_button.clicked.connect(
             self.add_manual_escalations_from_text
         )
+        self.locations_import_button = QPushButton()
+        self.locations_import_button.setObjectName("secondaryButton")
+        self.locations_import_button.clicked.connect(self.show_locations_import_dialog)
         self.manual_escalation_locations_edit.returnPressed.connect(
             self.add_manual_escalations_from_text
         )
@@ -2719,8 +2827,59 @@ class MainWindow(QMainWindow):
         manual_layout.addWidget(self.manual_escalation_locations_label)
         manual_layout.addWidget(self.manual_escalation_locations_edit, 1)
         manual_layout.addWidget(self.manual_escalation_button)
+        manual_layout.addWidget(self.locations_import_button)
         manual_layout.addWidget(self.manual_escalation_settings_button)
         layout.addWidget(self.manual_escalation_group)
+
+        self.locations_import_dialog = QDialog(self)
+        self.locations_import_dialog.setModal(False)
+        self.locations_import_dialog.resize(980, 520)
+        locations_import_layout = QVBoxLayout(self.locations_import_dialog)
+        self.locations_import_hint = QLabel()
+        self.locations_import_hint.setWordWrap(True)
+        locations_import_layout.addWidget(self.locations_import_hint)
+        # Keep the raw clipboard text as the import source, but show the user a
+        # proper column-based preview.  EVE labels may contain CJK characters
+        # and names of very different lengths, so a proportional/plain text
+        # preview quickly becomes unreadable even when the clipboard still has
+        # perfect tab delimiters.
+        self.locations_import_edit = QTextEdit()
+        self.locations_import_edit.setAcceptRichText(False)
+        self.locations_import_edit.hide()
+        self.locations_import_preview = QTableWidget(0, 9)
+        self.locations_import_preview.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.locations_import_preview.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.locations_import_preview.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.locations_import_preview.setAlternatingRowColors(True)
+        self.locations_import_preview.setWordWrap(False)
+        self.locations_import_preview.verticalHeader().setVisible(False)
+        self.locations_import_preview.installEventFilter(self)
+        preview_header = self.locations_import_preview.horizontalHeader()
+        preview_header.setStretchLastSection(False)
+        for column in range(9):
+            preview_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        preview_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        preview_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        preview_header.setSectionResizeMode(8, QHeaderView.ResizeMode.ResizeToContents)
+        locations_import_layout.addWidget(self.locations_import_preview, 1)
+        self.locations_import_status = QLabel()
+        self.locations_import_status.setWordWrap(True)
+        locations_import_layout.addWidget(self.locations_import_status)
+        locations_import_actions = QHBoxLayout()
+        self.locations_import_paste_button = QPushButton()
+        self.locations_import_paste_button.clicked.connect(self.paste_locations_clipboard)
+        self.locations_import_actions_spacer = QWidget()
+        self.locations_import_actions_spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.locations_import_add_button = QPushButton()
+        self.locations_import_add_button.setObjectName("primaryButton")
+        self.locations_import_add_button.clicked.connect(self.import_locations_clipboard)
+        self.locations_import_close_button = QPushButton()
+        self.locations_import_close_button.clicked.connect(self.locations_import_dialog.hide)
+        locations_import_actions.addWidget(self.locations_import_paste_button)
+        locations_import_actions.addWidget(self.locations_import_actions_spacer)
+        locations_import_actions.addWidget(self.locations_import_add_button)
+        locations_import_actions.addWidget(self.locations_import_close_button)
+        locations_import_layout.addLayout(locations_import_actions)
 
         self.manual_escalation_settings_dialog = QDialog(self)
         self.manual_escalation_settings_dialog.setModal(False)
@@ -3000,7 +3159,7 @@ class MainWindow(QMainWindow):
         self.navigation_origin_label = QLabel()
         # A standard combo avoids the tiny detached-looking popup produced by
         # the previous custom source selector on some Windows styles.
-        self.navigation_origin_combo = QComboBox()
+        self.navigation_origin_combo = ClickOnlyComboBox()
         self.navigation_origin_combo.setMaxVisibleItems(8)
         self.navigation_origin_combo.setMinimumWidth(168)
         self.navigation_origin_combo.setSizePolicy(
@@ -3415,6 +3574,10 @@ class MainWindow(QMainWindow):
         self.fuel_jfc_combo = ClickOnlyComboBox()
         for level in range(0, 6):
             self.fuel_jfc_combo.addItem(str(level), level)
+        self.fuel_jump_freighters_label = QLabel()
+        self.fuel_jump_freighters_combo = ClickOnlyComboBox()
+        for level in range(0, 6):
+            self.fuel_jump_freighters_combo.addItem(str(level), level)
         self.fuel_conduit_checkbox = QCheckBox()
         self.fuel_price_label = QLabel()
         self.fuel_price_edit = QLineEdit()
@@ -3440,14 +3603,16 @@ class MainWindow(QMainWindow):
         fuel_layout.addWidget(self.navigation_jdc_combo, 0, 1)
         fuel_layout.addWidget(self.fuel_jfc_label, 0, 2)
         fuel_layout.addWidget(self.fuel_jfc_combo, 0, 3)
-        fuel_layout.addWidget(self.fuel_price_label, 1, 0)
-        fuel_layout.addWidget(self.fuel_price_edit, 1, 1)
-        fuel_layout.addWidget(self.fuel_consumption_label, 1, 2)
-        fuel_layout.addWidget(self.fuel_consumption_edit, 1, 3)
-        fuel_layout.addWidget(self.fuel_reset_consumption_button, 1, 4)
-        fuel_layout.addWidget(self.fuel_conduit_checkbox, 2, 0, 1, 5)
-        fuel_layout.addWidget(self.fuel_note_label, 3, 0, 1, 5)
-        fuel_layout.addWidget(self.fuel_result_label, 4, 0, 1, 5)
+        fuel_layout.addWidget(self.fuel_jump_freighters_label, 1, 0)
+        fuel_layout.addWidget(self.fuel_jump_freighters_combo, 1, 1)
+        fuel_layout.addWidget(self.fuel_price_label, 2, 0)
+        fuel_layout.addWidget(self.fuel_price_edit, 2, 1)
+        fuel_layout.addWidget(self.fuel_consumption_label, 2, 2)
+        fuel_layout.addWidget(self.fuel_consumption_edit, 2, 3)
+        fuel_layout.addWidget(self.fuel_reset_consumption_button, 2, 4)
+        fuel_layout.addWidget(self.fuel_conduit_checkbox, 3, 0, 1, 5)
+        fuel_layout.addWidget(self.fuel_note_label, 4, 0, 1, 5)
+        fuel_layout.addWidget(self.fuel_result_label, 5, 0, 1, 5)
 
         self.fuel_pending_label = QLabel()
         self.fuel_pending_label.setWordWrap(True)
@@ -3463,7 +3628,7 @@ class MainWindow(QMainWindow):
         self.fuel_clear_pending_button = QPushButton()
         self.fuel_clear_pending_button.setObjectName("dangerButton")
         self.fuel_clear_pending_button.clicked.connect(self.clear_pending_fuel_expenses)
-        fuel_layout.addWidget(self.fuel_pending_label, 5, 0, 1, 4)
+        fuel_layout.addWidget(self.fuel_pending_label, 6, 0, 1, 4)
         # Pending-expense action buttons duplicated the summary and the route
         # result workflow. Keep the objects for backwards-compatible code but
         # remove them from the visible dialog.
@@ -3490,6 +3655,7 @@ class MainWindow(QMainWindow):
         self.fuel_ship_combo.currentIndexChanged.connect(self.on_fuel_settings_changed)
         self.navigation_jdc_combo.currentIndexChanged.connect(self.on_navigation_jdc_changed)
         self.fuel_jfc_combo.currentIndexChanged.connect(self.on_fuel_settings_changed)
+        self.fuel_jump_freighters_combo.currentIndexChanged.connect(self.on_fuel_settings_changed)
         self.fuel_conduit_checkbox.toggled.connect(self.on_fuel_settings_changed)
         self.fuel_price_edit.editingFinished.connect(self.on_fuel_price_changed)
         self.fuel_consumption_edit.editingFinished.connect(self.on_fuel_settings_changed)
@@ -3736,20 +3902,26 @@ class MainWindow(QMainWindow):
         self.route_jump_ansiblex_checkbox = QCheckBox()
         self.route_jump_ansiblex_checkbox.toggled.connect(self._sync_route_jump_ansiblex)
         route_form.addWidget(self.route_jump_ansiblex_checkbox, 2, 0, 1, 2)
+        self.route_regional_gates_checkbox = QCheckBox()
+        self.route_regional_gates_checkbox.toggled.connect(self.on_route_hybrid_settings_changed)
+        route_form.addWidget(self.route_regional_gates_checkbox, 3, 0, 1, 2)
         self.route_use_pharolux_checkbox = QCheckBox()
         self.route_use_pharolux_checkbox.toggled.connect(
             lambda enabled: self._on_pharolux_option_toggled("route", enabled)
         )
-        route_form.addWidget(self.route_use_pharolux_checkbox, 3, 0, 1, 2)
-        route_form.addWidget(self.route_max_gates_label, 4, 0)
-        route_form.addWidget(self.route_max_gates_combo, 4, 1)
-        route_form.addWidget(self.route_pharolux_distance_label, 5, 0)
-        route_form.addWidget(self.route_pharolux_distance_combo, 5, 1)
+        route_form.addWidget(self.route_use_pharolux_checkbox, 4, 0, 1, 2)
+        route_form.addWidget(self.route_max_gates_label, 5, 0)
+        route_form.addWidget(self.route_max_gates_combo, 5, 1)
+        route_form.addWidget(self.route_pharolux_distance_label, 6, 0)
+        route_form.addWidget(self.route_pharolux_distance_combo, 6, 1)
         self.route_hybrid_warning_checkbox = QCheckBox()
         self.route_hybrid_warning_checkbox.toggled.connect(
             self._set_hybrid_warning_enabled
         )
-        route_form.addWidget(self.route_hybrid_warning_checkbox, 6, 0, 1, 2)
+        route_form.addWidget(self.route_hybrid_warning_checkbox, 7, 0, 1, 2)
+        self.route_mode_tip_checkbox = QCheckBox()
+        self.route_mode_tip_checkbox.toggled.connect(self._set_route_mode_tip_enabled)
+        route_form.addWidget(self.route_mode_tip_checkbox, 8, 0, 1, 2)
         self.quick_route_auto_show_map_checkbox = QCheckBox()
         self.quick_route_auto_show_map_checkbox.setChecked(
             bool(self.config.get("quick_route_auto_show_map", True))
@@ -3757,7 +3929,7 @@ class MainWindow(QMainWindow):
         self.quick_route_auto_show_map_checkbox.toggled.connect(
             lambda checked: self.config.set("quick_route_auto_show_map", bool(checked))
         )
-        route_form.addWidget(self.quick_route_auto_show_map_checkbox, 7, 0, 1, 2)
+        route_form.addWidget(self.quick_route_auto_show_map_checkbox, 9, 0, 1, 2)
         route_dialog_layout.addLayout(route_form)
         route_dialog_layout.addWidget(self.fuel_group)
         self.find_pharolux_button = QPushButton()
@@ -3778,6 +3950,8 @@ class MainWindow(QMainWindow):
         escalation_form.setColumnStretch(1, 1)
         self.escalation_ship_label = QLabel()
         self.escalation_ship_combo = ClickOnlyComboBox()
+        self.escalation_origin_character_label = QLabel()
+        self.escalation_origin_character_combo = ClickOnlyComboBox()
         self.escalation_destination_character_label = QLabel()
         self.escalation_destination_character_combo = ClickOnlyComboBox()
         self.escalation_jdc_label = QLabel()
@@ -3801,6 +3975,7 @@ class MainWindow(QMainWindow):
         )
         self.escalation_conduit_checkbox = QCheckBox()
         self.escalation_jump_ansiblex_checkbox = QCheckBox()
+        self.escalation_regional_gates_checkbox = QCheckBox()
         self.escalation_use_pharolux_checkbox = QCheckBox()
         self.escalation_use_pharolux_checkbox.toggled.connect(
             lambda enabled: self._on_pharolux_option_toggled("escalation", enabled)
@@ -3816,32 +3991,40 @@ class MainWindow(QMainWindow):
         self.escalation_note_label.setWordWrap(True)
         escalation_form.addWidget(self.escalation_ship_label, 0, 0)
         escalation_form.addWidget(self.escalation_ship_combo, 0, 1)
-        escalation_form.addWidget(self.escalation_destination_character_label, 1, 0)
-        escalation_form.addWidget(self.escalation_destination_character_combo, 1, 1)
-        escalation_form.addWidget(self.escalation_jdc_label, 2, 0)
-        escalation_form.addWidget(self.escalation_jdc_combo, 2, 1)
-        escalation_form.addWidget(self.escalation_jfc_label, 3, 0)
-        escalation_form.addWidget(self.escalation_jfc_combo, 3, 1)
-        escalation_form.addWidget(self.escalation_price_label, 4, 0)
-        escalation_form.addWidget(self.escalation_price_edit, 4, 1)
-        escalation_form.addWidget(self.escalation_consumption_label, 5, 0)
+        escalation_form.addWidget(self.escalation_origin_character_label, 1, 0)
+        escalation_form.addWidget(self.escalation_origin_character_combo, 1, 1)
+        escalation_form.addWidget(self.escalation_destination_character_label, 2, 0)
+        escalation_form.addWidget(self.escalation_destination_character_combo, 2, 1)
+        escalation_form.addWidget(self.escalation_jdc_label, 3, 0)
+        escalation_form.addWidget(self.escalation_jdc_combo, 3, 1)
+        escalation_form.addWidget(self.escalation_jfc_label, 4, 0)
+        escalation_form.addWidget(self.escalation_jfc_combo, 4, 1)
+        escalation_form.addWidget(self.escalation_price_label, 5, 0)
+        escalation_form.addWidget(self.escalation_price_edit, 5, 1)
+        escalation_form.addWidget(self.escalation_consumption_label, 6, 0)
         consumption_row = QHBoxLayout()
         consumption_row.addWidget(self.escalation_consumption_edit, 1)
         consumption_row.addWidget(self.escalation_reset_consumption_button)
-        escalation_form.addLayout(consumption_row, 5, 1)
-        escalation_form.addWidget(self.escalation_conduit_checkbox, 6, 0, 1, 2)
-        escalation_form.addWidget(self.escalation_jump_ansiblex_checkbox, 7, 0, 1, 2)
-        escalation_form.addWidget(self.escalation_use_pharolux_checkbox, 8, 0, 1, 2)
-        escalation_form.addWidget(self.ansiblex_max_gates_label, 9, 0)
-        escalation_form.addWidget(self.ansiblex_max_gates_combo, 9, 1)
-        escalation_form.addWidget(self.escalation_pharolux_distance_label, 10, 0)
-        escalation_form.addWidget(self.escalation_pharolux_distance_combo, 10, 1)
+        escalation_form.addLayout(consumption_row, 6, 1)
+        escalation_form.addWidget(self.escalation_conduit_checkbox, 7, 0, 1, 2)
+        escalation_form.addWidget(self.escalation_jump_ansiblex_checkbox, 8, 0, 1, 2)
+        escalation_form.addWidget(self.escalation_regional_gates_checkbox, 9, 0, 1, 2)
+        escalation_form.addWidget(self.escalation_use_pharolux_checkbox, 10, 0, 1, 2)
+        escalation_form.addWidget(self.ansiblex_max_gates_label, 11, 0)
+        escalation_form.addWidget(self.ansiblex_max_gates_combo, 11, 1)
+        escalation_form.addWidget(self.escalation_pharolux_distance_label, 12, 0)
+        escalation_form.addWidget(self.escalation_pharolux_distance_combo, 12, 1)
         self.escalation_hybrid_warning_checkbox = QCheckBox()
         self.escalation_hybrid_warning_checkbox.toggled.connect(
             self._set_hybrid_warning_enabled
         )
         escalation_form.addWidget(
-            self.escalation_hybrid_warning_checkbox, 11, 0, 1, 2
+            self.escalation_hybrid_warning_checkbox, 13, 0, 1, 2
+        )
+        self.escalation_route_mode_tip_checkbox = QCheckBox()
+        self.escalation_route_mode_tip_checkbox.toggled.connect(self._set_route_mode_tip_enabled)
+        escalation_form.addWidget(
+            self.escalation_route_mode_tip_checkbox, 14, 0, 1, 2
         )
         escalation_dialog_layout.addLayout(escalation_form)
         escalation_dialog_layout.addWidget(self.escalation_note_label)
@@ -3853,6 +4036,7 @@ class MainWindow(QMainWindow):
         self.fuel_price_edit.setMaximumWidth(16777215)
         self.fuel_ship_combo.currentIndexChanged.connect(self._update_route_ship_fields)
         self.escalation_ship_combo.currentIndexChanged.connect(self._update_escalation_ship_fields)
+        self.escalation_origin_character_combo.currentIndexChanged.connect(self._on_escalation_origin_character_changed)
         self.escalation_destination_character_combo.currentIndexChanged.connect(self.save_settings)
         self.escalation_destination_character_combo.currentIndexChanged.connect(
             lambda _index: self.map_tool.sync_dynamic_state(force=True)
@@ -3861,6 +4045,7 @@ class MainWindow(QMainWindow):
         self.escalation_jfc_combo.currentIndexChanged.connect(self.save_settings)
         self.escalation_conduit_checkbox.toggled.connect(self.save_settings)
         self.escalation_jump_ansiblex_checkbox.toggled.connect(self._sync_escalation_jump_ansiblex)
+        self.escalation_regional_gates_checkbox.toggled.connect(self.on_ansiblex_settings_changed)
         self.escalation_price_edit.editingFinished.connect(self._save_escalation_fuel_price)
         # Consumption is fixed by the hull/SDE and JFC skill. Per-isotope price
         # remains editable and is shared by every hull using that isotope.
@@ -4999,6 +5184,12 @@ class MainWindow(QMainWindow):
         return panel
 
     def _restore_live_map_state(self) -> None:
+        raw_incursions = self.config.get("map_incursions_cache", [])
+        if isinstance(raw_incursions, list):
+            self._live_incursions = [dict(row) for row in raw_incursions if isinstance(row, dict)]
+        raw_storms = self.config.get("map_storms_cache", [])
+        if isinstance(raw_storms, list):
+            self._metaliminal_storms = [dict(row) for row in raw_storms if isinstance(row, dict)]
         raw_connections = self.config.get("wormhole_connections_cache", [])
         if isinstance(raw_connections, list):
             self._wormhole_connections = [dict(row) for row in raw_connections if isinstance(row, dict)]
@@ -5006,6 +5197,9 @@ class MainWindow(QMainWindow):
         if isinstance(raw_pathfinder, list):
             self._pathfinder_connections = [dict(row) for row in raw_pathfinder if isinstance(row, dict)]
         if hasattr(self, "map_tool"):
+            self.map_tool.set_environmental_overlays(
+                self._live_incursions, self._metaliminal_storms
+            )
             self.map_tool.set_wormhole_connections(self._wormhole_connections)
             self.map_tool.set_pathfinder_connections(self._pathfinder_connections)
 
@@ -5151,9 +5345,22 @@ class MainWindow(QMainWindow):
             for key, value in metrics.items()
             if isinstance(value, dict)
         }
-        self.config.set("map_live_metric_updated_at", fetched_at)
+        raw_incursions = getattr(result, "incursions", [])
+        raw_storms = getattr(result, "storms", [])
+        if isinstance(raw_incursions, list):
+            self._live_incursions = [dict(row) for row in raw_incursions if isinstance(row, dict)]
+        if isinstance(raw_storms, list):
+            self._metaliminal_storms = [dict(row) for row in raw_storms if isinstance(row, dict)]
+        self.config.data["map_live_metric_updated_at"] = fetched_at
+        self.config.data["map_incursions_cache"] = self._live_incursions[-40:]
+        self.config.data["map_storms_cache"] = self._metaliminal_storms[-40:]
+        self.config.save()
         self._apply_live_map_overlay()
         self._apply_sovereignty_map_layer()
+        if hasattr(self, "map_tool"):
+            self.map_tool.set_environmental_overlays(
+                self._live_incursions, self._metaliminal_storms
+            )
         self._update_map_live_status()
 
     def _character_regions_for_wormhole_alerts(self) -> set[str]:
@@ -5311,6 +5518,48 @@ class MainWindow(QMainWindow):
             checkbox.setChecked(bool(enabled))
             checkbox.blockSignals(False)
 
+    def _set_route_mode_tip_enabled(self, enabled: bool) -> None:
+        if self._restoring_settings:
+            return
+        previous = bool(self.config.get("route_mode_tip_enabled", True))
+        self.config.set("route_mode_tip_enabled", bool(enabled))
+        if bool(enabled) and not previous:
+            # Re-enabling the tutorial in settings makes it available once more.
+            self.config.set("route_mode_tip_seen", False)
+        for checkbox in (
+            self.route_mode_tip_checkbox,
+            self.escalation_route_mode_tip_checkbox,
+        ):
+            checkbox.blockSignals(True)
+            checkbox.setChecked(bool(enabled))
+            checkbox.blockSignals(False)
+
+    def _maybe_show_route_mode_tip(self) -> None:
+        if not bool(self.config.get("route_mode_tip_enabled", True)):
+            return
+        if bool(self.config.get("route_mode_tip_seen", False)):
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle(self.tr("navigation_route_mode_tip_title"))
+        box.setText(self.tr("navigation_route_mode_tip_body"))
+        box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        dont_show = box.addButton(
+            self.tr("navigation_route_mode_tip_dont_show"),
+            QMessageBox.ButtonRole.ActionRole,
+        )
+        box.exec()
+        self.config.set("route_mode_tip_seen", True)
+        if box.clickedButton() is dont_show:
+            self.config.set("route_mode_tip_enabled", False)
+            for checkbox in (
+                self.route_mode_tip_checkbox,
+                self.escalation_route_mode_tip_checkbox,
+            ):
+                checkbox.blockSignals(True)
+                checkbox.setChecked(False)
+                checkbox.blockSignals(False)
+
     def _maybe_warn_hybrid_route_result(self, result: dict[str, object]) -> None:
         if not bool(self.config.get("hybrid_route_warning_enabled", True)):
             return
@@ -5355,6 +5604,9 @@ class MainWindow(QMainWindow):
         self.fuel_consumption_edit.blockSignals(True)
         self.fuel_consumption_edit.setText(self._format_money_value(value) if value else "")
         self.fuel_consumption_edit.blockSignals(False)
+        is_jf = is_jump_freighter(ship)
+        self.fuel_jump_freighters_label.setVisible(is_jf)
+        self.fuel_jump_freighters_combo.setVisible(is_jf)
         self.fuel_conduit_checkbox.setEnabled(bool(ship and ship.conduit_capable))
         self._update_route_send_button_labels()
         self.on_fuel_settings_changed()
@@ -5548,6 +5800,7 @@ class MainWindow(QMainWindow):
             QPushButton#primaryButton:hover { background: #b67a1f; }
             QPushButton#primaryButton[attention="true"] { background: #d58b19; border: 3px solid #ffe08a; color: #151006; }
             QPushButton[escalationState="ready"] { background: #76551b; border-color: #c28a2c; color: #fff4d1; font-weight: 700; }
+            QPushButton[escalationState="ready"][outsideMonitoring="true"] { background: #39413d; border-color: #6d7a73; color: #e2e8e4; font-weight: 700; }
             QPushButton[escalationState="unavailable"] { background: #562c31; border-color: #b75f6a; color: #ffd2d7; font-weight: 700; }
             QPushButton[escalationState="outdated"] { background: #29312d; border-color: #526058; color: #9eaaa3; font-weight: 700; }
             QPushButton[escalationState="in_progress"] { background: #805b19; border-color: #d6a23e; color: #ffe8a5; font-weight: 700; }
@@ -5674,6 +5927,11 @@ class MainWindow(QMainWindow):
         self.tabs.setTabText(3, self.tr("tab_timers"))
         self.tabs.setTabText(4, self.tr("tab_preview_multibox"))
         self.tabs.setTabText(5, self.tr("tab_pathfinder"))
+        self.tabs.setTabText(6, self.tr("tab_industrial_works"))
+        self.industrial_tabs.setTabText(0, self.tr("industrial_mining"))
+        self.industrial_tabs.setTabText(1, self.tr("industrial_production"))
+        self.industrial_production_page.retranslate_ui()
+        self.industrial_mining_page.retranslate_ui()
         self.timers_widget.apply_translations()
         self.teamwork_tool.retranslate_ui()
         self.pathfinder_tool.retranslate_ui()
@@ -5767,7 +6025,6 @@ class MainWindow(QMainWindow):
         self.intel_sound_label.setText(self.tr("intel_sound"))
         self.intel_custom_sound_button.setText(self.tr("choose_audio"))
         self.intel_test_sound_button.setText(self.tr("play"))
-        self.intel_apply_button.setText(self.tr("intel_apply"))
         self.intel_extras_button.setToolTip(self.tr("intel_extras_tooltip"))
         self.intel_extras_dialog.setWindowTitle(self.tr("intel_extras_title"))
         self.fleet_spike_enabled_checkbox.setText(self.tr("fleet_spike_enabled"))
@@ -5962,6 +6219,24 @@ class MainWindow(QMainWindow):
             self.tr("manual_locations_placeholder")
         )
         self.manual_escalation_button.setText(self.tr("manual_add_button"))
+        self.locations_import_button.setText(self.tr("locations_import_button"))
+        self.locations_import_dialog.setWindowTitle(self.tr("locations_import_title"))
+        self.locations_import_hint.setText(self.tr("locations_import_hint"))
+        self.locations_import_edit.setPlaceholderText(self.tr("locations_import_placeholder"))
+        self.locations_import_preview.setHorizontalHeaderLabels([
+            self.tr("locations_import_col_label"),
+            self.tr("locations_import_col_type"),
+            self.tr("locations_import_col_jumps"),
+            self.tr("locations_import_col_system"),
+            self.tr("locations_import_col_constellation"),
+            self.tr("locations_import_col_region"),
+            self.tr("locations_import_col_date"),
+            self.tr("locations_import_col_expiry"),
+            self.tr("locations_import_col_creator"),
+        ])
+        self.locations_import_paste_button.setText(self.tr("locations_import_paste"))
+        self.locations_import_add_button.setText(self.tr("locations_import_add"))
+        self.locations_import_close_button.setText(self.tr("close"))
         self.escalation_alarm_group.setTitle(self.tr("escalation_alarm_group"))
         self.escalation_alarm_enabled_checkbox.setText(self.tr("escalation_alarm_enabled"))
         self.escalation_alarm_warning_label.setText(self.tr("escalation_alarm_warning"))
@@ -5995,6 +6270,7 @@ class MainWindow(QMainWindow):
         )
         self.fuel_ship_label.setText(self.tr("jump_ship_label"))
         self.fuel_jfc_label.setText(self.tr("fuel_jfc"))
+        self.fuel_jump_freighters_label.setText(self.tr("fuel_jump_freighters_skill"))
         self.fuel_conduit_checkbox.setText(self.tr("fuel_use_conduit"))
         self.fuel_price_label.setText(self.tr("fuel_unit_price"))
         self.fuel_consumption_label.setText(self.tr("fuel_consumption"))
@@ -6016,8 +6292,12 @@ class MainWindow(QMainWindow):
         self.escalation_jump_ansiblex_checkbox.setText(
             self.tr("navigation_jump_hybrid_option")
         )
+        self.route_regional_gates_checkbox.setText(self.tr("navigation_regional_gates_option"))
+        self.escalation_regional_gates_checkbox.setText(self.tr("navigation_regional_gates_option"))
         self.route_jump_ansiblex_checkbox.setToolTip(self.route_jump_ansiblex_checkbox.text())
         self.escalation_jump_ansiblex_checkbox.setToolTip(self.escalation_jump_ansiblex_checkbox.text())
+        self.route_regional_gates_checkbox.setToolTip(self.tr("navigation_regional_gates_tooltip"))
+        self.escalation_regional_gates_checkbox.setToolTip(self.tr("navigation_regional_gates_tooltip"))
         self.route_hybrid_warning_checkbox.setText(
             self.tr("navigation_hybrid_warning_option")
         )
@@ -6026,7 +6306,12 @@ class MainWindow(QMainWindow):
             self.tr("navigation_hybrid_warning_option")
         )
         self.escalation_hybrid_warning_checkbox.setToolTip(self.escalation_hybrid_warning_checkbox.text())
+        self.route_mode_tip_checkbox.setText(self.tr("navigation_route_mode_tip_option"))
+        self.route_mode_tip_checkbox.setToolTip(self.tr("navigation_route_mode_tip_option_tooltip"))
+        self.escalation_route_mode_tip_checkbox.setText(self.tr("navigation_route_mode_tip_option"))
+        self.escalation_route_mode_tip_checkbox.setToolTip(self.tr("navigation_route_mode_tip_option_tooltip"))
         self.escalation_ship_label.setText(self.tr("jump_ship_label"))
+        self.escalation_origin_character_label.setText(self.tr("navigation_escalation_origin_character"))
         self.escalation_destination_character_label.setText(self.tr("navigation_destination_character"))
         self.escalation_jdc_label.setText(self.tr("navigation_jdc"))
         self.escalation_jfc_label.setText(self.tr("fuel_jfc"))
@@ -6217,11 +6502,16 @@ class MainWindow(QMainWindow):
         url = str(self.config.get("update_latest_release_url", "") or "").strip()
         if not version or not url:
             return None
+        raw_highlights = self.config.get("update_latest_highlights", [])
+        highlights = tuple(
+            str(item).strip() for item in raw_highlights if str(item).strip()
+        ) if isinstance(raw_highlights, list) else ()
         return ReleaseInfo(
             version=version,
             tag=f"v{version}",
             url=url,
             name=str(self.config.get("update_latest_release_name", "") or "").strip(),
+            highlights=highlights,
         )
 
     def _set_app_update_latest_label(self, version: str = "") -> None:
@@ -6276,11 +6566,13 @@ class MainWindow(QMainWindow):
             self.config.data["update_latest_version"] = info.version
             self.config.data["update_latest_release_url"] = info.url
             self.config.data["update_latest_release_name"] = info.name
+            self.config.data["update_latest_highlights"] = list(info.highlights)
             self._set_app_update_latest_label(info.version)
         else:
             self.config.data["update_latest_version"] = ""
             self.config.data["update_latest_release_url"] = ""
             self.config.data["update_latest_release_name"] = ""
+            self.config.data["update_latest_highlights"] = []
             self._set_app_update_latest_label("")
         self.config.save()
 
@@ -6290,7 +6582,7 @@ class MainWindow(QMainWindow):
             )
             if manual:
                 self._app_update_notified_version = ""
-            self._show_app_update_notice(info)
+            self._show_app_update_notice(info, force=manual)
             return
         if manual:
             if info is None:
@@ -6320,8 +6612,11 @@ class MainWindow(QMainWindow):
                 self.tr("update_failed", error=error),
             )
 
-    def _show_app_update_notice(self, info: ReleaseInfo) -> None:
-        if self._app_update_notified_version == info.version:
+    def _show_app_update_notice(self, info: ReleaseInfo, *, force: bool = False) -> None:
+        dismissed = str(self.config.get("update_dismissed_version", "") or "").strip()
+        if not force and dismissed == info.version:
+            return
+        if self._app_update_notified_version == info.version and not force:
             return
         self._app_update_notified_version = info.version
         box = QMessageBox(self)
@@ -6334,6 +6629,14 @@ class MainWindow(QMainWindow):
                 latest=info.version,
             )
         )
+        if info.highlights:
+            compact = "\n".join(f"• {item}" for item in info.highlights)
+            box.setInformativeText(
+                f"{self.tr('update_highlights_title')}\n{compact}"
+            )
+        dont_show = QCheckBox(self.tr("update_dont_show_this_version"), box)
+        dont_show.setChecked(dismissed == info.version)
+        box.setCheckBox(dont_show)
         download_button = box.addButton(
             self.tr("update_open_release"), QMessageBox.ButtonRole.AcceptRole
         )
@@ -6344,8 +6647,15 @@ class MainWindow(QMainWindow):
             if button is download_button:
                 self.open_app_update_release(info.url)
 
+        def on_finished(_result: int) -> None:
+            if dont_show.isChecked():
+                self.config.set("update_dismissed_version", info.version)
+            elif str(self.config.get("update_dismissed_version", "") or "") == info.version:
+                self.config.set("update_dismissed_version", "")
+            self._app_update_notice_box = None
+
         box.buttonClicked.connect(on_clicked)
-        box.finished.connect(lambda _result: setattr(self, "_app_update_notice_box", None))
+        box.finished.connect(on_finished)
         self._app_update_notice_box = box
         box.setModal(False)
         box.show()
@@ -6488,6 +6798,9 @@ class MainWindow(QMainWindow):
         escalation_jump_use_ansiblex = bool(
             self.config.get("escalation_jump_hybrid_use_ansiblex", False)
         )
+        escalation_use_regional_gates = bool(
+            self.config.get("escalation_jump_hybrid_use_regional_gates", False)
+        )
         escalation_max_gates = int(
             self.config.get("escalation_jump_hybrid_max_normal_gates", 0) or 0
         )
@@ -6505,6 +6818,9 @@ class MainWindow(QMainWindow):
         )
         route_jump_use_ansiblex = bool(
             self.config.get("route_jump_hybrid_use_ansiblex", False)
+        )
+        route_use_regional_gates = bool(
+            self.config.get("route_jump_hybrid_use_regional_gates", False)
         )
         route_max_gates = int(
             self.config.get("route_jump_hybrid_max_normal_gates", 0) or 0
@@ -6548,9 +6864,15 @@ class MainWindow(QMainWindow):
         self.route_jump_ansiblex_checkbox.blockSignals(True)
         self.route_jump_ansiblex_checkbox.setChecked(route_jump_use_ansiblex)
         self.route_jump_ansiblex_checkbox.blockSignals(False)
+        self.route_regional_gates_checkbox.blockSignals(True)
+        self.route_regional_gates_checkbox.setChecked(route_use_regional_gates)
+        self.route_regional_gates_checkbox.blockSignals(False)
         self.escalation_jump_ansiblex_checkbox.blockSignals(True)
         self.escalation_jump_ansiblex_checkbox.setChecked(escalation_jump_use_ansiblex)
         self.escalation_jump_ansiblex_checkbox.blockSignals(False)
+        self.escalation_regional_gates_checkbox.blockSignals(True)
+        self.escalation_regional_gates_checkbox.setChecked(escalation_use_regional_gates)
+        self.escalation_regional_gates_checkbox.blockSignals(False)
         self.route_use_pharolux_checkbox.blockSignals(True)
         self.route_use_pharolux_checkbox.setChecked(
             bool(self.config.get("route_use_pharolux", False))
@@ -6569,11 +6891,23 @@ class MainWindow(QMainWindow):
             checkbox.blockSignals(True)
             checkbox.setChecked(warning_enabled)
             checkbox.blockSignals(False)
+        route_mode_tip_enabled = bool(self.config.get("route_mode_tip_enabled", True))
+        for checkbox in (
+            self.route_mode_tip_checkbox,
+            self.escalation_route_mode_tip_checkbox,
+        ):
+            checkbox.blockSignals(True)
+            checkbox.setChecked(route_mode_tip_enabled)
+            checkbox.blockSignals(False)
         self.refresh_ansiblex_list()
         for combo, value in (
             (
                 self.fuel_jfc_combo,
                 int(self.config.get("navigation_jump_fuel_conservation_level", 5) or 0),
+            ),
+            (
+                self.fuel_jump_freighters_combo,
+                int(self.config.get("navigation_jump_freighters_level", 5) or 0),
             ),
             (
                 self.escalation_jdc_combo,
@@ -6757,9 +7091,11 @@ class MainWindow(QMainWindow):
             "escalation_jdc_level": int(self.escalation_jdc_combo.currentData() or 5),
             "escalation_jump_fuel_conservation_level": int(self.escalation_jfc_combo.currentData() or 5),
             "escalation_use_conduit": self.escalation_conduit_checkbox.isChecked(),
+            "escalation_origin_character_id": self.escalation_origin_character_combo.currentData(),
             "escalation_destination_character_id": self.escalation_destination_character_combo.currentData(),
             "escalation_gate_use_ansiblex": self.ansiblex_use_checkbox.isChecked(),
             "escalation_jump_hybrid_use_ansiblex": self.escalation_jump_ansiblex_checkbox.isChecked(),
+            "escalation_jump_hybrid_use_regional_gates": self.escalation_regional_gates_checkbox.isChecked(),
             "escalation_jump_hybrid_max_normal_gates": int(self.ansiblex_max_gates_combo.currentData() or 0),
             "escalation_pharolux_waypoint_distance": int(self.escalation_pharolux_distance_combo.currentData() or 0),
             "route_gate_use_ansiblex": self.route_ansiblex_use_checkbox.isChecked(),
@@ -6767,6 +7103,7 @@ class MainWindow(QMainWindow):
             "route_use_pathfinder_wormholes": self.route_pathfinder_use_checkbox.isChecked(),
             "route_persist_on_close": self.route_persist_checkbox.isChecked(),
             "route_jump_hybrid_use_ansiblex": self.route_jump_ansiblex_checkbox.isChecked(),
+            "route_jump_hybrid_use_regional_gates": self.route_regional_gates_checkbox.isChecked(),
             "route_jump_hybrid_max_normal_gates": int(self.route_max_gates_combo.currentData() or 0),
             "route_pharolux_waypoint_distance": int(self.route_pharolux_distance_combo.currentData() or 0),
             "route_use_pharolux": self.route_use_pharolux_checkbox.isChecked(),
@@ -6783,6 +7120,9 @@ class MainWindow(QMainWindow):
             "navigation_jump_fuel_conservation_level": int(
                 self.fuel_jfc_combo.currentData() or 0
             ),
+            "navigation_jump_freighters_level": int(
+                self.fuel_jump_freighters_combo.currentData() or 0
+            ),
             "navigation_conduit_passengers": 1 if self.fuel_conduit_checkbox.isChecked() else 0,
             "navigation_use_conduit": self.fuel_conduit_checkbox.isChecked(),
             "navigation_isotope_prices": self._isotope_prices(),
@@ -6791,6 +7131,7 @@ class MainWindow(QMainWindow):
             "settings_panel_expanded": self.app_settings_toggle.isChecked(),
             "detached_map_handles_visible": self.map_handles_checkbox.isChecked(),
             "hybrid_route_warning_enabled": self.route_hybrid_warning_checkbox.isChecked(),
+            "route_mode_tip_enabled": self.route_mode_tip_checkbox.isChecked(),
             "ui_splitter_sizes": {
                 name: splitter.sizes()
                 for name, splitter in self._named_splitters().items()
@@ -6806,6 +7147,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(self.tr("filters_saved"), 3000)
         if self.monitoring:
             self.restart_monitoring()
+        else:
+            self._try_finish_market_setup()
 
     def toggle_rule_summary(self, expanded: bool) -> None:
         self.summary_group.setVisible(bool(expanded))
@@ -6842,8 +7185,62 @@ class MainWindow(QMainWindow):
     def toggle_monitoring(self) -> None:
         if self.monitoring:
             self.stop_monitoring()
-        else:
-            self.start_monitoring()
+            return
+
+        market_channels = self.selected_channels()
+        intel_channels = self.selected_intel_channels()
+        if not market_channels and not intel_channels:
+            # Clicking Start with no configured source should lead the user to
+            # the missing setting instead of silently staying stopped.
+            self._market_setup_channel_dialog_pending = True
+            self._market_setup_waiting_for_target = False
+            self.statusBar().showMessage(self.tr("market_setup_choose_channel"), 8000)
+            self.show_monitor_settings()
+            return
+
+        if market_channels:
+            self.save_settings()
+            self.rebuild_matcher()
+            if not self.matcher.targets:
+                self._market_setup_waiting_for_target = True
+                self._show_market_setup_rules()
+                return
+
+        self.start_monitoring()
+
+    def _show_market_setup_rules(self) -> None:
+        """Take a channel-configured user directly to the missing market target."""
+        self.tabs.setCurrentIndex(self.planner_tab_index)
+        self.planner_tabs.setCurrentIndex(self.regions_filters_planner_tab_index)
+        self.market_rules_tabs.setCurrentIndex(0)
+        message = self.tr("market_setup_choose_region")
+        self.statusBar().showMessage(message, 10_000)
+        self.show_toast(message, 6500)
+
+    def _on_monitor_settings_closed(self, _result: int) -> None:
+        if not self._market_setup_channel_dialog_pending:
+            return
+        self._market_setup_channel_dialog_pending = False
+        if not self.selected_channels():
+            self.statusBar().showMessage(self.tr("market_setup_choose_channel"), 8000)
+            return
+
+        self.save_settings()
+        self.rebuild_matcher()
+        self._market_setup_waiting_for_target = True
+        # Always show where the region/filter lives after the guided channel
+        # selection. If a valid target was already saved, monitoring starts
+        # immediately after the tab switch instead of asking twice.
+        self._show_market_setup_rules()
+        self._try_finish_market_setup()
+
+    def _try_finish_market_setup(self) -> None:
+        if not self._market_setup_waiting_for_target or self.monitoring:
+            return
+        if not self.selected_channels() or not self.matcher.targets:
+            return
+        self._market_setup_waiting_for_target = False
+        QTimer.singleShot(0, self.start_monitoring)
 
     def on_start_windows_toggled(self, enabled: bool) -> None:
         success, error = set_start_with_windows(enabled)
@@ -6949,7 +7346,7 @@ class MainWindow(QMainWindow):
             custom_path = str(profile.get("custom_sound_path", "") or "")
             self.channel_custom_paths[channel] = custom_path
 
-            combo = QComboBox()
+            combo = ClickOnlyComboBox()
             self._populate_sound_combo(combo, preset)
             combo.currentIndexChanged.connect(lambda _index, name=channel: self.on_channel_sound_changed(name))
             self.channel_table.setCellWidget(row, 2, combo)
@@ -7092,13 +7489,17 @@ class MainWindow(QMainWindow):
             self.intel_channel_list.addItem(item)
         self.intel_channel_list.blockSignals(False)
         self._loading_intel_channels = False
+        self._intel_channels_populated = True
         if first_setup and visible:
             initial = self.selected_intel_channels()
             self.config.set("intel_selected_channels", initial)
             self.config.set("intel_channels_initialized", True)
 
     def selected_intel_channels(self) -> list[str]:
-        if not hasattr(self, "intel_channel_list"):
+        if (
+            not hasattr(self, "intel_channel_list")
+            or not bool(getattr(self, "_intel_channels_populated", False))
+        ):
             raw = self.config.get("intel_selected_channels", [])
             return [str(value) for value in raw] if isinstance(raw, list) else []
         selected: list[str] = []
@@ -7241,14 +7642,28 @@ class MainWindow(QMainWindow):
         if hasattr(self, "map_tool"):
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
 
-    def save_intel_settings(self) -> None:
-        self.save_settings()
-        self.update_intel_custom_sound_button()
-        if self.monitoring:
-            self.restart_monitoring()
-        if hasattr(self, "map_tool"):
-            QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
-        self.statusBar().showMessage(self.tr("intel_settings_saved"), 3500)
+    def _queue_intel_settings_autosave(self, *_args: object) -> None:
+        if self._restoring_settings:
+            return
+        if hasattr(self, "_intel_autosave_timer"):
+            self._intel_autosave_timer.start()
+
+    def _save_intel_settings_automatic(self) -> None:
+        if self._restoring_settings:
+            return
+        self.config.data.update({
+            "intel_channel_patterns": list(normalize_terms(self.intel_channel_patterns_edit.toPlainText())),
+            "intel_selected_channels": self.selected_intel_channels(),
+            "intel_triggers": list(normalize_terms(self.intel_triggers_edit.toPlainText())),
+            "intel_clear_markers": list(normalize_terms(self.intel_clear_edit.toPlainText())),
+            "intel_ignore_markers": list(normalize_terms(self.intel_ignore_edit.toPlainText())),
+            "intel_always_triggers": list(normalize_terms(self.intel_always_edit.toPlainText())),
+            "intel_danger_character_ids": sorted(self.selected_intel_character_ids()),
+            "intel_danger_jumps": int(self.intel_danger_jumps_combo.currentData() or 4),
+            "intel_sound_preset": str(self.intel_sound_combo.currentData() or "siren"),
+            "intel_custom_sound_path": str(self.config.get("intel_custom_sound_path", "") or ""),
+        })
+        self.config.save()
 
     def update_intel_custom_sound_button(self) -> None:
         if not hasattr(self, "intel_custom_sound_button"):
@@ -7824,6 +8239,10 @@ class MainWindow(QMainWindow):
         self.rebuild_matcher()
         if self.monitoring:
             self.restart_monitoring()
+        else:
+            # During the guided setup this is the final required action: as
+            # soon as the chosen region creates a valid market target, start.
+            self._try_finish_market_setup()
 
     def update_region_count(self) -> None:
         self.region_count_label.setText(self.tr("regions_selected", count=len(self.selected_regions())))
@@ -8077,6 +8496,8 @@ class MainWindow(QMainWindow):
     ) -> None:
         if hasattr(self, "teamwork_tool"):
             self.teamwork_tool.refresh_esi_characters()
+        if hasattr(self, "industrial_production_page"):
+            self.industrial_production_page.refresh_esi_characters()
         if not hasattr(self, "navigation_origin_combo"):
             return
         characters = self._esi_characters()
@@ -8087,6 +8508,11 @@ class MainWindow(QMainWindow):
         selected_escalation_destination = (
             self.escalation_destination_character_combo.currentData()
             or self.config.get("escalation_destination_character_id")
+        )
+        selected_escalation_origin = (
+            self.escalation_origin_character_combo.currentData()
+            or self.config.get("escalation_origin_character_id")
+            or self._navigation_origin_character_id()
         )
         selected_origin = (
             self.navigation_origin_combo.currentData()
@@ -8100,12 +8526,14 @@ class MainWindow(QMainWindow):
         self._loading_navigation_ui = True
         for combo in (
             self.navigation_destination_character_combo,
+            self.escalation_origin_character_combo,
             self.escalation_destination_character_combo,
             self.navigation_origin_combo,
             self.mail_sync_sender_combo,
         ):
             combo.blockSignals(True)
         self.navigation_destination_character_combo.clear()
+        self.escalation_origin_character_combo.clear()
         self.escalation_destination_character_combo.clear()
         self.navigation_origin_combo.clear()
         self.esi_manage_character_combo.clear()
@@ -8118,6 +8546,7 @@ class MainWindow(QMainWindow):
             location = str(character.get("current_system_name", "") or "")
             label = f"{name} — {location or self.tr('location_not_refreshed')}"
             self.navigation_destination_character_combo.addItem(label, character_id)
+            self.escalation_origin_character_combo.addItem(label, character_id)
             self.escalation_destination_character_combo.addItem(label, character_id)
             self.navigation_origin_combo.addItem(label, f"character:{character_id}")
             self.esi_manage_character_combo.addItem(label, character_id)
@@ -8155,6 +8584,12 @@ class MainWindow(QMainWindow):
         self.escalation_destination_character_combo.setCurrentIndex(
             max(0, escalation_destination_index)
         )
+        escalation_origin_index = self.escalation_origin_character_combo.findData(
+            selected_escalation_origin
+        )
+        self.escalation_origin_character_combo.setCurrentIndex(
+            max(0, escalation_origin_index)
+        )
         origin_index = self.navigation_origin_combo.findData(str(selected_origin))
         self.navigation_origin_combo.setCurrentIndex(max(0, origin_index))
         managed_index = self.esi_manage_character_combo.findData(selected_managed)
@@ -8163,6 +8598,7 @@ class MainWindow(QMainWindow):
         self.mail_sync_sender_combo.setCurrentIndex(max(0, sender_index))
         for combo in (
             self.navigation_destination_character_combo,
+            self.escalation_origin_character_combo,
             self.escalation_destination_character_combo,
             self.navigation_origin_combo,
             self.mail_sync_sender_combo,
@@ -8198,6 +8634,76 @@ class MainWindow(QMainWindow):
         self.refresh_killfeed_reference_characters()
         if hasattr(self, "map_tool") and not preserve_navigation_display:
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=False))
+
+    def refresh_esi_location_labels(self) -> None:
+        """Update location-dependent labels without rebuilding every ESI consumer.
+
+        The 10-second location poll used to repopulate Teamwork, Industry, buyer,
+        intel, killfeed and six combo boxes. That work is unrelated to a system
+        name change and caused visible 0.5-0.8 s GUI stalls on the user's setup.
+        """
+        if not hasattr(self, "navigation_origin_combo"):
+            return
+        characters = self._esi_characters()
+        by_id = {int(item.get("character_id", 0) or 0): item for item in characters}
+        combos = (
+            self.navigation_destination_character_combo,
+            self.escalation_origin_character_combo,
+            self.escalation_destination_character_combo,
+            self.esi_manage_character_combo,
+        )
+        for combo in combos:
+            combo.blockSignals(True)
+            try:
+                for index in range(combo.count()):
+                    try:
+                        character_id = int(combo.itemData(index) or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    character = by_id.get(character_id)
+                    if character is None:
+                        continue
+                    name = str(character.get("name", character_id))
+                    location = str(character.get("current_system_name", "") or "")
+                    combo.setItemText(index, f"{name} — {location or self.tr('location_not_refreshed')}")
+            finally:
+                combo.blockSignals(False)
+
+        self.navigation_origin_combo.blockSignals(True)
+        try:
+            for index in range(self.navigation_origin_combo.count()):
+                data = str(self.navigation_origin_combo.itemData(index) or "")
+                if not data.startswith("character:"):
+                    continue
+                try:
+                    character_id = int(data.split(":", 1)[1])
+                except (TypeError, ValueError):
+                    continue
+                character = by_id.get(character_id)
+                if character is None:
+                    continue
+                name = str(character.get("name", character_id))
+                location = str(character.get("current_system_name", "") or "")
+                self.navigation_origin_combo.setItemText(
+                    index, f"{name} — {location or self.tr('location_not_refreshed')}"
+                )
+        finally:
+            self.navigation_origin_combo.blockSignals(False)
+
+        summary: list[str] = []
+        for character in characters:
+            character_id = int(character.get("character_id", 0) or 0)
+            name = str(character.get("name", character_id))
+            location = str(character.get("current_system_name", "") or "")
+            connected = bool(character.get("esi_connected", bool(str(character.get("refresh_token", "") or ""))))
+            status_text = self.tr("esi_status_connected" if connected else "esi_status_disconnected")
+            status_color = "#69d58b" if connected else "#ef7777"
+            summary.append(
+                f"{html.escape(name)} — {html.escape(location or self.tr('location_not_refreshed'))} — "
+                f'<span style="color:{status_color};font-weight:700">{html.escape(status_text)}</span>'
+            )
+        self.esi_characters_summary.setText("<br>".join(summary) if summary else self.tr("esi_no_characters"))
+        self._update_navigation_send_button_state()
 
     def _navigation_target_text(self, entry: dict[str, object]) -> str:
         system = str(entry.get("system", ""))
@@ -8239,13 +8745,30 @@ class MainWindow(QMainWindow):
         favorites = QListWidget(dialog)
         layout.addWidget(favorites, 1)
         action_row = QHBoxLayout()
+        focus_button = QPushButton(self.tr("navigation_favorite_focus"), dialog)
         origin_button = QPushButton(self.tr("navigation_favorite_origin"), dialog)
         destination_button = QPushButton(self.tr("navigation_favorite_destination"), dialog)
+        route_button = QPushButton(self.tr("navigation_favorite_set_route"), dialog)
+        route_menu = QMenu(route_button)
+        route_all = route_menu.addAction(self.tr("map_destination_all"))
+        route_targets: dict[object, object] = {route_all: "all"}
+        characters = self._esi_characters()
+        if characters:
+            route_menu.addSeparator()
+        for character in characters:
+            character_id = int(character.get("character_id", 0) or 0)
+            if not character_id:
+                continue
+            action = route_menu.addAction(str(character.get("name", "") or character_id))
+            route_targets[action] = character_id
+        route_button.setMenu(route_menu)
         remove_button = QPushButton(self.tr("navigation_favorite_remove"), dialog)
         remove_button.setObjectName("dangerButton")
         close_button = QPushButton(self.tr("close"), dialog)
+        action_row.addWidget(focus_button)
         action_row.addWidget(origin_button)
         action_row.addWidget(destination_button)
+        action_row.addWidget(route_button)
         action_row.addWidget(remove_button)
         action_row.addStretch()
         action_row.addWidget(close_button)
@@ -8284,6 +8807,21 @@ class MainWindow(QMainWindow):
             self.refresh_navigation_targets()
             reload_items()
 
+        def focus_item() -> None:
+            item = favorites.currentItem()
+            if item is None:
+                return
+            system = item.text().strip().upper()
+            self.map_tool.select_system(system, center=True)
+            if bool(getattr(self, "_map_attached", True)):
+                self.tabs.setCurrentIndex(self.map_tool_tab_index)
+
+        def send_route(target: object) -> None:
+            item = favorites.currentItem()
+            if item is None:
+                return
+            self.map_set_destination_for_character(item.text().strip().upper(), target)
+
         def use_origin() -> None:
             item = favorites.currentItem()
             if item is None:
@@ -8304,8 +8842,11 @@ class MainWindow(QMainWindow):
         add_button.clicked.connect(add_item)
         edit.returnPressed.connect(add_item)
         remove_button.clicked.connect(remove_item)
+        focus_button.clicked.connect(focus_item)
         origin_button.clicked.connect(use_origin)
         destination_button.clicked.connect(use_destination)
+        for action, target in route_targets.items():
+            action.triggered.connect(lambda _checked=False, value=target: send_route(value))
         close_button.clicked.connect(dialog.accept)
         favorites.itemDoubleClicked.connect(lambda _item: use_destination())
         reload_items()
@@ -8482,6 +9023,16 @@ class MainWindow(QMainWindow):
             max(0, self.fuel_jfc_combo.findData(max(0, min(5, jfc_level))))
         )
         self.fuel_jfc_combo.blockSignals(False)
+        jf_level = int(
+            character.get("jump_freighters_level", 5)
+            if character is not None
+            else self.config.get("navigation_jump_freighters_level", 5)
+        )
+        self.fuel_jump_freighters_combo.blockSignals(True)
+        self.fuel_jump_freighters_combo.setCurrentIndex(
+            max(0, self.fuel_jump_freighters_combo.findData(max(0, min(5, jf_level))))
+        )
+        self.fuel_jump_freighters_combo.blockSignals(False)
         self.fuel_conduit_checkbox.blockSignals(True)
         self.fuel_conduit_checkbox.setChecked(
             bool(self.config.get("navigation_use_conduit", False))
@@ -8537,6 +9088,7 @@ class MainWindow(QMainWindow):
             return
         ship_name = str(self.fuel_ship_combo.currentData() or "")
         jfc_level = int(self.fuel_jfc_combo.currentData() or 0)
+        jf_level = int(self.fuel_jump_freighters_combo.currentData() or 0)
         origin = str(self.navigation_origin_combo.currentData() or "manual")
         if origin.startswith("character:"):
             character_id = int(origin.split(":", 1)[1])
@@ -8547,6 +9099,7 @@ class MainWindow(QMainWindow):
                     if self._navigation_profile_key() == "black_ops":
                         character["black_ops_ship"] = ship_name
                     character["jump_fuel_conservation_level"] = jfc_level
+                    character["jump_freighters_level"] = jf_level
                     break
             self._save_esi_characters(characters)
         self.save_settings()
@@ -8564,6 +9117,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.auto_refresh_esi_locations)
             QTimer.singleShot(0, self.refresh_intel_character_options)
         elif index == self.map_tool_tab_index:
+            QTimer.singleShot(0, self._apply_initial_map_splitter_defaults)
             QTimer.singleShot(0, self.auto_refresh_esi_locations)
             # Opening the tab should not force a full scene rebuild if the map
             # signature is already current. This avoids stacking a map render on
@@ -8575,6 +9129,11 @@ class MainWindow(QMainWindow):
         elif index == self.pathfinder_tab_index:
             self.pathfinder_tool.ensure_loaded()
             QTimer.singleShot(0, self.pathfinder_tool.poll_snapshot)
+        elif index == self.industrial_works_tab_index:
+            # One ESI refresh per entry keeps assets/locations/industrial skills
+            # current without adding a permanent Industrial Works polling loop.
+            QTimer.singleShot(0, self.industrial_production_page.on_industrial_works_activated)
+            QTimer.singleShot(180, self.industrial_mining_page.refresh_from_production)
 
     def on_planner_tab_changed(self, index: int) -> None:
         if index == getattr(self, "teamwork_planner_tab_index", 2):
@@ -9266,6 +9825,7 @@ class MainWindow(QMainWindow):
         self.config.data.update({
             "escalation_gate_use_ansiblex": self.ansiblex_use_checkbox.isChecked(),
             "escalation_navigation_use_ansiblex": self.ansiblex_use_checkbox.isChecked(),
+            "escalation_jump_hybrid_use_regional_gates": self.escalation_regional_gates_checkbox.isChecked(),
             "escalation_jump_hybrid_max_normal_gates": int(self.ansiblex_max_gates_combo.currentData() or 0),
             "escalation_pharolux_waypoint_distance": int(self.escalation_pharolux_distance_combo.currentData() or 0),
         })
@@ -9297,6 +9857,7 @@ class MainWindow(QMainWindow):
             "route_use_thera_turnur": self.route_wormhole_use_checkbox.isChecked(),
             "route_use_pathfinder_wormholes": self.route_pathfinder_use_checkbox.isChecked(),
             "route_persist_on_close": self.route_persist_checkbox.isChecked(),
+            "route_jump_hybrid_use_regional_gates": self.route_regional_gates_checkbox.isChecked(),
             "route_jump_hybrid_max_normal_gates": int(self.route_max_gates_combo.currentData() or 0),
             "route_pharolux_waypoint_distance": int(self.route_pharolux_distance_combo.currentData() or 0),
         })
@@ -9311,6 +9872,39 @@ class MainWindow(QMainWindow):
             self.tr("navigation_route_mode_required")
         )
         return False
+
+    def _escalation_origin_character_id(self) -> int | None:
+        combo = getattr(self, "escalation_origin_character_combo", None)
+        raw = (
+            combo.currentData()
+            if combo is not None
+            else self.config.get("escalation_origin_character_id")
+        )
+        if raw in (None, ""):
+            # One-time compatibility fallback for configurations created before
+            # 0.8.10, when both planners silently shared the A -> B origin.
+            return self._navigation_origin_character_id()
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
+    def _escalation_origin_system(self) -> str:
+        character = self._character_by_id(self._escalation_origin_character_id())
+        if character is None:
+            return ""
+        return str(character.get("current_system_name", "") or "").strip().upper()
+
+    def _on_escalation_origin_character_changed(self, *_args: object) -> None:
+        if self._loading_navigation_ui or self._restoring_settings:
+            return
+        self.save_settings()
+        self._update_navigation_send_button_state()
+        # A route calculated from another pilot's location must never be sent to
+        # the newly selected pilot. Recalculate in place while preserving the
+        # visible result until the replacement is ready.
+        if isinstance(self.recommended_route_result, dict) and len(self._active_route_entries()) >= 2:
+            QTimer.singleShot(0, lambda: self.calculate_recommended_route(preserve_existing=True))
 
     def _route_black_ops_character(self) -> dict[str, object] | None:
         character_id = self._navigation_origin_character_id()
@@ -9328,7 +9922,7 @@ class MainWindow(QMainWindow):
         return self._character_by_id(character_id)
 
     def _escalation_black_ops_character(self) -> dict[str, object] | None:
-        character_id = self._navigation_origin_character_id()
+        character_id = self._escalation_origin_character_id()
         return self._character_by_id(character_id) if character_id else None
 
     def _escalation_cyno_character(self) -> dict[str, object] | None:
@@ -9368,6 +9962,9 @@ class MainWindow(QMainWindow):
         self.route_pathfinder_use_checkbox.setToolTip(self.tr("navigation_use_pathfinder_wormholes_tooltip"))
         self.route_jump_ansiblex_checkbox.setText(self.tr("navigation_jump_hybrid_option"))
         self.route_jump_ansiblex_checkbox.setToolTip(self.route_jump_ansiblex_checkbox.text())
+        self.route_regional_gates_checkbox.setVisible(not route_gates)
+        self.route_regional_gates_checkbox.setText(self.tr("navigation_regional_gates_option"))
+        self.route_regional_gates_checkbox.setToolTip(self.tr("navigation_regional_gates_tooltip"))
         self.route_max_gates_label.setVisible(not route_gates)
         self.route_max_gates_combo.setVisible(not route_gates)
         self.route_pharolux_distance_label.setVisible(not route_gates)
@@ -9385,6 +9982,9 @@ class MainWindow(QMainWindow):
         self.ansiblex_use_checkbox.setToolTip(self.ansiblex_use_checkbox.text())
         self.escalation_jump_ansiblex_checkbox.setText(self.tr("navigation_jump_hybrid_option"))
         self.escalation_jump_ansiblex_checkbox.setToolTip(self.escalation_jump_ansiblex_checkbox.text())
+        self.escalation_regional_gates_checkbox.setVisible(not escalation_gates)
+        self.escalation_regional_gates_checkbox.setText(self.tr("navigation_regional_gates_option"))
+        self.escalation_regional_gates_checkbox.setToolTip(self.tr("navigation_regional_gates_tooltip"))
         self.ansiblex_max_gates_label.setVisible(not escalation_gates)
         self.ansiblex_max_gates_combo.setVisible(not escalation_gates)
         self.escalation_pharolux_distance_label.setVisible(not escalation_gates)
@@ -9431,6 +10031,8 @@ class MainWindow(QMainWindow):
         route_ship = str(self.fuel_ship_combo.currentData() or "")
         if route_profile == "gates":
             route_text = self.tr("navigation_send_route")
+        elif self._route_black_ops_character() is None:
+            route_text = self.tr("navigation_send_cyno_only")
         else:
             route_text = self.tr("navigation_send_ship_and_cyno", ship=route_ship or JUMP_PROFILES.get(route_profile, JUMP_PROFILES["black_ops"]).label)
         escalation_profile = self._escalation_profile_key()
@@ -9462,9 +10064,11 @@ class MainWindow(QMainWindow):
             )
         )
         route_uses_wormholes = bool((self.temporary_route_result or {}).get("uses_wormholes", False))
+        route_primary_ready = self._route_black_ops_character() is not None
+        route_manual_cyno_only = route_needs_cyno and not route_primary_ready
         self.navigation_set_destination_button.setEnabled(
             route_ready
-            and self._route_black_ops_character() is not None
+            and (route_primary_ready or route_manual_cyno_only)
             and route_cyno_ready
             and not route_uses_wormholes
         )
@@ -10058,10 +10662,11 @@ class MainWindow(QMainWindow):
         ordinals: Counter[str] = Counter()
         identifiers: dict[tuple[str, int], str] = {}
         timestamp = time.time()
+        ignored_systems = {str(value).strip().upper() for value in getattr(self.matcher, "ignored", set())}
         for matched in systems:
-            if not matched.accepted:
-                continue
             system = matched.system.strip().upper()
+            if not system or system in ignored_systems:
+                continue
             ordinal = ordinals[system]
             ordinals[system] += 1
             event_id = self._market_offer_event_id(offer_id, system, ordinal)
@@ -10082,6 +10687,7 @@ class MainWindow(QMainWindow):
                 "faction": result.faction,
                 "timestamp": timestamp,
                 "state": "available",
+                "monitored": bool(matched.accepted),
             })
             known.add(event_id)
         self.config.set("map_market_events", events[-500:])
@@ -10312,6 +10918,16 @@ class MainWindow(QMainWindow):
             and event.type() == QEvent.Type.Leave
         ):
             self._clear_intel_hover()
+        if (
+            hasattr(self, "locations_import_preview")
+            and watched is self.locations_import_preview
+            and isinstance(event, QEvent)
+            and event.type() == QEvent.Type.KeyPress
+            and hasattr(event, "matches")
+            and event.matches(QKeySequence.StandardKey.Paste)
+        ):
+            self.paste_locations_clipboard()
+            return True
         return super().eventFilter(watched, event)
 
     def _intel_danger_coverage(
@@ -11829,7 +12445,7 @@ class MainWindow(QMainWindow):
                         "system_id": 0,
                         "error": str(exc),
                     })
-            return {"locations": results, "characters": characters}
+            return {"locations": results, "characters": characters, "automatic": bool(automatic)}
 
         self.run_location_task(task)
 
@@ -12167,6 +12783,7 @@ class MainWindow(QMainWindow):
             return []
         ship_name = str(result.get("fuel_ship", "Redeemer") or "Redeemer")
         jfc_level = int(result.get("fuel_jfc_level", 0) or 0)
+        jf_level = int(result.get("fuel_jump_freighters_level", 0) or 0)
         passengers = int(result.get("fuel_passengers", 0) or 0)
         raw_price = result.get("fuel_price_per_unit")
         try:
@@ -12185,7 +12802,8 @@ class MainWindow(QMainWindow):
                 override = None
             try:
                 estimate = estimate_jump_fuel(
-                    [distance], ship, jfc_level, passengers, isotope_price, override
+                    [distance], ship, jfc_level, passengers, isotope_price, override,
+                    jump_freighters_level=jf_level,
                 )
             except ValueError:
                 continue
@@ -12245,6 +12863,7 @@ class MainWindow(QMainWindow):
             "isotope": str(result.get("fuel_isotope_name", "")),
             "fuel_ship": str(result.get("fuel_ship", "")),
             "fuel_jfc_level": int(result.get("fuel_jfc_level", 0) or 0),
+            "fuel_jump_freighters_level": int(result.get("fuel_jump_freighters_level", 0) or 0),
             "fuel_passengers": int(result.get("fuel_passengers", 0) or 0),
             "fuel_price_per_unit": result.get("fuel_price_per_unit"),
             "fuel_consumption_per_ly": result.get("fuel_consumption_per_ly"),
@@ -12397,6 +13016,7 @@ class MainWindow(QMainWindow):
             return ""
         ship_name = str(recorded_entry.get("fuel_ship", character.get("black_ops_ship", "Redeemer")))
         jfc_level = int(recorded_entry.get("fuel_jfc_level", character.get("jump_fuel_conservation_level", 5)) or 0)
+        jf_level = int(recorded_entry.get("fuel_jump_freighters_level", character.get("jump_freighters_level", 5)) or 0)
         passengers = int(recorded_entry.get("fuel_passengers", 0) or 0)
         price_value = recorded_entry.get("fuel_price_per_unit")
         try:
@@ -12413,7 +13033,8 @@ class MainWindow(QMainWindow):
             consumption_override = None
         try:
             fuel = estimate_jump_fuel(
-                distances, ship, jfc_level, passengers, isotope_price, consumption_override
+                distances, ship, jfc_level, passengers, isotope_price, consumption_override,
+                jump_freighters_level=jf_level,
             )
         except ValueError:
             return ""
@@ -12454,29 +13075,40 @@ class MainWindow(QMainWindow):
         return entry_id if self._commit_fuel_events([event], update_status=False) else ""
 
     def _apply_buffered_location_ui(self) -> None:
-        """Apply background location results without rebuilding hidden heavy views."""
+        """Apply location changes with a small, timed GUI-only update."""
+        total_started = time.perf_counter()
+        stages: list[tuple[str, float]] = []
+
+        def run_stage(name: str, callback) -> None:  # type: ignore[no-untyped-def]
+            started = time.perf_counter()
+            callback()
+            stages.append((name, (time.perf_counter() - started) * 1000.0))
+
         if hasattr(self, "preview_tool"):
             try:
-                self.preview_tool.refresh_locations()
+                run_stage("preview_locations", self.preview_tool.refresh_locations)
             except RuntimeError:
-                # A preview may be closing while the buffered update is applied.
                 pass
 
-        map_visible = self._is_map_surface_visible()
-        if map_visible:
-            # Let the map signature decide whether a redraw is actually needed.
-            # Character location timestamps change every poll, but the signature
-            # contains only the system, so an unchanged position is effectively free.
-            self.map_tool.sync_dynamic_state(force=False)
-            self.refresh_map_route_context()
+        if self._is_map_surface_visible():
+            run_stage("map_sync", lambda: self.map_tool.sync_dynamic_state(force=False))
+            run_stage("map_context", self.refresh_map_route_context)
 
-        self.refresh_esi_character_widgets(preserve_navigation_display=True)
+        run_stage("esi_location_labels", self.refresh_esi_location_labels)
+        total_ms = (time.perf_counter() - total_started) * 1000.0
+        if total_ms >= 100.0 or any(elapsed >= 75.0 for _name, elapsed in stages):
+            LOGGER.warning(
+                "Location UI apply took %.1f ms (%s)",
+                total_ms,
+                ", ".join(f"{name}={elapsed:.1f}ms" for name, elapsed in stages),
+            )
 
     def on_locations_refreshed(self, result: object) -> None:
         payload = result if isinstance(result, dict) else {}
         results = payload.get("locations", [])
         if not isinstance(results, list):
             results = []
+        automatic = bool(payload.get("automatic", False))
         raw_characters = payload.get("characters", self._esi_characters())
         characters = (
             [dict(item) for item in raw_characters if isinstance(item, dict)]
@@ -12484,6 +13116,7 @@ class MainWindow(QMainWindow):
         )
         errors: list[str] = []
         detected_jumps: list[tuple[dict[str, object], str, str, str]] = []
+        state_changed = False
         origin_value = str(self.navigation_origin_combo.currentData() or "manual")
         tracked_character_id = (
             int(origin_value.split(":", 1)[1])
@@ -12497,42 +13130,47 @@ class MainWindow(QMainWindow):
                 if int(character.get("character_id", 0) or 0) != character_id:
                     continue
                 if location.get("error"):
-                    character["esi_connected"] = False
-                    character["esi_last_error"] = str(location["error"])
-                    errors.append(
-                        f"{character.get('name', character_id)}: {location['error']}"
-                    )
+                    error_text = str(location["error"])
+                    errors.append(f"{character.get('name', character_id)}: {error_text}")
+                    if bool(character.get("esi_connected", True)) or str(character.get("esi_last_error", "") or "") != error_text:
+                        character["esi_connected"] = False
+                        character["esi_last_error"] = error_text
+                        state_changed = True
                 else:
                     system_id = int(location.get("system_id", 0) or 0)
-                    previous_system = str(
-                        character.get("current_system_name", "") or ""
-                    ).upper()
+                    previous_system_id = int(character.get("current_system_id", 0) or 0)
+                    previous_system = str(character.get("current_system_name", "") or "").upper()
                     previous_updated_at = str(character.get("location_updated_at", "") or "")
-                    current_system = (
-                        self.universe.system_name(system_id) or str(system_id)
-                    ).upper()
+                    current_system = (self.universe.system_name(system_id) or str(system_id)).upper()
+                    location_changed = previous_system_id != system_id or previous_system != current_system
+                    connection_changed = not bool(character.get("esi_connected", False)) or bool(character.get("esi_last_error"))
                     if (
-                        character_id == tracked_character_id
+                        location_changed
+                        and character_id == tracked_character_id
                         and previous_system
                         and current_system
                         and previous_system != current_system
                     ):
-                        detected_jumps.append(
-                            (dict(character), previous_system, current_system, previous_updated_at)
-                        )
-                    character["current_system_id"] = system_id
-                    character["current_system_name"] = current_system
-                    character["location_updated_at"] = datetime.now().isoformat(
-                        timespec="seconds"
-                    )
-                    character["esi_connected"] = True
-                    character["esi_last_error"] = ""
+                        detected_jumps.append((dict(character), previous_system, current_system, previous_updated_at))
+                    if location_changed or connection_changed:
+                        character["current_system_id"] = system_id
+                        character["current_system_name"] = current_system
+                        character["location_updated_at"] = datetime.now().isoformat(timespec="seconds")
+                        character["esi_connected"] = True
+                        character["esi_last_error"] = ""
+                        state_changed = True
                 break
-        self._save_esi_characters(characters)
-        QTimer.singleShot(0, self._maybe_advance_sequential_route)
-        # Coalesce preview, map and character widgets into one short buffered
-        # update instead of injecting several expensive redraws at once.
-        self.location_ui_buffer_timer.start()
+
+        # The 0.9.9 diagnostic showed a location poll every ten seconds followed
+        # by repeated UI heartbeat delays.  An unchanged ESI location must not
+        # rewrite config, rebuild every character selector, refresh previews or
+        # ask the detached map to synchronize again.  Real location/connection
+        # changes still take the exact same path immediately.
+        if state_changed:
+            self._save_esi_characters(characters)
+            QTimer.singleShot(0, self._maybe_advance_sequential_route)
+            self.location_ui_buffer_timer.start()
+
         recorded_ids = {
             entry_id
             for character, origin, destination, previous_updated_at in detected_jumps
@@ -12550,10 +13188,10 @@ class MainWindow(QMainWindow):
             self.populate_my_escalations()
             for entry_id in recorded_ids:
                 self.update_history_fuel(entry_id, {})
-        self.navigation_status_label.setText(
-            self.tr("esi_locations_updated")
-            if not errors else self.tr("esi_locations_partial", errors=" | ".join(errors))
-        )
+        if errors:
+            self.navigation_status_label.setText(self.tr("esi_locations_partial", errors=" | ".join(errors)))
+        elif not automatic:
+            self.navigation_status_label.setText(self.tr("esi_locations_updated"))
 
     def _navigation_origin_system(self) -> str:
         origin = str(self.navigation_origin_combo.currentData() or "manual")
@@ -12611,6 +13249,7 @@ class MainWindow(QMainWindow):
         passenger_count: int,
         isotope_price: float,
         consumption_override: float | None = None,
+        jump_freighters_level: int = 0,
     ) -> dict[str, object]:
         distances = [float(value) for value in jump_leg_distances]
         ship = self._jump_ship_catalog().get(str(ship_name))
@@ -12622,7 +13261,7 @@ class MainWindow(QMainWindow):
             return {
                 "fuel_ship": profile.label if profile else profile_key,
                 "fuel_isotope_type_id": 0, "fuel_isotope_name": "",
-                "fuel_jfc_level": jfc_level, "fuel_passengers": 0,
+                "fuel_jfc_level": jfc_level, "fuel_jump_freighters_level": 0, "fuel_passengers": 0,
                 "fuel_route_light_years": sum(distances),
                 "fuel_jump_units": None, "fuel_conduit_units": None,
                 "fuel_total_units": None, "fuel_price_per_unit": None,
@@ -12633,7 +13272,8 @@ class MainWindow(QMainWindow):
             consumption = self._fuel_consumption_overrides().get(str(ship.type_id))
         try:
             fuel = estimate_jump_fuel(
-                distances, ship, jfc_level, passenger_count, isotope_price, consumption
+                distances, ship, jfc_level, passenger_count, isotope_price, consumption,
+                jump_freighters_level=jump_freighters_level,
             )
         except ValueError:
             return {
@@ -12641,6 +13281,7 @@ class MainWindow(QMainWindow):
                 "fuel_isotope_type_id": ship.isotope_type_id,
                 "fuel_isotope_name": ship.isotope_name,
                 "fuel_jfc_level": jfc_level,
+                "fuel_jump_freighters_level": max(0, min(5, int(jump_freighters_level))) if is_jump_freighter(ship) else 0,
                 "fuel_passengers": passenger_count if ship.conduit_capable else 0,
                 "fuel_route_light_years": sum(distances),
                 "fuel_jump_units": None, "fuel_conduit_units": None,
@@ -12652,6 +13293,7 @@ class MainWindow(QMainWindow):
             "fuel_isotope_type_id": fuel.ship.isotope_type_id,
             "fuel_isotope_name": fuel.ship.isotope_name,
             "fuel_jfc_level": fuel.jump_fuel_conservation_level,
+            "fuel_jump_freighters_level": fuel.jump_freighters_level,
             "fuel_passengers": fuel.passenger_count,
             "fuel_route_light_years": fuel.total_light_years,
             "fuel_jump_units": fuel.jump_units,
@@ -12768,6 +13410,7 @@ class MainWindow(QMainWindow):
             self.navigation_status_label.setText(self.tr("navigation_highsec_capital_blocked"))
             return
         jfc_level = int(self.fuel_jfc_combo.currentData() or 0)
+        jf_level = int(self.fuel_jump_freighters_combo.currentData() or 0)
         passenger_count = 1 if self.fuel_conduit_checkbox.isChecked() else 0
         isotope_price = self._current_fuel_price()
         consumption_override = self._ship_consumption(
@@ -12810,6 +13453,9 @@ class MainWindow(QMainWindow):
             0
             if profile_key == "gates"
             else int(self.route_max_gates_combo.currentData() or 0)
+        )
+        route_use_regional_gates = bool(
+            profile_key != "gates" and self.route_regional_gates_checkbox.isChecked()
         )
         route_use_pharolux = (
             profile_key != "gates" and self.route_use_pharolux_checkbox.isChecked()
@@ -12897,6 +13543,7 @@ class MainWindow(QMainWindow):
                     "fuel_isotope_type_id": 0,
                     "fuel_isotope_name": "",
                     "fuel_jfc_level": 0,
+                    "fuel_jump_freighters_level": 0,
                     "fuel_passengers": 0,
                     "fuel_route_light_years": 0.0,
                     "fuel_jump_units": 0,
@@ -12929,6 +13576,7 @@ class MainWindow(QMainWindow):
                 route_maximum_gates,
                 origin_character_id,
                 route_use_ansiblex,
+                allow_regional_gates=route_use_regional_gates,
                 allow_highsec_gate_tail=allow_highsec_gate_tail,
             )
             jump_legs = list(route.jump_leg_distances_ly) if route else []
@@ -12954,6 +13602,7 @@ class MainWindow(QMainWindow):
                 passenger_count,
                 isotope_price,
                 consumption_override,
+                jump_freighters_level=jf_level,
             )
             return {
                 "entry_id": entry_id,
@@ -13093,13 +13742,96 @@ class MainWindow(QMainWindow):
         if hasattr(self, "map_tool"):
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
 
+    def _on_teamwork_escalations_archived(self, source_ids: object) -> None:
+        ids = {
+            str(value or "").strip()
+            for value in source_ids
+        } if isinstance(source_ids, (list, tuple, set)) else set()
+        ids.discard("")
+        if not ids:
+            return
+        entries = [
+            entry for entry in self._my_escalations()
+            if str(entry.get("id", "") or "") not in ids
+        ]
+        self.config.set("my_escalations", entries)
+        for entry_id in ids:
+            self.history_escalation_buttons.pop(entry_id, None)
+            self.history_fuel_labels.pop(entry_id, None)
+        self.populate_my_escalations()
+        self.refresh_navigation_targets(show_cached=False)
+        if hasattr(self, "map_tool"):
+            QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
+
+    @staticmethod
+    def _suggested_route_membership(result: dict[str, object]) -> set[tuple[str, str]]:
+        """Extract the escalation IDs/systems represented by a suggested plan."""
+        membership: set[tuple[str, str]] = set()
+        ids_by_system = result.get("entry_ids_by_system", {})
+        if isinstance(ids_by_system, dict):
+            for system, raw_ids in ids_by_system.items():
+                normalized_system = str(system or "").strip().upper()
+                if not normalized_system or not isinstance(raw_ids, (list, tuple, set)):
+                    continue
+                for entry_id in raw_ids:
+                    normalized_id = str(entry_id or "").strip()
+                    if normalized_id:
+                        membership.add((normalized_id, normalized_system))
+        return membership
+
     def _on_teamwork_run_changed(self) -> None:
-        """Drop stale suggested-route state after the live Teamwork run changes."""
+        """Refresh a suggested route only when its real stop membership changed."""
         self.refresh_navigation_targets(show_cached=False)
         if not isinstance(self.recommended_route_result, dict):
             if hasattr(self, "map_tool"):
                 QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
             return
+
+        previous_membership = self._suggested_route_membership(self.recommended_route_result)
+        active_entries = self._active_route_entries()
+        current_membership = {
+            (
+                str(entry.get("id", "") or "").strip(),
+                str(entry.get("system", "") or "").strip().upper(),
+            )
+            for entry in active_entries
+            if str(entry.get("id", "") or "").strip()
+            and str(entry.get("system", "") or "").strip()
+        }
+
+        # Fuel/accounting syncs can touch Teamwork without changing the route.
+        # Preserve the in-memory plan in that case; clearing it here caused the
+        # ~10 minute/after-waypoint route wipe reported in 0.8.8.
+        if previous_membership and previous_membership == current_membership:
+            LOGGER.info(
+                "Suggested route preserved after Teamwork sync; membership unchanged (%d stops)",
+                len(current_membership),
+            )
+            self.refresh_map_route_context()
+            if hasattr(self, "map_tool"):
+                QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
+            return
+
+        if len(active_entries) >= 2:
+            LOGGER.info(
+                "Suggested route membership changed (%d -> %d stops); recalculating from current location",
+                len(previous_membership),
+                len(current_membership),
+            )
+            # Keep the currently visible route until the replacement calculation
+            # succeeds.  A real run change should update the plan, not blank it.
+            QTimer.singleShot(
+                0,
+                lambda: self.calculate_recommended_route(
+                    skip_location_refresh=True,
+                    preserve_existing=True,
+                ),
+            )
+            return
+
+        LOGGER.info(
+            "Suggested route cleared because fewer than two active escalations remain"
+        )
         self._invalidate_pending_navigation_result()
         self.recommended_route_result = None
         self.config.set("map_escalation_plan", {})
@@ -13158,6 +13890,7 @@ class MainWindow(QMainWindow):
         self,
         _checked: bool = False,
         skip_location_refresh: bool = False,
+        preserve_existing: bool = False,
     ) -> None:
         if not self.universe.navigation_ready:
             self.navigation_status_label.setText(self.tr("navigation_map_required_auto"))
@@ -13181,11 +13914,9 @@ class MainWindow(QMainWindow):
             return
         if not skip_location_refresh:
             characters: list[dict[str, object]] = []
-            origin_value = str(self.navigation_origin_combo.currentData() or "manual")
-            if origin_value.startswith("character:"):
-                character = self._character_by_id(origin_value.split(":", 1)[1])
-                if character is not None:
-                    characters.append(character)
+            character = self._escalation_black_ops_character()
+            if character is not None:
+                characters.append(character)
             if self._escalation_profile_key() != "gates":
                 cyno = self._character_by_id(
                     self.escalation_destination_character_combo.currentData()
@@ -13197,7 +13928,7 @@ class MainWindow(QMainWindow):
                 self.refresh_esi_locations(automatic=True)
                 return
 
-        jump_origin = self._navigation_origin_system()
+        jump_origin = self._escalation_origin_system()
         profile_key = self._escalation_profile_key()
         cyno_origin = (
             jump_origin if profile_key == "gates"
@@ -13256,7 +13987,10 @@ class MainWindow(QMainWindow):
             if profile_key == "gates"
             else int(self.ansiblex_max_gates_combo.currentData() or 0)
         )
-        origin_character_id = self._navigation_origin_character_id()
+        use_regional_gates = bool(
+            profile_key != "gates" and self.escalation_regional_gates_checkbox.isChecked()
+        )
+        origin_character_id = self._escalation_origin_character_id()
         cyno_character = self._character_by_id(
             self.escalation_destination_character_combo.currentData()
         )
@@ -13419,8 +14153,9 @@ class MainWindow(QMainWindow):
                 maximum_gates,
                 origin_character_id,
                 use_ansiblex,
-                final_destination,
-                prioritize_expiring,
+                allow_regional_gates=use_regional_gates,
+                final_destination=final_destination,
+                preserve_order=prioritize_expiring,
                 allow_highsec_gate_targets=allow_highsec_gate_targets,
             )
             if route is None:
@@ -13466,6 +14201,7 @@ class MainWindow(QMainWindow):
                     maximum_gates,
                     origin_character_id,
                     use_ansiblex,
+                    allow_regional_gates=use_regional_gates,
                     allow_highsec_gate_tail=(
                         allow_highsec_gate_targets
                         and is_highsec_system(self.universe.system_details, system)
@@ -13558,20 +14294,22 @@ class MainWindow(QMainWindow):
                 **fuel_values,
             }
 
-        # The newly requested recommendation owns the plan layer immediately.
-        # Clear the previous cached plan before launching the worker so it cannot
-        # flash during location/map/fuel refreshes while the new route is pending.
-        self.recommended_route_result = None
-        self.config.set("map_escalation_plan", {})
-        self.navigation_multi_summary_label.clear()
-        self.navigation_multi_route_text.clear()
-        self.navigation_multi_cyno_route_text.clear()
-        if isinstance(self.current_fuel_result, dict) and str(self.current_fuel_result.get("source", "")) == "recommended_escalation_plan":
-            self.current_fuel_result = None
-            self.fuel_queue_current_button.setEnabled(False)
-            self.fuel_result_label.setText(self.tr("fuel_not_calculated"))
-        if hasattr(self, "map_tool"):
-            self.map_tool.clear_route_visuals()
+        # Manual recalculation owns the plan layer immediately, but an automatic
+        # refresh caused by a real Teamwork membership change keeps the old plan
+        # visible until the replacement succeeds.  This prevents a transient or
+        # permanent wipe while ESI/Teamwork updates are being processed.
+        if not preserve_existing:
+            self.recommended_route_result = None
+            self.config.set("map_escalation_plan", {})
+            self.navigation_multi_summary_label.clear()
+            self.navigation_multi_route_text.clear()
+            self.navigation_multi_cyno_route_text.clear()
+            if isinstance(self.current_fuel_result, dict) and str(self.current_fuel_result.get("source", "")) == "recommended_escalation_plan":
+                self.current_fuel_result = None
+                self.fuel_queue_current_button.setEnabled(False)
+                self.fuel_result_label.setText(self.tr("fuel_not_calculated"))
+            if hasattr(self, "map_tool"):
+                self.map_tool.clear_route_visuals()
         self.run_navigation_task(task, self.on_recommended_route_calculated)
 
     def on_recommended_route_calculated(self, result: object) -> None:
@@ -13620,6 +14358,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, lambda values=dict(payload): self._refresh_pharolux_for_route(values))
         self.populate_my_escalations()
         self.display_recommended_route(payload)
+        self._maybe_show_route_mode_tip()
         self.navigation_status_label.setText(
             self.tr("navigation_route_optimized")
             if bool(payload.get("cyno_route_available", True))
@@ -13680,6 +14419,7 @@ class MainWindow(QMainWindow):
             "fuel_isotope_name": str(result.get("fuel_isotope_name", "")),
             "fuel_ship": str(result.get("fuel_ship", "Redeemer") or "Redeemer"),
             "fuel_jfc_level": int(result.get("fuel_jfc_level", 0) or 0),
+            "fuel_jump_freighters_level": int(result.get("fuel_jump_freighters_level", 0) or 0),
             "fuel_passengers": int(result.get("fuel_passengers", 0) or 0),
             "fuel_price_per_unit": result.get("fuel_price_per_unit"),
         }
@@ -13921,7 +14661,7 @@ class MainWindow(QMainWindow):
                 "jump_count", "normal_gate_count", "ansiblex_count",
                 "maximum_range_ly", "jdc_level", "jump_profile",
                 "fuel_ship", "fuel_isotope_type_id", "fuel_isotope_name",
-                "fuel_jfc_level", "fuel_passengers", "fuel_route_light_years",
+                "fuel_jfc_level", "fuel_jump_freighters_level", "fuel_passengers", "fuel_route_light_years",
                 "fuel_jump_units", "fuel_conduit_units", "fuel_total_units",
                 "fuel_price_per_unit", "fuel_cost_isk",
             ):
@@ -13935,6 +14675,7 @@ class MainWindow(QMainWindow):
         # result and remains the displayed route until another explicit action.
         self.temporary_route_result = None
         self.display_navigation_result(result)
+        self._maybe_show_route_mode_tip()
         self.navigation_status_label.setText(self.tr("navigation_calculated"))
 
     def _format_hybrid_steps_plain(
@@ -13968,7 +14709,7 @@ class MainWindow(QMainWindow):
             kind = str(raw.get("kind", "jump") or "jump")
             target = str(raw.get("to", "") or "")
             distance = float(raw.get("distance_ly", 0.0) or 0.0)
-            suffix = f" {distance:.2f} LY" if kind == "jump" and distance else ""
+            suffix = f" {distance:.3f} LY" if kind == "jump" and distance else ""
             parts.append(f"→ [{labels.get(kind, kind)}{suffix}] {target}")
             if target.strip().upper() in open_cyno:
                 parts.append(f"\n{self.tr('route_open_cyno', system=target.strip().upper())}\n")
@@ -14036,7 +14777,7 @@ class MainWindow(QMainWindow):
             kind = str(step.get("kind", "gate") or "gate").casefold()
             color, label = colors.get(kind, ("#dbe8df", kind.upper()))
             distance = float(step.get("distance_ly", 0.0) or 0.0)
-            distance_text = f" · {distance:.2f} LY" if kind == "jump" and distance else ""
+            distance_text = f" · {distance:.3f} LY" if kind == "jump" and distance else ""
             badge_weight = "900" if kind == "bridge" else "700"
             rows.append(
                 '<div style="margin:3px 0;padding:5px 7px;background:#101a14;border-left:3px solid '
@@ -14127,7 +14868,7 @@ class MainWindow(QMainWindow):
                 cyno_ansiblex=int(result.get("cyno_ansiblex_count", 0) or 0),
                 cyno_bridges=int(result.get("cyno_bridge_count", 0) or 0),
                 jump_origin=str(result.get("jump_origin", "")),
-                light_years=f"{float(direct):.2f}" if direct is not None else "—",
+                light_years=f"{float(direct):.3f}" if direct is not None else "—",
                 jdc=int(result.get("jdc_level", 5) or 5),
                 maximum=(
                     f"{float(result.get('maximum_range_ly')):.2f}"
@@ -14266,9 +15007,14 @@ class MainWindow(QMainWindow):
         systems = result.get("black_ops_route", result.get("jump_route", []))
         if profile == "gates":
             systems = result.get("jump_route", result.get("gate_route", []))
-        requests: list[tuple[dict[str, object] | None, object, str]] = [
-            (self._route_black_ops_character(), systems, ship_name if profile != "gates" else self.tr("navigation_route_role")),
-        ]
+        requests: list[tuple[dict[str, object] | None, object, str]] = []
+        primary_character = self._route_black_ops_character()
+        if primary_character is not None:
+            requests.append((
+                primary_character,
+                systems,
+                ship_name if profile != "gates" else self.tr("navigation_route_role"),
+            ))
         if profile != "gates":
             requests.append((
                 self._route_cyno_character(),
@@ -14371,6 +15117,118 @@ class MainWindow(QMainWindow):
             pairs.append((system, duration))
             index += 1
         return pairs
+
+    def _refresh_locations_import_preview(self) -> None:
+        if not hasattr(self, "locations_import_preview"):
+            return
+        rows = location_clipboard_preview_rows(self.locations_import_edit.toPlainText())
+        self.locations_import_preview.setRowCount(0)
+        for row_index, values in enumerate(rows):
+            self.locations_import_preview.insertRow(row_index)
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                item.setToolTip(str(value))
+                if column in {2, 3}:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.locations_import_preview.setItem(row_index, column, item)
+        self.locations_import_preview.resizeRowsToContents()
+
+    def show_locations_import_dialog(self) -> None:
+        self.locations_import_status.clear()
+        if not self.locations_import_edit.toPlainText().strip():
+            clipboard_text = QApplication.clipboard().text().strip()
+            if clipboard_text and ("\t" in clipboard_text or "Coordinate" in clipboard_text):
+                self.locations_import_edit.setPlainText(clipboard_text)
+        self._refresh_locations_import_preview()
+        self.locations_import_dialog.show()
+        self.locations_import_dialog.raise_()
+        self.locations_import_dialog.activateWindow()
+        self.locations_import_preview.setFocus()
+
+    def paste_locations_clipboard(self) -> None:
+        self.locations_import_edit.setPlainText(QApplication.clipboard().text())
+        self.locations_import_status.clear()
+        self._refresh_locations_import_preview()
+        self.locations_import_preview.setFocus()
+
+    def import_locations_clipboard(self) -> None:
+        text = self.locations_import_edit.toPlainText()
+        parsed_rows, issues = parse_locations_clipboard(text)
+        if not parsed_rows:
+            self.locations_import_status.setText(
+                self.tr("locations_import_none", skipped=len(issues))
+            )
+            return
+
+        existing_keys: set[tuple[str, str, str, str]] = set()
+        for entry in self._my_escalations():
+            if str(entry.get("source", "") or "") != "manual":
+                continue
+            if str(entry.get("channel", "") or "") != self.tr("manual_locations_import_channel"):
+                continue
+            offer_message = str(entry.get("offer_message", "") or "")
+            source_label = offer_message.split("|", 1)[0].strip()
+            existing_keys.add((
+                str(entry.get("system", "") or "").strip().upper(),
+                str(entry.get("offer_timestamp", "") or "").strip(),
+                str(entry.get("seller", "") or "").strip().casefold(),
+                re.sub(r"\s+", " ", source_label).casefold(),
+            ))
+        value = self.manual_escalation_value_edit.text().strip() or "150mi"
+        imported = 0
+        duplicates = 0
+        invalid_systems = 0
+        for row in parsed_rows:
+            known_region = str(self.universe.system_to_region.get(row.system, "") or "")
+            if not known_region:
+                invalid_systems += 1
+                continue
+            duplicate_key = location_row_identity(row)
+            if duplicate_key in existing_keys:
+                duplicates += 1
+                continue
+            region = row.region or known_region
+            message_text = f"{row.label} | {row.system} | {region}"
+            message = ChatMessage(
+                timestamp=row.ping_timestamp,
+                author=row.creator or self.tr("manual_entry_author"),
+                text=message_text,
+                raw=message_text,
+            )
+            result = MatchResult(
+                matched=True,
+                system=row.system,
+                region=region,
+                keyword=row.escalation_type,
+                reason="manual_locations_clipboard",
+                systems=(SystemMatch(row.system, region, True, row.remaining_time),),
+                price=value,
+                remaining_time=row.remaining_time,
+                faction="",
+            )
+            self.add_history(
+                self.tr("manual_locations_import_channel"),
+                message,
+                result,
+                manual=True,
+            )
+            existing_keys.add(duplicate_key)
+            imported += 1
+
+        skipped = len(issues) + invalid_systems
+        self.locations_import_status.setText(
+            self.tr(
+                "locations_import_result",
+                imported=imported,
+                skipped=skipped,
+                duplicates=duplicates,
+            )
+        )
+        if imported:
+            self.locations_import_edit.clear()
+            self.config.data["manual_escalation_value"] = value
+            self.config.save()
+            self.populate_my_escalations()
 
     def add_manual_escalations_from_text(self) -> None:
         locations = self.manual_escalation_locations_edit.text().strip()
@@ -15939,7 +16797,12 @@ class MainWindow(QMainWindow):
         label.setToolTip(self.tr("fuel_not_calculated"))
 
     def trigger_alert(self, channel: str, message: ChatMessage, result: MatchResult) -> None:
+        # Valid market offers are always recorded so the gold map animation and
+        # history stay useful outside the configured alert region.  Audio and
+        # desktop notifications remain exclusive to monitored/accepted systems.
         self.add_history(channel, message, result)
+        if not result.matched:
+            return
         if not self._claim_alert_cooldown("market"):
             return
         preset, custom = self.profile_for_channel(channel)
@@ -15971,7 +16834,12 @@ class MainWindow(QMainWindow):
             self.mark_previous_seller_offers_outdated(
                 channel,
                 message.author,
-                (item.system for item in systems if item.accepted),
+                (
+                    item.system
+                    for item in systems
+                    if item.system.strip().upper()
+                    not in {str(value).strip().upper() for value in getattr(self.matcher, "ignored", set())}
+                ),
             )
         self.history_table.insertRow(0)
         offer_id = message.fingerprint
@@ -16038,15 +16906,19 @@ class MainWindow(QMainWindow):
         actions_layout.setContentsMargins(2, 2, 2, 2)
         actions_layout.setSpacing(3)
         market_ordinals: Counter[str] = Counter()
+        ignored_systems = {str(value).strip().upper() for value in getattr(self.matcher, "ignored", set())}
+        visible_action_count = 0
         for item in systems:
-            if not item.accepted:
+            system_key = item.system.strip().upper()
+            if not system_key or system_key in ignored_systems:
                 continue
+            visible_action_count += 1
             buy_button = QPushButton()
+            buy_button.setProperty("outsideMonitoring", not bool(item.accepted))
             buy_button.setProperty("systemName", item.system)
             buy_button.setProperty("offerSeller", message.author)
             buy_button.setProperty("offerChannel", channel)
             buy_button.setProperty("offerId", offer_id)
-            system_key = item.system.strip().upper()
             market_ordinal = market_ordinals[system_key]
             market_ordinals[system_key] += 1
             buy_button.setProperty(
@@ -16080,7 +16952,11 @@ class MainWindow(QMainWindow):
             else:
                 self.set_history_button_state(buy_button, "ready")
                 buy_button.setToolTip(
-                    self.tr("history_move_tooltip", system=item.system)
+                    self.tr(
+                        "history_outside_monitoring_tooltip"
+                        if not item.accepted else "history_move_tooltip",
+                        system=item.system,
+                    )
                 )
                 buy_button.clicked.connect(
                     lambda _checked=False, matched_system=item, button=buy_button:
@@ -16111,11 +16987,14 @@ class MainWindow(QMainWindow):
             actions_layout.addLayout(action_line)
         actions_layout.addStretch()
         self.history_table.setCellWidget(0, 3, actions_widget)
-        accepted_count = sum(1 for item in systems if item.accepted)
-        self.history_table.setRowHeight(
-            0,
-            max(82, min(156, 38 * max(2, accepted_count))),
-        )
+        # Scale the row to the actual amount of content.  The old 156 px cap
+        # clipped multi-system offers, while using a fixed large row wastes a
+        # lot of space for normal one/two-system offers.
+        system_lines = max(1, len(systems))
+        metadata_lines = 1 + int(bool(result.faction)) + int(bool(details))
+        message_lines = max(1, (len(message.text) + 69) // 70)
+        content_lines = max(system_lines + metadata_lines, visible_action_count, message_lines)
+        self.history_table.setRowHeight(0, max(82, 24 * content_lines + 18))
         if self.history_table.rowCount() > 200:
             self.history_table.removeRow(self.history_table.rowCount() - 1)
 

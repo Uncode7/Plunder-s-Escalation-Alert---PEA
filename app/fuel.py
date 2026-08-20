@@ -138,6 +138,7 @@ DEFAULT_ISOTOPE_PRICES: dict[int, float] = {
 class FuelEstimate:
     ship: JumpShip
     jump_fuel_conservation_level: int
+    jump_freighters_level: int
     passenger_count: int
     total_light_years: float
     jump_units: int
@@ -257,6 +258,13 @@ def ships_for_profile(profile_key: str, dynamic_values: object = None) -> list[J
     ]
 
 
+JUMP_FREIGHTER_TYPE_IDS = frozenset({28850, 28844, 28848, 28846})
+
+
+def is_jump_freighter(ship: JumpShip | None) -> bool:
+    return bool(ship is not None and int(ship.type_id) in JUMP_FREIGHTER_TYPE_IDS)
+
+
 def estimate_jump_fuel(
     leg_distances_ly: Iterable[float],
     ship: JumpShip,
@@ -264,8 +272,10 @@ def estimate_jump_fuel(
     passenger_count: int = 0,
     isotope_price: float | None = None,
     consumption_per_ly_override: float | None = None,
+    jump_freighters_level: int = 0,
 ) -> FuelEstimate:
     level = max(0, min(5, int(jump_fuel_conservation_level)))
+    jf_level = max(0, min(5, int(jump_freighters_level))) if is_jump_freighter(ship) else 0
     passengers = max(0, min(MAX_CONDUIT_PASSENGERS, int(passenger_count)))
     legs = [max(0.0, float(distance)) for distance in leg_distances_ly]
     consumption = (
@@ -275,7 +285,10 @@ def estimate_jump_fuel(
     )
     if consumption <= 0:
         raise ValueError(f"Fuel consumption data is unavailable for {ship.name}")
-    skill_factor = 1.0 - 0.10 * level
+    # Jump Fuel Conservation applies to every jump-drive hull. Jump Freighters
+    # receive a second 10% fuel-need reduction per Jump Freighters skill level.
+    # The two reductions are independent modifiers, so they multiply.
+    skill_factor = (1.0 - 0.10 * level) * (1.0 - 0.10 * jf_level)
     jump_units = sum(math.ceil(distance * consumption * skill_factor) for distance in legs)
     conduit_units = (
         sum(max(0, int(ship.conduit_units_per_jump or CONDUIT_UNITS_PER_JUMP)) for distance in legs if distance > 0)
@@ -292,6 +305,7 @@ def estimate_jump_fuel(
     return FuelEstimate(
         ship=ship,
         jump_fuel_conservation_level=level,
+        jump_freighters_level=jf_level,
         passenger_count=passengers,
         total_light_years=sum(legs),
         jump_units=jump_units,
