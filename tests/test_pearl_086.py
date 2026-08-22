@@ -16,11 +16,11 @@ def source(path: str) -> str:
 
 
 def test_version_identity_is_086() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")
     assert "user_agent(" in source("app/map_live_data.py")
-    assert "PEARL 1.1.8" in source("build_exe.bat")
+    assert "PEARL 1.1.9" in source("build_exe.bat")
 
 
 def test_receipt_palette_matches_exact_in_game_colors() -> None:

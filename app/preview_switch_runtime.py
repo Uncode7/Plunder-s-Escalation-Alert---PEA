@@ -12,6 +12,7 @@ class PreviewSwitchRequest:
     source: str
     sequence: int
     requested_at: float
+    ignored_vks: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,9 @@ class PreviewSwitchRuntime:
     latest-wins while physical input is still held, preventing a rapid 1->2->3->4
     sequence from building a delayed backlog.  There is deliberately no settle
     delay: activation happens on the first observed input-neutral sample.
+    A Preview-owned main hotkey key may be ignored for that request because its
+    lifecycle is owned by RegisterHotKey or the low-level fallback; modifier
+    keys and unrelated keyboard/mouse input remain blockers.
     """
 
     def __init__(
@@ -69,7 +73,14 @@ class PreviewSwitchRuntime:
         )
         self._thread.start()
 
-    def request(self, hwnd: int, source: str) -> int:
+    def request(
+        self,
+        hwnd: int,
+        source: str,
+        *,
+        ignored_vks: Iterable[int] = (),
+    ) -> int:
+        ignored = tuple(sorted({int(vk) for vk in ignored_vks if int(vk) > 0}))
         with self._condition:
             self._sequence += 1
             sequence = self._sequence
@@ -78,6 +89,7 @@ class PreviewSwitchRuntime:
                 source=str(source or "unknown"),
                 sequence=sequence,
                 requested_at=time.perf_counter(),
+                ignored_vks=ignored,
             )
             self._condition.notify()
             return sequence
@@ -118,7 +130,7 @@ class PreviewSwitchRuntime:
                 return
             if not self._is_window(request.hwnd):
                 continue
-            active = tuple(int(vk) for vk in self._active_inputs())
+            active = self._blocking_inputs(request)
             waited_ms = (time.perf_counter() - request.requested_at) * 1000.0
             if active:
                 self._on_result(
@@ -162,6 +174,15 @@ class PreviewSwitchRuntime:
                 )
             )
 
+
+    def _blocking_inputs(self, request: PreviewSwitchRequest) -> tuple[int, ...]:
+        ignored = set(int(vk) for vk in request.ignored_vks)
+        return tuple(
+            int(vk)
+            for vk in self._active_inputs()
+            if int(vk) not in ignored
+        )
+
     def _wait_until_safe(self, request: PreviewSwitchRequest) -> PreviewSwitchRequest:
         deadline = request.requested_at + self._timeout_seconds
         current = request
@@ -172,7 +193,7 @@ class PreviewSwitchRuntime:
             deadline = max(deadline, current.requested_at + self._timeout_seconds)
             if not self._is_window(current.hwnd):
                 return current
-            if not tuple(self._active_inputs()):
+            if not self._blocking_inputs(current):
                 return current
             if time.perf_counter() >= deadline:
                 return current

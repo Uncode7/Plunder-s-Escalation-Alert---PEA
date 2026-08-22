@@ -494,3 +494,26 @@ No scope change. The feature reuses `esi-assets.read_assets.v1`; authenticated s
 
 ### Regression risk
 Preview visibility/topmost/DWM recovery and hidden-main-window client discovery; SDE selector restoration and pending calculations; Industry asset snapshots; Mining family classification/stock deduction; gas decompression; config/i18n persistence.
+
+
+---
+
+## 1.1.9 — Immediate global hotkey hand-off and recovery isolation
+
+### Problem
+The 1.1.7/1.1.8 switch runtime removed the artificial 60 ms settle window, but its physical-input gate still treated the Preview hotkey's own main key as a blocker. Real diagnostic traces showed SetForegroundWindow itself completing in fractions of a millisecond while the runtime commonly waited roughly 70–160 ms for the NumPad key release. A near-simultaneous mouse command could then enter the gate and postpone/cancel the intended switch. Periodic recovery timers also remained present around an otherwise event-driven switch path.
+
+### Solution
+- Extend switch requests with a small immutable `ignored_vks` set.
+- Only unmodified Preview-owned hotkeys may ignore their own main VK; modifier keys and unrelated keyboard/mouse input continue to block.
+- Keep complete low-level-fallback down/repeat/up suppression for the owned hotkey.
+- Trust a successful SetForegroundWindow result through the documented/transient zero-foreground hand-off state instead of classifying it as a failure.
+- Make Preview hotkeys global by default and migrate existing settings once; context-only operation remains opt-in.
+- Move foreground polling, full periodic scans and DWM watchdog under the existing recovery toggle.
+- Add persistent fixed Preview refresh choices Off/5/12/24/30/60, default 24, without moving Qt/DWM work into the native switch thread.
+
+### Safety boundary
+No `AttachThreadInput`, `SetFocus`, `SetActiveWindow`, `BringWindowToTop`, `SendInput`, `keybd_event` or synthetic modifier release is introduced.
+
+### ESI
+No scope changes; authenticated scope count remains 14.

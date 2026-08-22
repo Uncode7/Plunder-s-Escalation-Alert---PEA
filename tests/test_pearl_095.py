@@ -13,11 +13,11 @@ def source(relative: str) -> str:
 
 
 def test_095_version_identity() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")
     assert "user_agent(" in source("app/map_live_data.py")
-    assert "PEARL 1.1.8" in source("build_exe.bat")
+    assert "PEARL 1.1.9" in source("build_exe.bat")
 
 
 def test_station_profiles_cover_manufacturing_reactions_and_future_reprocessing() -> None:

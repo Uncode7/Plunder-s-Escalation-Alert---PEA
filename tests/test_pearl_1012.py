@@ -12,9 +12,9 @@ def between(text: str, start: str, end: str) -> str:
 
 
 def test_1012_identity_and_scope_contract() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
-    assert "**Base verificada:** PEARL 1.1.8" in scopes
+    assert "**Base verificada:** PEARL 1.1.9" in scopes
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
 
 
@@ -117,6 +117,7 @@ def test_1012_verified_safe_switch_updates_active_border_and_map_after_activatio
     failure = activate.index("if not result.activated:")
     success = activate.index("self._apply_immediate_active_state", failure)
     assert failure < success
+    assert "watchdog_enabled" in activate
     assert "self.foreground_refresh_timer.start()" in activate
 
 def test_1012_thumbnails_are_strictly_mouse_only() -> None:

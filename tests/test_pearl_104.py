@@ -9,7 +9,7 @@ def between(text: str, start: str, end: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0]
 
 def test_104_version_identity_and_esi_scope_contract() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
 

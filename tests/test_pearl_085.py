@@ -12,7 +12,7 @@ def source(path: str) -> str:
 
 
 def test_version_identity_and_existing_mail_scope_contract() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")
     assert "user_agent(" in source("app/map_live_data.py")

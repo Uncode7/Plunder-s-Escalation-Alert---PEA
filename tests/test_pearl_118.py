@@ -20,9 +20,9 @@ def source(path: str) -> str:
 
 
 def test_118_release_identity_and_scope_contract() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
-    assert "**Base verificada:** PEARL 1.1.8" in scopes
+    assert "**Base verificada:** PEARL 1.1.9" in scopes
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
     assert "esi-assets.read_assets.v1" in scopes
 
@@ -156,7 +156,7 @@ def test_118_mining_storage_locations_are_persistent_per_category_and_stock_firs
 def test_118_translation_overlay_has_identical_eight_language_keysets() -> None:
     assert [code for code, _ in LANGUAGE_OPTIONS] == ["pt-BR", "en", "es", "fr", "de", "it", "ru", "zh-CN"]
     keys = set(TRANSLATIONS["en"])
-    assert len(keys) == 1586
+    assert len(keys) == 1590
     for language, _label in LANGUAGE_OPTIONS:
         assert set(TRANSLATIONS[language]) == keys
     for key in (

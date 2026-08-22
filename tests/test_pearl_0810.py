@@ -6,11 +6,11 @@ def source(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 def test_0810_version_identity() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")
     assert "user_agent(" in source("app/map_live_data.py")
-    assert "PEARL 1.1.8" in source("build_exe.bat")
+    assert "PEARL 1.1.9" in source("build_exe.bat")
 
 
 
@@ -54,6 +54,7 @@ def test_preview_foreground_refresh_is_coalesced_with_input_safe_activation() ->
     preview = source("app/preview_tool.py")
     assert "self.foreground_refresh_timer.setInterval(30)" in preview
     confirm = preview.split("def _confirm_foreground_change", 1)[1].split("def activate_client", 1)[0]
+    assert "watchdog_enabled" in confirm
     assert "self.foreground_refresh_timer.start()" in confirm
     activation = preview.split("def activate_client", 1)[1].split("def _top_context_active", 1)[0]
     assert "self.switch_runtime.request" in activation

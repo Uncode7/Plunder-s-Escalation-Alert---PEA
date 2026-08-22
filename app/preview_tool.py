@@ -81,7 +81,7 @@ DEFAULT_PREVIEW_SETTINGS: dict[str, object] = {
     "hide_active_preview": False,
     "minimize_inactive_clients": False,
     "restore_on_activate": True,
-    "hotkeys_only_when_eve_active": True,
+    "hotkeys_only_when_eve_active": False,
     "cycle_next_hotkey": "Tab",
     "cycle_previous_hotkey": "Shift+Tab",
     "cycle_last_hotkey": "",
@@ -96,9 +96,13 @@ DEFAULT_PREVIEW_SETTINGS: dict[str, object] = {
     "active_border_width": 3,
     "cycle_include_custom_windows": False,
     "watchdog_enabled": False,
+    "preview_refresh_fps": 24,
     "snap_distance": 14,
     "show_offline_profiles": False,
 }
+
+
+PREVIEW_REFRESH_FPS_OPTIONS = (0, 5, 12, 24, 30, 60)
 
 
 DEFAULT_PROFILE: dict[str, object] = {
@@ -882,6 +886,12 @@ class WindowsApi:
         foreground_after = int(user32.GetForegroundWindow() or 0)
         details["foreground_after"] = foreground_after
         details["foreground_api_accepted"] = accepted
+        # Windows may transiently report no foreground HWND during the hand-off.
+        # A successful SetForegroundWindow result is authoritative for that
+        # undefined instant; a later non-zero foreground event remains
+        # authoritative and can correct visual state without retrying focus.
+        if foreground_after == 0:
+            return accepted
         return int(WindowsApi.root_window(foreground_after) or foreground_after) == target
 
     @staticmethod
@@ -1026,9 +1036,9 @@ class GlobalKeyboardHook(QWidget):
 
     RegisterHotKey/WM_HOTKEY is the primary path because Windows treats it as a
     genuine global hotkey message and EVE-O Preview has used this mechanism for
-    years. Registration is dynamically enabled only while the configured PEARL/
-    EVE context is active, so keys such as Tab/NumPad remain untouched in other
-    applications. A low-level hook is retained only for keys Windows refuses to
+    years. Hotkeys are global by default so direct/shared/cycle switching keeps working
+    from browsers and other desktop applications. An optional context-only mode
+    can still restrict registrations to PEARL/EVE foreground. A low-level hook is retained only for keys Windows refuses to
     register; it runs on the same dedicated message-loop thread and never calls
     Qt directly.
     """
@@ -2629,25 +2639,34 @@ class PreviewManager(QWidget):
         self.window_events.foregroundChanged.connect(
             self._confirm_foreground_change, Qt.ConnectionType.QueuedConnection
         )
-        # Slow safety fallback only. DWM preview frames themselves remain live.
+        # Periodic polling/recovery is intentionally optional.  Normal Preview
+        # switching is event-driven; enabling DWM recovery turns these safety
+        # loops back on for machines where native thumbnails occasionally vanish.
         self.scan_timer = QTimer(self)
         self.scan_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.scan_timer.timeout.connect(self.refresh_clients)
-        self.scan_timer.start()
         self.focus_timer = QTimer(self)
         self.focus_timer.setInterval(1_000 if self._lite_mode else 500)
         self.focus_timer.timeout.connect(self.update_active_states)
-        self.focus_timer.start()
         self.watchdog_timer = QTimer(self)
         self.watchdog_timer.setTimerType(Qt.TimerType.VeryCoarseTimer)
         self.watchdog_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.watchdog_timer.timeout.connect(self.watchdog)
-        self.watchdog_timer.start()
+
+        # A lightweight DWM property-refresh pulse is user-selectable.  DWM
+        # renders the source itself; this timer never captures pixels and never
+        # rebuilds thumbnails.  It only asks visible thumbnail relationships to
+        # refresh their current geometry/properties at the chosen cadence.
+        self.frame_refresh_timer = QTimer(self)
+        self.frame_refresh_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.frame_refresh_timer.timeout.connect(self.refresh_preview_frames)
         self.location_timer = QTimer(self)
         self.location_timer.setTimerType(Qt.TimerType.CoarseTimer)
         self.location_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.location_timer.timeout.connect(self.refresh_locations)
         self.location_timer.start()
+        self._configure_recovery_timers()
+        self._configure_frame_refresh_timer()
         self._native_hotkey_routes_lock = threading.Lock()
         self._native_hotkey_routes: dict[str, object] = {}
         self.keyboard_hook = GlobalKeyboardHook(self)
@@ -2665,6 +2684,10 @@ class PreviewManager(QWidget):
         self.focus_timer.setInterval(1_000 if self._lite_mode else 500)
         self.watchdog_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.location_timer.setInterval(90_000 if self._lite_mode else 30_000)
+        self._configure_recovery_timers()
+        # User-selected thumbnail refresh is deliberately independent from Lite
+        # Mode so inactive previews do not silently become a slideshow.
+        self._configure_frame_refresh_timer()
 
     def tr(self, key: str, **values: object) -> str:
         return translate(str(self.config.get("language", "en") or "en"), key, **values)
@@ -2674,11 +2697,18 @@ class PreviewManager(QWidget):
         values = dict(DEFAULT_PREVIEW_SETTINGS)
         if isinstance(loaded, dict):
             values.update(loaded)
+        changed = False
         if not bool(self.config.get("preview_watchdog_default_v049_applied", False)):
             values["watchdog_enabled"] = False
             self.config.data["preview_watchdog_default_v049_applied"] = True
-            self.config.data["preview_settings"] = dict(values)
-            self.config.save()
+            changed = True
+        # 1.1.9: switching hotkeys are global by default.  The old default was
+        # context-only, which silently unregistered NumPad/direct hotkeys while
+        # a browser or other desktop application had foreground.
+        if not bool(self.config.get("preview_global_hotkeys_v119_applied", False)):
+            values["hotkeys_only_when_eve_active"] = False
+            self.config.data["preview_global_hotkeys_v119_applied"] = True
+            changed = True
         for key in (
             "cycle_next_hotkey",
             "cycle_previous_hotkey",
@@ -2693,6 +2723,13 @@ class PreviewManager(QWidget):
         values["global_height"] = max(80, int(values.get("global_height", 190) or 190))
         values["global_opacity"] = max(0.25, min(1.0, float(values.get("global_opacity", 1.0) or 1.0)))
         values["snap_distance"] = max(3, min(60, int(values.get("snap_distance", 14) or 14)))
+        refresh_fps = int(values.get("preview_refresh_fps", 24) or 0)
+        values["preview_refresh_fps"] = (
+            refresh_fps if refresh_fps in PREVIEW_REFRESH_FPS_OPTIONS else 24
+        )
+        if changed:
+            self.config.data["preview_settings"] = dict(values)
+            self.config.save()
         return values
 
     def _load_profiles(self) -> dict[str, dict[str, object]]:
@@ -3067,11 +3104,11 @@ class PreviewManager(QWidget):
         )
 
     def _refresh_hotkey_registration_context(self, foreground: int, *, force: bool = False) -> None:
-        """Re-register global hotkeys only when entering/leaving PEARL/EVE context.
+        """Refresh context-gated hotkeys only when that optional restriction is used.
 
-        EVE->EVE switches stay inside the same registration context, so there is
-        no reason to tear down and recreate RegisterHotKey while the user is
-        trying to press the next gameplay key.
+        1.1.9 defaults switching hotkeys to global operation, including browser
+        foreground and minimized EVE clients.  In that mode this method leaves
+        RegisterHotKey registrations continuously active.
         """
         hook = getattr(self, "keyboard_hook", None)
         if hook is None:
@@ -3118,14 +3155,17 @@ class PreviewManager(QWidget):
         """Reflect foreground without turning a transient Win32 zero into UI state."""
         raw_foreground = int(WindowsApi.foreground_window() or 0)
         if not raw_foreground:
-            # Retry on the existing coalescing timer; keep current previews and
-            # active border intact until Windows exposes a real foreground HWND.
-            self.foreground_refresh_timer.start()
+            # A zero sample is transient during many real Windows hand-offs.
+            # keep current previews and the last stable visual state. Periodic re-checks belong to
+            # optional DWM recovery, not the normal switch transaction.
+            if bool(self.settings.get("watchdog_enabled", False)):
+                self.foreground_refresh_timer.start()
             return
         foreground = self._effective_foreground(raw_foreground)
         self._apply_immediate_active_state(foreground)
         self._refresh_hotkey_registration_context(foreground)
-        self.foreground_refresh_timer.start()
+        if bool(self.settings.get("watchdog_enabled", False)):
+            self.foreground_refresh_timer.start()
 
     def activate_client(self, hwnd: int, source: str = "thumbnail") -> None:
         """Submit foreground switching to the independent native switch runtime.
@@ -3191,7 +3231,8 @@ class PreviewManager(QWidget):
                 "(target=%s, foreground=%s, source=%s)",
                 result.hwnd, result.foreground_after, result.source,
             )
-            self.foreground_refresh_timer.start()
+            if bool(self.settings.get("watchdog_enabled", False)):
+                self.foreground_refresh_timer.start()
             return
         applied_foreground = self._effective_foreground(int(result.foreground_after) or int(result.hwnd))
         self._apply_immediate_active_state(applied_foreground)
@@ -3211,7 +3252,8 @@ class PreviewManager(QWidget):
             result.hwnd, result.source, result.wait_ms, result.activation_ms,
             result.foreground_after,
         )
-        self.foreground_refresh_timer.start()
+        if bool(self.settings.get("watchdog_enabled", False)):
+            self.foreground_refresh_timer.start()
 
     def _top_context_active(self, foreground: int) -> bool:
         """Return true only when the *current* foreground window is EVE or PEARL."""
@@ -3299,6 +3341,42 @@ class PreviewManager(QWidget):
                 "Preview foreground-state refresh took %.1f ms (%d displays)",
                 elapsed_ms, len(self.displays),
             )
+
+    def _configure_recovery_timers(self) -> None:
+        enabled = bool(self.settings.get("watchdog_enabled", False))
+        for timer in (self.scan_timer, self.focus_timer, self.watchdog_timer):
+            if enabled:
+                if not timer.isActive():
+                    timer.start()
+            else:
+                timer.stop()
+        if not enabled:
+            self.foreground_refresh_timer.stop()
+
+    def _configure_frame_refresh_timer(self) -> None:
+        fps = int(self.settings.get("preview_refresh_fps", 24) or 0)
+        if fps not in PREVIEW_REFRESH_FPS_OPTIONS:
+            fps = 24
+            self.settings["preview_refresh_fps"] = fps
+        if fps <= 0:
+            self.frame_refresh_timer.stop()
+            return
+        interval_ms = max(1, round(1000 / fps))
+        self.frame_refresh_timer.setInterval(interval_ms)
+        if not self.frame_refresh_timer.isActive():
+            self.frame_refresh_timer.start()
+
+    def refresh_preview_frames(self) -> None:
+        """Refresh visible DWM relationships without rebuilding or polling focus.
+
+        DWM owns the actual source composition rate.  This pulse keeps PEARL's
+        visible thumbnail properties refreshed at the user-selected cadence but
+        deliberately does no window enumeration, foreground switching, show/hide
+        reconciliation or watchdog recovery.
+        """
+        for display in tuple(self.displays.values()):
+            if display.isVisible() and display.thumbnail is not None:
+                display.update_thumbnail()
 
     def watchdog(self) -> None:
         """Low-cost round-robin health check; never rebuild every preview in one tick."""
@@ -3416,6 +3494,16 @@ class PreviewManager(QWidget):
         if value and value == str(routes.get("toggle", "")):
             return False  # UI-only action; deliver to Qt.
 
+        native_hotkey = GlobalKeyboardHook._native_hotkey(value)
+        owned_main_vks: tuple[int, ...] = ()
+        if native_hotkey is not None:
+            modifiers, main_vk = native_hotkey
+            # Fast path only for a plain Preview-owned key (NumPad1, F14, etc).
+            # Modified hotkeys still wait for the full Ctrl/Alt/Shift/Win chord
+            # to be physically released before any foreground hand-off.
+            if int(modifiers) == int(GlobalKeyboardHook.MOD_NOREPEAT):
+                owned_main_vks = (int(main_vk),)
+
         direct = routes.get("direct", {})
         candidates: tuple[int, ...] = ()
         source = "hotkey:native"
@@ -3434,7 +3522,11 @@ class PreviewManager(QWidget):
         elif value and value == str(routes.get("cycle_last", "")):
             last = int(routes.get("last_hwnd", 0) or 0)
             if last:
-                self.switch_runtime.request(last, "hotkey:last-native")
+                self.switch_runtime.request(
+                    last,
+                    "hotkey:last-native",
+                    ignored_vks=owned_main_vks,
+                )
                 return True
             return True
         else:
@@ -3448,7 +3540,11 @@ class PreviewManager(QWidget):
             index = (roots.index(current) + direction) % len(candidates)
         else:
             index = 0 if direction > 0 else len(candidates) - 1
-        self.switch_runtime.request(int(candidates[index]), source)
+        self.switch_runtime.request(
+            int(candidates[index]),
+            source,
+            ignored_vks=owned_main_vks,
+        )
         return True
 
     def _direct_hotkey_candidates(self, value: str) -> list[tuple[str, EveClient]]:
@@ -3780,6 +3876,7 @@ class PreviewManager(QWidget):
         self.scan_timer.stop()
         self.focus_timer.stop()
         self.watchdog_timer.stop()
+        self.frame_refresh_timer.stop()
         self.location_timer.stop()
         self.client_refresh_debounce.stop()
         self.foreground_refresh_timer.stop()
@@ -4185,6 +4282,12 @@ class PreviewToolWidget(QWidget):
         self.hotkeys_context = self._t_checkbox("preview_hotkeys_context")
         self.cycle_include_custom = self._t_checkbox("preview_cycle_custom")
         self.preview_watchdog = self._t_checkbox("preview_watchdog")
+        self.preview_refresh_fps = WheelSafeComboBox()
+        self.preview_refresh_fps.addItem(self.tr("preview_fps_off"), 0)
+        for fps in PREVIEW_REFRESH_FPS_OPTIONS:
+            if fps > 0:
+                self.preview_refresh_fps.addItem(self.tr("preview_fps_value", fps=fps), fps)
+        self.preview_refresh_fps.setToolTip(self.tr("preview_refresh_fps_detail"))
         self.grid_size = WheelSafeSpinBox()
         self.grid_size.setRange(2, 200)
         self.grid_size.setSuffix(" px")
@@ -4204,12 +4307,14 @@ class PreviewToolWidget(QWidget):
         global_layout.addWidget(self.restore_on_activate, 6, 2, 1, 3)
         global_layout.addWidget(self.hotkeys_context, 7, 0, 1, 2)
         global_layout.addWidget(self.cycle_include_custom, 7, 2, 1, 3)
-        global_layout.addWidget(self.preview_watchdog, 8, 0, 1, 5)
+        global_layout.addWidget(self._t_label("preview_refresh_fps"), 8, 0)
+        global_layout.addWidget(self.preview_refresh_fps, 8, 1, 1, 2)
+        global_layout.addWidget(self.preview_watchdog, 9, 0, 1, 5)
         self.preview_watchdog.setToolTip(self.tr("preview_watchdog_detail"))
         self.preview_watchdog_help = self._t_label("preview_watchdog_detail")
         self.preview_watchdog_help.setWordWrap(True)
         self.preview_watchdog_help.setStyleSheet("color:#9aa9a0;font-size:9px;")
-        global_layout.addWidget(self.preview_watchdog_help, 9, 0, 1, 5)
+        global_layout.addWidget(self.preview_watchdog_help, 10, 0, 1, 5)
 
         self.active_border_enabled = self._t_checkbox("preview_active_border")
         self.active_border_button = self._t_button("preview_choose_active_border")
@@ -4217,9 +4322,9 @@ class PreviewToolWidget(QWidget):
         self.active_border_width = WheelSafeSpinBox()
         self.active_border_width.setRange(1, 12)
         self.active_border_width.setSuffix(" px")
-        global_layout.addWidget(self.active_border_enabled, 10, 0)
-        global_layout.addWidget(self.active_border_button, 10, 1, 1, 3)
-        global_layout.addWidget(self.active_border_width, 10, 4)
+        global_layout.addWidget(self.active_border_enabled, 11, 0)
+        global_layout.addWidget(self.active_border_button, 11, 1, 1, 3)
+        global_layout.addWidget(self.active_border_width, 11, 4)
         layout.addWidget(self.global_group)
 
         self.hotkey_group = self._t_group("preview_hotkey_group")
@@ -4331,6 +4436,7 @@ class PreviewToolWidget(QWidget):
         ):
             widget.toggled.connect(self._save_global_settings)
         self.global_top_mode.currentIndexChanged.connect(self._save_global_settings)
+        self.preview_refresh_fps.currentIndexChanged.connect(self._save_global_settings)
         self.global_width.valueChanged.connect(self._save_global_settings)
         self.global_height.valueChanged.connect(self._save_global_settings)
         self.global_opacity.valueChanged.connect(self._on_global_opacity_changed)
@@ -4903,6 +5009,10 @@ class PreviewToolWidget(QWidget):
         self.hotkeys_context.setChecked(bool(settings.get("hotkeys_only_when_eve_active", True)))
         self.cycle_include_custom.setChecked(bool(settings.get("cycle_include_custom_windows", False)))
         self.preview_watchdog.setChecked(bool(settings.get("watchdog_enabled", False)))
+        fps = int(settings.get("preview_refresh_fps", 24) or 0)
+        self.preview_refresh_fps.setCurrentIndex(
+            max(0, self.preview_refresh_fps.findData(fps))
+        )
         self.active_border_enabled.setChecked(bool(settings.get("active_border_enabled", True)))
         self._set_color_button(
             self.active_border_button,
@@ -4937,6 +5047,7 @@ class PreviewToolWidget(QWidget):
             "hotkeys_only_when_eve_active": self.hotkeys_context.isChecked(),
             "cycle_include_custom_windows": self.cycle_include_custom.isChecked(),
             "watchdog_enabled": self.preview_watchdog.isChecked(),
+            "preview_refresh_fps": int(self.preview_refresh_fps.currentData() or 0),
             "active_border_enabled": self.active_border_enabled.isChecked(),
             "active_border_color": str(self.active_border_button.property("color_value") or "#e8c24f"),
             "active_border_width": self.active_border_width.value(),
@@ -4947,6 +5058,8 @@ class PreviewToolWidget(QWidget):
         })
         for display in self.manager.displays.values():
             display.apply_profile()
+        self.manager._configure_recovery_timers()
+        self.manager._configure_frame_refresh_timer()
         self.manager.save()
         if previous_hide_login != self.hide_login_clients.isChecked():
             self.manager._last_client_signature = ()

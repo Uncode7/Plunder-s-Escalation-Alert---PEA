@@ -60,7 +60,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Compilando o PEARL 1.1.8 com Python 3.13...
+echo Compilando o PEARL 1.1.9 com Python 3.13...
 %PY% -m PyInstaller ^
   --noconfirm ^
   --clean ^
@@ -120,6 +120,6 @@ exit /b 0
 :python_missing
 echo.
 echo Python 3.13 de 64 bits nao foi encontrado pelo Python Launcher.
-echo Instale Python 3.13 x64 antes de compilar o PEARL 1.1.8.
+echo Instale Python 3.13 x64 antes de compilar o PEARL 1.1.9.
 pause
 exit /b 1

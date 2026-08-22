@@ -13,8 +13,8 @@ def source(path: str) -> str:
 
 
 def test_release_identity_is_114() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
-    assert "PEARL 1.1.8" in source("build_exe.bat")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
+    assert "PEARL 1.1.9" in source("build_exe.bat")
 
 
 def test_item_view_palette_is_explicit_for_windows_10_and_11() -> None:

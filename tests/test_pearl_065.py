@@ -16,7 +16,7 @@ def source(rel: str) -> str:
 
 
 def test_version_and_network_identity_are_065() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")
 
@@ -62,7 +62,7 @@ def test_startup_warning_has_requested_dont_show_again_behavior() -> None:
     assert '"build_python_warning_dismissed_recommendation": ""' in config
     assert '"build_python_warning_dont_show": "Não ver mais"' in translations
     assert "Esta versão foi compilada usando Python {version}" in translations
-    assert "PEARL 1.1.8 é recomendado compilar usando Python 3.13" in translations
+    assert "PEARL 1.1.9 é recomendado compilar usando Python 3.13" in translations
     assert 'self.config.set(' in main
     assert '"build_python_warning_dismissed_recommendation"' in main
 

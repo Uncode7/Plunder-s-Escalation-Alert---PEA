@@ -13,7 +13,7 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identities_are_045() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")
 

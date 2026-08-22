@@ -2,7 +2,7 @@
 
 Arquivo informativo separado do aplicativo.
 
-**Base verificada:** PEARL 1.1.8  
+**Base verificada:** PEARL 1.1.9  
 **Última revisão:** 2026-08-22  
 **Total de scopes autenticados atualmente:** 14
 
@@ -283,3 +283,8 @@ Nenhum scope ESI autenticado foi adicionado, removido ou alterado. O Industrial 
 ## Alterações na 0.9.9
 
 Nenhum scope ESI autenticado foi adicionado, removido ou alterado. Os ajustes da Industrial Works são locais de interface/estado e continuam reutilizando os scopes de assets e skills já presentes.
+
+
+## Revisão PEARL 1.1.9
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. A atualização do Preview reutiliza apenas integração Win32/DWM local e mantém os mesmos 14 scopes.

@@ -6,11 +6,11 @@ def source(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 def test_088_version_identity() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")
     assert "user_agent(" in source("app/map_live_data.py")
-    assert "PEARL 1.1.8" in source("build_exe.bat")
+    assert "PEARL 1.1.9" in source("build_exe.bat")
 
 def test_088_all_preview_switch_paths_converge_on_activate_client() -> None:
     preview = source("app/preview_tool.py")

@@ -40,6 +40,6 @@ def test_pharolux_global_cache_keeps_character_access_permissions() -> None:
 
 
 def test_release_version_is_056() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")

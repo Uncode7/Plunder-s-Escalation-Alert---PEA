@@ -127,7 +127,7 @@ def test_shared_ui_policies_are_single_source_of_truth() -> None:
 
 
 def test_network_identity_is_centralized_and_versioned() -> None:
-    assert user_agent("universe") == "PEARL/1.1.8 (universe)"
+    assert user_agent("universe") == "PEARL/1.1.9 (universe)"
     for module in (
         "app/universe.py",
         "app/killfeed.py",
@@ -175,4 +175,4 @@ def test_clean_production_profile_enables_update_checks_by_default(tmp_path: Pat
 
 
 def test_updater_uses_production_runtime_identity() -> None:
-    assert UPDATE_USER_AGENT == "PEARL/1.1.8 (updater)"
+    assert UPDATE_USER_AGENT == "PEARL/1.1.9 (updater)"

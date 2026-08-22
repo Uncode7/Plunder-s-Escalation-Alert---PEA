@@ -8,10 +8,10 @@ def source(relative: str) -> str:
 
 
 def test_1011_version_identity_and_test_baseline() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
-    assert "PEARL 1.1.8" in source("build_exe.bat")
-    assert "PEARL 1.1.8 refactor contract" in source("PEARL_NOTES.md")
+    assert "PEARL 1.1.9" in source("build_exe.bat")
+    assert "PEARL 1.1.9 refactor contract" in source("PEARL_NOTES.md")
 
 
 def test_1011_map_icon_assets_are_packaged_resources() -> None:

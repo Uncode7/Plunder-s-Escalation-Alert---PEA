@@ -1,18 +1,19 @@
-# PEARL 1.1.8
+# PEARL 1.1.9
 
-**PEARL - Plunder's Escalation Alerts, Routes and Locals** is the production continuation of PEA. Version 1.1.8 is the stable continuation of the low-latency, input-safe Preview architecture introduced in 1.1.7, with visual continuity, hidden-window client discovery and Industrialist workflow improvements.
+**PEARL - Plunder's Escalation Alerts, Routes and Locals** is the production continuation of PEA. Version 1.1.9 is the stable continuation of the low-latency, input-safe Preview architecture introduced in 1.1.7, with visual continuity, hidden-window client discovery and Industrialist workflow improvements.
 
 
-## PEARL 1.1.8 stable
+## PEARL 1.1.9
 
-PEARL 1.1.8 promotes the low-latency/input-safe Preview runtime from 1.1.7 into the normal stable line and adds narrowly-scoped stability and Industrialist improvements. The Preview switch engine remains isolated from the Qt event loop: the 1.1.8 visual work does not reintroduce an activation cooldown or any synthetic keyboard input.
+PEARL 1.1.9 focuses on the remaining Preview latency boundary. The native switch worker stays isolated from Qt/DWM bookkeeping, but a plain Preview-owned hotkey no longer waits for its own key-up before the EVE foreground hand-off. This makes sequences such as `1 → command → 2 → command → 3 → command` practical at human input speed while retaining modifier/input safety.
 
-- Transient Win32 `foreground=0` hand-off samples no longer clear Preview visibility/active state, reducing the brief all-thumbnail blink seen during fast client changes.
-- A single transient DWM thumbnail update failure is retried without unregistering/re-registering the native thumbnail; repeated failures still recover normally.
-- A lightweight native client watcher detects newly opened EVE clients while the PEARL main window is minimized/hidden and schedules the normal Qt-side refresh safely.
-- Industrial Works preserves the selected product/quantity/ME/TE when the SDE must be downloaded or rebuilt. The same **Calculate** click resumes automatically after the SDE becomes ready.
-- Mining can use multiple asset locations independently for asteroid ore, moon ore, ice and gas. Locations already containing the selected resource category are sorted first and highlighted.
-- Normal/compressed ore, moon ore and ice variants are credited through their mining family. Compressed gas remains subject to the existing decompression-efficiency loss based on structure/skill.
+- Plain direct/shared/cycle hotkeys can hand foreground over immediately on hotkey press.
+- Ctrl/Alt/Shift/Win and unrelated input still block a hand-off until released.
+- Hotkeys are global by default and keep working while a browser or other desktop application is foreground.
+- Managed minimized clients remain hotkey targets and are restored before activation.
+- Periodic foreground polling/full scans/DWM watchdog are disabled unless **DWM recovery** is explicitly enabled.
+- Normal operation remains event-driven and keeps the lightweight client watcher needed to discover EVE clients while PEARL is hidden.
+- Preview refresh cadence is persistent with fixed Off/5/12/24/30/60 choices; default 24. DWM can only display frames the source EVE window is actually rendering.
 - No authenticated ESI scope changes; total remains 14.
 
 ## PEARL 1.1.6 Preview input safety (historical; superseded by 1.1.7)
@@ -58,7 +59,7 @@ PEARL 1.0.7 fixes Intel/Danger monitored-channel persistence, removes the manual
 - Industrial configuration dialogs are modeless so Preview thumbnails remain usable while station/rig/ME/TE settings are open. The focus transaction used by this historical 1.0.0 release is superseded by the 1.1.6 Preview input-neutral safety contract; `AttachThreadInput` fallback behavior must not be restored.
 - Unchanged automatic ESI location polls no longer rewrite config or rebuild Preview/map/character UI every ten seconds.
 
-PEARL 1.1.8 uses the established production profile:
+PEARL 1.1.9 uses the established production profile:
 
 ```text
 %LOCALAPPDATA%\PlunderPEARL

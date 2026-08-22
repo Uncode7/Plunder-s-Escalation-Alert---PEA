@@ -48,5 +48,5 @@ def test_112_map_region_width_survives_global_flexible_pass() -> None:
 def test_112_version_identity() -> None:
     init = source("app/__init__.py")
     profile = source("app/runtime_profile.py")
-    assert '__version__ = "1.1.8"' in init
+    assert '__version__ = "1.1.9"' in init
     assert 'PRODUCT_NAME = "PEARL"' in profile

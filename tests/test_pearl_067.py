@@ -13,11 +13,11 @@ def source(rel: str) -> str:
 
 
 def test_version_and_network_identity_are_067() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert "user_agent(" in source("app/universe.py")
     assert "user_agent(" in source("app/killfeed.py")
     assert "user_agent(" in source("app/map_live_data.py")
-    assert "PEARL 1.1.8" in source("build_exe.bat")
+    assert "PEARL 1.1.9" in source("build_exe.bat")
 
 
 def test_sovereignty_is_a_layer_not_a_white_metric() -> None:

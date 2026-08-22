@@ -18,7 +18,7 @@ def test_116_preview_switch_no_longer_has_artificial_settle_delay() -> None:
 
 def test_116_switch_runtime_waits_only_while_physical_input_is_down() -> None:
     runtime = source("app/preview_switch_runtime.py")
-    assert "if not tuple(self._active_inputs()):" in runtime
+    assert "if not self._blocking_inputs(current):" in runtime
     assert "return current" in runtime
     assert "poll_seconds: float = 0.001" in runtime
     assert "latest-wins" in runtime

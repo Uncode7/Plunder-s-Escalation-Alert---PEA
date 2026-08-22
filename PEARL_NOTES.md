@@ -1,8 +1,20 @@
-# PEARL 1.1.8 refactor contract
+# PEARL 1.1.9 refactor contract
 
-PEARL 1.1.0 remains the preserved historical fallback. PEARL 1.1.8 is the normal stable continuation of the 1.1.7 low-latency/input-safe Preview runtime. Preview foreground switching remains a P0 input boundary; the 1.1.8 visual fixes must never reintroduce an activation cooldown, focus-forcing API, or synthetic keyboard input. The shared theme module must reproduce the established PEARL visual language rather than introduce a second one.
+PEARL 1.1.0 remains the preserved historical fallback. PEARL 1.1.9 is the normal continuation of the 1.1.7 low-latency/input-safe Preview runtime. Preview foreground switching remains a P0 input boundary; the 1.1.9 latency/global-hotkey changes must never reintroduce an activation cooldown, focus-forcing API, or synthetic keyboard input. The shared theme module must reproduce the established PEARL visual language rather than introduce a second one.
 
 The map toolbar is the intentional visual exception: its Region selector must remain 440–560 px and must be exempt from MainWindow's generic flexible-combobox pass. Search / Locate / Fit map / Refresh are placed after a stretch so the free toolbar area separates them from Region selection and moves them toward the fixed `?` help control.
+
+## 1.1.9 immediate-switch contract
+
+- The hotkey thread resolves direct/shared/cycle targets without entering Qt.
+- `PreviewSwitchRuntime` is the only switch arbitrator and the managed runtime still performs one `SetForegroundWindow` attempt.
+- For an unmodified Preview-owned hotkey, only that hotkey's main VK may be ignored by the physical-input gate so foreground can move on key-down instead of waiting for key-up. Modifiers and unrelated keyboard/mouse buttons remain blockers.
+- `SetForegroundWindow` success is trusted through a transient `foreground=0`; later WinEvents reconcile visual state without retrying focus.
+- Hotkeys are global by default; context-only registration is optional.
+- 500 ms focus polling, full periodic client scan and DWM watchdog run only when DWM recovery is enabled. The lightweight structural client watcher remains active for hidden/minimized PEARL discovery.
+- Preview refresh selection persists as Off/5/12/24/30/60, default 24. It controls PEARL's DWM-property refresh pulse, not the EVE client's own render loop.
+- No focus-forcing API or synthetic key recovery may be reintroduced.
+
 
 ## 1.1.4 Windows visual compatibility / map-opacity contract
 

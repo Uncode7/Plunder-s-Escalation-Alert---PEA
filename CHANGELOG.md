@@ -1,3 +1,15 @@
+# PEARL 1.1.9 — Immediate global Preview switching & optional DWM recovery
+
+- Plain Preview switching hotkeys (for example NumPad1/2/3/4) no longer wait for their own physical key-up before the foreground hand-off; the Preview-owned main key is ignored by the safety gate for that request.
+- Ctrl/Alt/Shift/Win and unrelated keyboard/mouse input remain real blockers, preserving the input-boundary protection introduced in 1.1.6.
+- The native switch path remains independent from the Qt event loop and continues to use one conservative `SetForegroundWindow` call with no focus-forcing or synthetic keyboard input.
+- A successful `SetForegroundWindow` is no longer misclassified as failure solely because Windows transiently reports `GetForegroundWindow()==0` during the hand-off.
+- Direct/shared/cycle Preview hotkeys are global by default and are migrated to global behavior once, so switching works from browsers and other unrelated desktop applications as long as a managed EVE client exists. The context-only restriction remains available as an option.
+- DWM recovery is now the explicit opt-in home for periodic foreground polling, full client scans and the thumbnail watchdog. With recovery off, normal switching is event-driven plus the lightweight new-client watcher.
+- Added a persistent Preview refresh selector: Off/native DWM, 5, 12, 24, 30 or 60; default 24. This controls PEARL's visible DWM relationship refresh cadence, while actual source rendering FPS still depends on EVE/Windows/GPU behavior.
+- Minimized clients remain valid hotkey targets and are restored asynchronously before foreground activation. Native DWM may still show a minimized source as black/frozen when the source application stops rendering.
+- No authenticated ESI scope changes; total remains 14.
+
 # PEARL 1.1.8 — Stable Preview continuity & Industrialist mining stock
 
 - Promotes the proven 1.1.7 native low-latency/input-safe Preview switching architecture into the stable line without changing its foreground transaction.

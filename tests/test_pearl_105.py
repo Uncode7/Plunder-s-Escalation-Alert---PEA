@@ -9,9 +9,9 @@ def between(text: str, start: str, end: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0]
 
 def test_105_version_and_scope_contract() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
-    assert "**Base verificada:** PEARL 1.1.8" in scopes
+    assert "**Base verificada:** PEARL 1.1.9" in scopes
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
 
 def test_105_hotkey_snapshot_tracks_eve_root_hwnds() -> None:

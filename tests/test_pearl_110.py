@@ -46,7 +46,7 @@ def test_110_manager_owns_switch_and_applies_border_only_after_safe_activation()
     manager = between(preview, "def activate_client", "def _top_context_active")
     runtime = source("app/preview_switch_runtime.py")
     assert "self.switch_runtime.request" in manager
-    assert "if not tuple(self._active_inputs()):" in runtime
+    assert "if not self._blocking_inputs(current):" in runtime
     assert "SetForegroundWindow" not in manager
     assert "self._apply_immediate_active_state" in manager
     assert "if not result.activated:" in manager

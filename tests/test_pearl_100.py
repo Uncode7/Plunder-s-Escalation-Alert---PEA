@@ -23,7 +23,7 @@ def source(relative: str) -> str:
 
 
 def test_100_identity_and_industry_scopes() -> None:
-    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert '__version__ = "1.1.9"' in source("app/__init__.py")
     assert len(ESI_SCOPES) == 14
     assert BLUEPRINT_ESI_SCOPE == "esi-characters.read_blueprints.v1"
     assert INDUSTRY_JOBS_ESI_SCOPE == "esi-industry.read_character_jobs.v1"

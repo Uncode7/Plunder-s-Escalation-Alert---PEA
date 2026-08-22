@@ -1,6 +1,6 @@
-# PROJECT_MAP.md — PEARL 1.1.8
+# PROJECT_MAP.md — PEARL 1.1.9
 
-> Architecture map for PEARL 1.1.8 stable, preserving the 1.1.7 native Preview switch runtime and adding visual/client-discovery and Industrialist mining-stock hardening.
+> Architecture map for PEARL 1.1.9, preserving the 1.1.7 native Preview switch runtime and adding visual/client-discovery and Industrialist mining-stock hardening.
 
 ## 1. Runtime identity and entry points
 
@@ -678,3 +678,20 @@ Flow for a new EVE client while PEARL is hidden:
 Mining stores four persistent location sets: asteroid ore, moon ore, ice and gas. The selector consumes `IndustryWidget.inventory_by_location()` from the existing ESI assets cache. `IndustryDatabase.mining_products()` provides a batch Asteroid-category catalog so locations can be classified without per-asset SQL queries. Locations with stock for the selected category sort first and are visually highlighted.
 
 For asteroid/moon/ice, `source_family_name()` and `variants_by_family()` keep base, grade and compressed variants in one mining family while each SDE source retains its own actual reprocessing outputs. For gas, raw and `Compressed <gas>` asset quantities are gathered from the selected locations, then compressed gas is converted through `gas_decompression_efficiency()` before reducing the mining deficit.
+
+
+## Preview immediate-switch / optional recovery contract (1.1.9)
+
+Critical path:
+
+`RegisterHotKey/LL fallback -> native immutable hotkey routing -> PreviewSwitchRuntime -> physical-input filter -> one SetForegroundWindow -> queued Qt visual bookkeeping`
+
+- Plain Preview-owned hotkeys pass their main VK as `ignored_vks` so the switch does not wait for the key-up of NumPad/direct switching keys.
+- Modified hotkeys do not receive this exemption; Ctrl/Alt/Shift/Win remain physical blockers. Mouse buttons and unrelated keys remain blockers.
+- Runtime requests remain latest-wins; no delayed switch backlog is permitted.
+- The switch runtime never touches QWidget or DWM.
+- Windows `foreground=0` after an accepted SetForegroundWindow is treated as a transient undefined sample rather than a switch failure.
+- Global hotkeys are the production default; the optional context-only setting can restrict them back to EVE/PEARL.
+- `scan_timer`, `focus_timer`, `watchdog_timer` and the 30 ms foreground retry are recovery-only and stay stopped unless DWM recovery is enabled.
+- `WindowsEventBridge` and `PreviewClientWatcher` remain event/structure sources; the watcher is required to discover clients while the PEARL shell is hidden.
+- `frame_refresh_timer` is GUI-thread-only and may refresh visible DWM relationships at Off/5/12/24/30/60. It must never enter the foreground-switch transaction.
