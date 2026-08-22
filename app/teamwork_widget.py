@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .ui_widgets import ClickOnlyComboBox
 from .background_tasks import BackgroundTaskHub
 from .config import ConfigStore
 from .esi import DEFAULT_ESI_CLIENT_ID, EsiClient
@@ -55,11 +56,6 @@ from .teamwork_receipts import EVE_MAIL_COLORS, build_teamwork_receipt_html, bui
 
 
 
-class ClickOnlyComboBox(QComboBox):
-    """Do not change a selection when the user scrolls a surrounding list."""
-
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
 
 
 class TeamworkFCWidget(QWidget):

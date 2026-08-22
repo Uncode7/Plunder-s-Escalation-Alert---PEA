@@ -85,7 +85,7 @@ def test_1010_history_records_before_audio_gate_and_outside_buy_is_gray() -> Non
     trigger = main[main.index("    def trigger_alert("):main.index("    def add_history(")]
     assert trigger.index("self.add_history(channel, message, result)") < trigger.index("if not result.matched:")
     assert 'buy_button.setProperty("outsideMonitoring", not bool(item.accepted))' in main
-    assert 'QPushButton[escalationState="ready"][outsideMonitoring="true"]' in main
+    assert 'QPushButton[escalationState="ready"][outsideMonitoring="true"]' in source("app/ui_theme.py")
     assert "min(156" not in main
     assert "content_lines = max(system_lines + metadata_lines, visible_action_count, message_lines)" in main
 

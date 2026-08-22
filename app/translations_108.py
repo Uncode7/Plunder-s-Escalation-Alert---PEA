@@ -4,7 +4,7 @@ OVERRIDES = {
     "en": {
         "locations_import_button": "Import copied Locations",
         "locations_import_title": "Import copied EVE Locations",
-        "locations_import_hint": "Paste rows copied from EVE Locations. PEARL reads Label, Solar System, Constellation, Region, Date and Creator. The bookmark Expiry column is ignored; escalation time is read only from the Label.",
+        "locations_import_hint": "Opening this importer automatically replaces the preview with the current clipboard contents. PEARL reads Label, Solar System, Constellation, Region, Date and Creator. The bookmark Expiry column is ignored; escalation time is read only from the Label.",
         "locations_import_placeholder": "Paste the copied Locations list here…",
         "locations_import_paste": "Paste clipboard",
         "locations_import_add": "Add recognized escalations",
@@ -24,7 +24,7 @@ OVERRIDES = {
     "pt-BR": {
         "locations_import_button": "Adicionar lista de locais copiados",
         "locations_import_title": "Importar Locations copiadas do EVE",
-        "locations_import_hint": "Cole as linhas copiadas da lista de Locations do EVE. O PEARL lê Label, Solar System, Constellation, Region, Date e Creator. A coluna Expiry pertence somente ao ping/bookmark e é ignorada; o tempo da escalation vem exclusivamente do Label.",
+        "locations_import_hint": "Ao abrir este importador, o preview é substituído automaticamente pelo conteúdo atual da área de transferência. O PEARL lê Label, Solar System, Constellation, Region, Date e Creator. A coluna Expiry pertence somente ao ping/bookmark e é ignorada; o tempo da escalation vem exclusivamente do Label.",
         "locations_import_placeholder": "Cole aqui a lista de Locations copiada…",
         "locations_import_paste": "Colar área de transferência",
         "locations_import_add": "Adicionar escalations reconhecidas",
@@ -44,7 +44,7 @@ OVERRIDES = {
     "es": {
         "locations_import_button": "Importar Locations copiadas",
         "locations_import_title": "Importar Locations copiadas de EVE",
-        "locations_import_hint": "Pega las filas copiadas de EVE Locations. PEARL lee Label, Solar System, Constellation, Region, Date y Creator. Expiry pertenece solo al marcador y se ignora; el tiempo de la escalada se obtiene únicamente del Label.",
+        "locations_import_hint": "Al abrir este importador, la vista previa se reemplaza automáticamente con el contenido actual del portapapeles. PEARL lee Label, Solar System, Constellation, Region, Date y Creator. Expiry pertenece solo al marcador y se ignora; el tiempo de la escalada se obtiene únicamente del Label.",
         "locations_import_placeholder": "Pega aquí la lista de Locations copiada…",
         "locations_import_paste": "Pegar portapapeles",
         "locations_import_add": "Añadir escaladas reconocidas",
@@ -64,7 +64,7 @@ OVERRIDES = {
     "fr": {
         "locations_import_button": "Importer les Locations copiées",
         "locations_import_title": "Importer des Locations EVE copiées",
-        "locations_import_hint": "Collez les lignes copiées depuis EVE Locations. PEARL lit Label, Solar System, Constellation, Region, Date et Creator. Expiry concerne uniquement le signet et est ignoré ; le temps de l'escalation provient uniquement du Label.",
+        "locations_import_hint": "À l’ouverture de cet importateur, l’aperçu est automatiquement remplacé par le contenu actuel du presse-papiers. PEARL lit Label, Solar System, Constellation, Region, Date et Creator. Expiry concerne uniquement le signet et est ignoré ; le temps de l'escalation provient uniquement du Label.",
         "locations_import_placeholder": "Collez ici la liste de Locations copiée…",
         "locations_import_paste": "Coller le presse-papiers",
         "locations_import_add": "Ajouter les escalations reconnues",
@@ -84,7 +84,7 @@ OVERRIDES = {
     "de": {
         "locations_import_button": "Kopierte Locations importieren",
         "locations_import_title": "Kopierte EVE-Locations importieren",
-        "locations_import_hint": "Füge aus EVE Locations kopierte Zeilen ein. PEARL liest Label, Solar System, Constellation, Region, Date und Creator. Expiry gilt nur für das Lesezeichen und wird ignoriert; die Escalation-Zeit kommt ausschließlich aus dem Label.",
+        "locations_import_hint": "Beim Öffnen dieses Importers wird die Vorschau automatisch durch den aktuellen Inhalt der Zwischenablage ersetzt. PEARL liest Label, Solar System, Constellation, Region, Date und Creator. Expiry gilt nur für das Lesezeichen und wird ignoriert; die Escalation-Zeit kommt ausschließlich aus dem Label.",
         "locations_import_placeholder": "Kopierte Locations-Liste hier einfügen…",
         "locations_import_paste": "Zwischenablage einfügen",
         "locations_import_add": "Erkannte Escalations hinzufügen",
@@ -104,7 +104,7 @@ OVERRIDES = {
     "it": {
         "locations_import_button": "Importa Locations copiate",
         "locations_import_title": "Importa Locations EVE copiate",
-        "locations_import_hint": "Incolla le righe copiate da EVE Locations. PEARL legge Label, Solar System, Constellation, Region, Date e Creator. Expiry riguarda solo il segnalibro e viene ignorato; il tempo dell'escalation viene letto esclusivamente dal Label.",
+        "locations_import_hint": "Aprendo questo importatore, l’anteprima viene sostituita automaticamente con il contenuto attuale degli appunti. PEARL legge Label, Solar System, Constellation, Region, Date e Creator. Expiry riguarda solo il segnalibro e viene ignorato; il tempo dell'escalation viene letto esclusivamente dal Label.",
         "locations_import_placeholder": "Incolla qui la lista di Locations copiata…",
         "locations_import_paste": "Incolla appunti",
         "locations_import_add": "Aggiungi escalation riconosciute",
@@ -124,7 +124,7 @@ OVERRIDES = {
     "ru": {
         "locations_import_button": "Импорт скопированных Locations",
         "locations_import_title": "Импорт скопированных EVE Locations",
-        "locations_import_hint": "Вставьте строки из EVE Locations. PEARL читает Label, Solar System, Constellation, Region, Date и Creator. Expiry относится только к закладке и игнорируется; время экспедиции берётся только из Label.",
+        "locations_import_hint": "При открытии этого импортера предпросмотр автоматически заменяется текущим содержимым буфера обмена. PEARL читает Label, Solar System, Constellation, Region, Date и Creator. Expiry относится только к закладке и игнорируется; время экспедиции берётся только из Label.",
         "locations_import_placeholder": "Вставьте сюда скопированный список Locations…",
         "locations_import_paste": "Вставить из буфера",
         "locations_import_add": "Добавить распознанные экспедиции",
@@ -144,7 +144,7 @@ OVERRIDES = {
     "zh-CN": {
         "locations_import_button": "导入复制的 Locations",
         "locations_import_title": "导入复制的 EVE Locations",
-        "locations_import_hint": "粘贴从 EVE Locations 复制的行。PEARL 会读取 Label、Solar System、Constellation、Region、Date 和 Creator。Expiry 仅属于书签/坐标点，会被忽略；远征剩余时间只从 Label 读取。",
+        "locations_import_hint": "打开此导入器时，预览会自动替换为剪贴板当前内容。PEARL 会读取 Label、Solar System、Constellation、Region、Date 和 Creator。Expiry 仅属于书签/坐标点，会被忽略；远征剩余时间只从 Label 读取。",
         "locations_import_placeholder": "在此粘贴复制的 Locations 列表…",
         "locations_import_paste": "粘贴剪贴板",
         "locations_import_add": "添加已识别的远征",

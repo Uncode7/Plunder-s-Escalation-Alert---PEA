@@ -13,10 +13,10 @@ def source(rel: str) -> str:
 
 
 def test_074_version_identity() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
-    assert "PEARL/1.1.0" in source("app/universe.py")
-    assert "PEARL/1.1.0" in source("app/map_live_data.py")
-    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/map_live_data.py")
+    assert "user_agent(" in source("app/killfeed.py")
 
 
 def test_074_safe_browser_route_strips_oauth_material_before_qt_state() -> None:
@@ -28,7 +28,7 @@ def test_074_safe_browser_route_strips_oauth_material_before_qt_state() -> None:
 def test_074_browser_profile_is_webview_owned_and_not_touched_by_pearl() -> None:
     helper = source("app/pathfinder_webview.py")
     body = helper[helper.index("def pathfinder_browser_profile_dir"):helper.index("def safe_browser_route")]
-    assert 'BROWSER_PROFILE_FOLDER = "PEARL-Pathfinder-WebView2"' in helper
+    assert "BROWSER_PROFILE_FOLDER = PATHFINDER_PROFILE_FOLDER" in helper
     assert 'os.getenv("LOCALAPPDATA")' in body
     for forbidden in ("mkdir(", "read_text(", "write_text(", "iterdir(", "glob(", "rmtree("):
         assert forbidden not in body

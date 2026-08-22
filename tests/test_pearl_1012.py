@@ -12,18 +12,18 @@ def between(text: str, start: str, end: str) -> str:
 
 
 def test_1012_identity_and_scope_contract() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
-    assert "**Base verificada:** PEARL 1.1.0" in scopes
+    assert "**Base verificada:** PEARL 1.1.8" in scopes
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
 
 
 def test_1012_region_selector_reserves_room_for_region_names() -> None:
     widget = source("app/map_tool/widget.py")
     assert "longest_region" in widget
-    assert "region_combo_width = max(220, min(320, longest_region + 56))" in widget
+    assert "region_combo_width = max(440, min(560, longest_region + 120))" in widget
     assert "self.region_combo.setFixedWidth(region_combo_width)" in widget
-    assert "self.region_combo.setMinimumContentsLength(14)" in widget
+    assert "self.region_combo.setMinimumContentsLength(28)" in widget
     assert "QSizePolicy.Policy.Fixed" in widget
 
 
@@ -80,32 +80,25 @@ def test_1012_active_client_focus_centers_and_zooms_exact_system() -> None:
     assert "self._on_preview_foreground_changed" in main
 
 
-def test_1012_window_activation_is_one_immediate_focus_transaction() -> None:
+def test_1012_window_activation_is_one_conservative_foreground_transaction() -> None:
     preview = source("app/preview_tool.py")
     block = between(preview, "def activate_window(", "def minimize_window")
     assert "user32.BringWindowToTop(" not in block
     assert "time.sleep(" not in block
-    assert "AttachThreadInput(current_thread, foreground_thread, True)" in block
-    assert "AttachThreadInput(current_thread, target_thread, True)" in block
-    assert 'timed("set_foreground", lambda: user32.SetForegroundWindow(target))' in block
-    assert 'timed("set_active", lambda: user32.SetActiveWindow(target))' in block
-    assert 'timed("set_focus", lambda: user32.SetFocus(preferred_focus))' in block
-    assert "GetGUIThreadInfo(target_thread" in block
-    assert "AttachThreadInput(current_thread, target_thread, False)" in block
-    assert "AttachThreadInput(current_thread, foreground_thread, False)" in block
-    assert "foreground_root == target" in block
-    assert "focus_root == target or active_root == target" in block
+    assert "user32.SetForegroundWindow(target)" in block
+    assert "AttachThreadInput" not in block
+    assert "user32.SetActiveWindow(" not in block
+    assert "SetFocus(" not in block
+    assert "GetGUIThreadInfo" not in block
+    assert "WindowsApi.root_window(foreground_after)" in block
 
-
-def test_1012_activation_preserves_target_threads_existing_focus_surface() -> None:
+def test_1012_activation_leaves_focus_surface_selection_to_windows() -> None:
     preview = source("app/preview_tool.py")
     block = between(preview, "def activate_window(", "def minimize_window")
-    assert "preferred_focus = target" in block
-    assert 'timed("get_gui_thread_info_before"' in block
-    assert "candidate = int(gui_before.hwndFocus or 0)" in block
-    assert "candidate_root == target" in block
-    assert "preferred_focus = candidate" in block
-
+    assert "SetForegroundWindow(target)" in block
+    assert "preferred_focus" not in block
+    assert "GetGUIThreadInfo" not in block
+    assert "SetFocus(" not in block
 
 def test_1012_eve_to_eve_switch_does_not_recycle_registered_hotkeys() -> None:
     preview = source("app/preview_tool.py")
@@ -116,17 +109,15 @@ def test_1012_eve_to_eve_switch_does_not_recycle_registered_hotkeys() -> None:
     assert "_refresh_hotkey_registration_context(foreground)" in confirm
 
 
-def test_1012_verified_switch_updates_active_border_and_map_in_same_turn() -> None:
+def test_1012_verified_safe_switch_updates_active_border_and_map_after_activation() -> None:
     preview = source("app/preview_tool.py")
     activate = between(preview, "def activate_client", "def _top_context_active")
-    assert "if activated:" in activate
-    assert "self._apply_immediate_active_state(foreground_after)" in activate
-    assert "Preview input activation confirmed" in activate
-    assert 'diagnostics.get("target_gui_focus")' in activate
-    immediate = between(preview, "def _apply_immediate_active_state", "def _confirm_foreground_change")
-    assert "display.set_active(client_active)" in immediate
-    assert "self.activeClientChanged.emit()" in immediate
-
+    assert "self.switch_runtime.request" in activate
+    assert "if not result.activated:" in activate
+    failure = activate.index("if not result.activated:")
+    success = activate.index("self._apply_immediate_active_state", failure)
+    assert failure < success
+    assert "self.foreground_refresh_timer.start()" in activate
 
 def test_1012_thumbnails_are_strictly_mouse_only() -> None:
     preview = source("app/preview_tool.py")

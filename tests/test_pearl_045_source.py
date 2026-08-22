@@ -13,9 +13,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identities_are_045() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
-    assert "PEARL/1.1.0" in source("app/universe.py")
-    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
 
 
 def test_new_install_is_stargate_first_and_jump_hybrid_off(tmp_path: Path) -> None:
@@ -82,8 +82,8 @@ def test_compact_feeds_and_white_map_clear_state() -> None:
     main = source("app/main_window.py")
     widget = source("app/map_tool/widget.py")
     assert "self.map_feeds_splitter.setHandleWidth(1)" in main
-    assert 'QToolButton#compactGearButton' in main
-    assert 'max-width: 14px' in main
+    assert 'QToolButton#compactGearButton' in source("app/ui_theme.py")
+    assert 'max-width: 14px' in source("app/ui_theme.py")
     assert '"clear": QColor("#75d4ff")' in main
     assert 'color = QColor("#ffffff")' in widget
     assert 'edge_color = QColor("#ffffff")' in widget

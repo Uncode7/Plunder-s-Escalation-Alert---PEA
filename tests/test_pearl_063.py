@@ -6,7 +6,7 @@ def source(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
 def test_version_063_is_superseded_by_current_064():
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
 
 def test_transient_function_workers_are_removed_instead_of_deleted_cross_thread():
     workers = source("app/workers.py")

@@ -18,9 +18,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identities_are_044() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
-    assert "PEARL/1.1.0" in source("app/universe.py")
-    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
 
 
 def test_full_esi_authorization_is_requested() -> None:

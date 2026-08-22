@@ -9,9 +9,9 @@ def source(relative: str) -> str:
 
 
 def test_version_is_043() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
-    assert "PEARL/1.1.0" in source("app/universe.py")
-    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
 
 
 def test_all_dense_tabs_have_scroll_fallbacks() -> None:
@@ -21,10 +21,10 @@ def test_all_dense_tabs_have_scroll_fallbacks() -> None:
     assert 'self.map_routes_scroll = self.map_routes_page' in main
     assert 'self.timers_scroll = self._make_scrollable(self.timers_widget)' in main
     assert 'return self._make_scrollable(page)' in main
-    assert 'QScrollBar:vertical' in main
-    assert 'width: 6px' in main
-    assert 'QScrollBar:horizontal' in main
-    assert 'height: 6px' in main
+    assert 'QScrollBar:vertical' in source("app/ui_theme.py")
+    assert 'width: 6px' in source("app/ui_theme.py")
+    assert 'QScrollBar:horizontal' in source("app/ui_theme.py")
+    assert 'height: 6px' in source("app/ui_theme.py")
 
 
 def test_temporary_demo_content_is_disabled_for_existing_and_new_configs() -> None:

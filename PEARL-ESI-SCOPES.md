@@ -2,8 +2,8 @@
 
 Arquivo informativo separado do aplicativo.
 
-**Base verificada:** PEARL 1.1.0  
-**Última revisão:** 2026-08-19  
+**Base verificada:** PEARL 1.1.8  
+**Última revisão:** 2026-08-22  
 **Total de scopes autenticados atualmente:** 14
 
 > Regra de manutenção: sempre que um scope ESI for adicionado, removido ou alterado no PEARL, este arquivo deve ser atualizado e a mudança deve ser informada explicitamente antes da release.
@@ -70,6 +70,27 @@ As funções abaixo usam endpoints públicos e não exigem adicionar permissões
 Esses recursos podem fazer requisições HTTP, mas não adicionam permissões à conta do personagem.
 
 ## Histórico de scopes
+
+### PEARL 1.1.8
+
+Seleção de armazéns por categoria na aba Mineração e estabilização do Preview. **Nenhum scope foi adicionado, removido ou alterado.** A leitura de quantidades/localizações reutiliza `esi-assets.read_assets.v1`.
+Scopes autenticados nesta revisão: **14**.
+
+
+### PEARL 1.1.7
+
+Correção P0 de segurança de input no Preview/foreground do Windows. **Nenhum scope foi adicionado, removido ou alterado.**
+Scopes autenticados nesta revisão: **14**. `app/esi_settings.py` permanece byte a byte idêntico à PEARL 1.1.5 / PEARL-TESTE 1.1.4 / base estável 1.1.0.
+
+### PEARL 1.1.5
+
+Promoção da refatoração concluída para o runtime normal do PEARL. **Nenhum scope foi adicionado, removido ou alterado.**
+Scopes autenticados nesta revisão: **14**, com `app/esi_settings.py` byte a byte idêntico à PEARL-TESTE 1.1.4 e à base estável 1.1.0.
+
+### PEARL-TESTE 1.1.3
+
+Parser/clipboard de Locations e correções visuais locais. **Nenhum scope foi adicionado, removido ou alterado.**
+Scopes autenticados nesta revisão: **14**, byte a byte idênticos à PEARL 1.1.0.
 
 ### PEARL 1.1.0
 

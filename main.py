@@ -5,7 +5,6 @@ import atexit
 import logging
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 
@@ -47,9 +46,14 @@ from app.main_window import MainWindow
 from app.splash import PearlSplash, SLAZANGER_SMT_URL
 from app.config import ConfigStore
 from app.translations import translate
+from app.ui_theme import application_stylesheet
+from app.runtime_profile import (
+    PRODUCT_DISPLAY_NAME,
+    SINGLE_INSTANCE_LOCK_NAME,
+    SINGLE_INSTANCE_NAME,
+)
 
 
-SINGLE_INSTANCE_NAME = "PEARL-Plunders-Escalation-Alerts-Routes-Locals"
 RESTART_EXIT_CODE = 72
 
 def notify_existing_instance() -> bool:
@@ -101,16 +105,21 @@ def main() -> int:
     runtime_marker("pathfinder_webview_backend", mode="lazy-pythonnet-webview2")
 
     app = QApplication(sys.argv)
-    app.setApplicationName("PEARL - Plunder's Escalation Alerts, Routes and Locals")
+    app.setApplicationName(PRODUCT_DISPLAY_NAME)
     app.setApplicationVersion(__version__)
     app.setOrganizationName("Plunder Skol")
     app.setQuitOnLastWindowClosed(False)
+    # Apply PEARL's palette rules at QApplication scope.  Several dialogs and
+    # item-view popups are top-level native windows on Windows and therefore do
+    # not reliably inherit a MainWindow-only stylesheet under windowsvista.
+    # Keeping the exact same QSS globally makes Win10/Win11 rendering stable.
+    app.setStyleSheet(application_stylesheet())
 
     lock_directory = QStandardPaths.writableLocation(
         QStandardPaths.StandardLocation.TempLocation
     )
     single_instance_lock = QLockFile(
-        str(Path(lock_directory) / "pearl-single-instance.lock")
+        str(Path(lock_directory) / SINGLE_INSTANCE_LOCK_NAME)
     )
     if not single_instance_lock.tryLock(100):
         notify_existing_instance()
@@ -123,7 +132,6 @@ def main() -> int:
         return 0
 
     splash: PearlSplash | None = None
-    splash_started_at = 0.0
     if not args.minimized:
         splash_language = str(ConfigStore().get("language", "en") or "en")
         splash_credit = translate(
@@ -132,7 +140,6 @@ def main() -> int:
             url=SLAZANGER_SMT_URL,
         )
         splash = PearlSplash(splash_credit)
-        splash_started_at = time.monotonic()
         runtime_marker("splash_show")
         splash.show_centered(app)
 
@@ -165,9 +172,8 @@ def main() -> int:
             if splash is not None:
                 splash.close()
 
-        elapsed_ms = int(max(0.0, time.monotonic() - splash_started_at) * 1000.0)
-        remaining_ms = max(0, 3000 - elapsed_ms)
-        QTimer.singleShot(remaining_ms, reveal_main_window)
+        # Splash covers real initialization only. Never add an artificial delay.
+        QTimer.singleShot(0, reveal_main_window)
     runtime_marker("qt_event_loop_start")
     result = app.exec()
     runtime_marker("qt_event_loop_exit", code=result)

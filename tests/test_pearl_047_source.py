@@ -8,9 +8,9 @@ def source(relative: str) -> str:
 
 
 def test_version_and_network_identity_are_047() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
-    assert "PEARL/1.1.0" in source("app/universe.py")
-    assert "PEARL/1.1.0" in source("app/killfeed.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
 
 
 def test_detached_map_uses_native_move_resize_and_preserves_options() -> None:
@@ -30,7 +30,7 @@ def test_map_toolbar_and_dynamic_active_client_follow_are_in_top_row() -> None:
     assert "self.map_follow_active_button" in main
     assert "def _on_preview_foreground_changed" in main
     assert "def focus_active_character_region" in widget
-    assert "self.search_edit.setMaximumWidth(180)" in widget
+    assert "self.search_edit.setFixedWidth(190)" in widget
 
 
 def test_zero_sized_feed_and_panel_splitters_are_repaired_when_opened() -> None:
@@ -75,8 +75,8 @@ def test_explicit_planner_route_has_priority_over_periodic_esi_routes() -> None:
 
 def test_timer_buttons_are_below_clock_and_filter_ignores_wheel() -> None:
     timers = source("app/timers.py")
-    assert "class NoWheelComboBox" in timers
-    assert "event.ignore()" in timers
+    assert "from .ui_widgets import NoWheelComboBox" in timers
+    assert "event.ignore()" in source("app/ui_widgets.py")
     assert "self.filter_combo = NoWheelComboBox()" in timers
     assert "clock_panel_layout.addLayout(actions)" in timers
     assert "form.addWidget(clock_panel, 0, 3, 4, 1)" in timers

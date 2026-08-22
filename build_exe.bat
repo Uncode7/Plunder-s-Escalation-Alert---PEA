@@ -60,7 +60,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Compilando o PEARL 1.1.0 com Python 3.13...
+echo Compilando o PEARL 1.1.8 com Python 3.13...
 %PY% -m PyInstaller ^
   --noconfirm ^
   --clean ^
@@ -105,7 +105,7 @@ set "PEARL_WEBVIEW_PROBE_REPORT="
 if not "%WEBVIEW_PROBE_EXIT%"=="0" (
   echo.
   echo O executavel foi criado, mas o WebView2 empacotado nao inicializou.
-  echo Nao distribua este PEARL.exe. Envie esta saida junto com Exportar medidas.
+  echo Nao distribua este PEARL.exe enquanto o probe WebView2 estiver falhando. Envie esta saida junto com Exportar medidas.
   pause
   exit /b 1
 )
@@ -120,6 +120,6 @@ exit /b 0
 :python_missing
 echo.
 echo Python 3.13 de 64 bits nao foi encontrado pelo Python Launcher.
-echo Instale Python 3.13 x64 antes de compilar o PEARL 1.1.0.
+echo Instale Python 3.13 x64 antes de compilar o PEARL 1.1.8.
 pause
 exit /b 1

@@ -14,7 +14,9 @@ ESI_BASE_URL = "https://esi.evetech.net"
 EVE_SCOUT_BASE_URL = "https://api.eve-scout.com"
 EVE_SCOUT_STORM_TRACK_URL = "https://evescoutrescue.com/home/stormtrack.php"
 ESI_COMPATIBILITY_DATE = "2026-08-08"
-USER_AGENT = "PEARL/1.1.0 (map live-data overlays)"
+from .runtime_profile import user_agent
+
+USER_AGENT = user_agent("map live-data overlays")
 LOGGER = logging.getLogger(__name__)
 
 # Selectable white-circle overlays. Sovereignty remains in the snapshot as a

@@ -9,9 +9,9 @@ def between(text: str, start: str, end: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0]
 
 def test_105_version_and_scope_contract() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
-    assert "**Base verificada:** PEARL 1.1.0" in scopes
+    assert "**Base verificada:** PEARL 1.1.8" in scopes
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
 
 def test_105_hotkey_snapshot_tracks_eve_root_hwnds() -> None:
@@ -23,15 +23,15 @@ def test_105_hotkey_snapshot_tracks_eve_root_hwnds() -> None:
     assert "eve_roots={" in refresh
     assert "if client.is_eve" in refresh
 
-def test_105_keeps_104_nonblocking_activation_contract() -> None:
+def test_105_keeps_nonblocking_input_safe_activation_contract() -> None:
     preview = source("app/preview_tool.py")
     block = between(preview, "def activate_window(", "def minimize_window")
     assert "user32.BringWindowToTop(" not in block
-    assert "user32.SetFocus(" in block
-    assert 'timed("set_foreground", lambda: user32.SetForegroundWindow(target))' in block
-    assert "GetGUIThreadInfo(target_thread" in block
+    assert "user32.SetForegroundWindow(target)" in block
+    assert "AttachThreadInput" not in block
+    assert "user32.SetFocus(" not in block
+    assert "user32.SetActiveWindow(" not in block
     assert "time.sleep(" not in block
-
 
 def test_105_cycle_uses_root_hwnd_for_current_client() -> None:
     preview = source("app/preview_tool.py")

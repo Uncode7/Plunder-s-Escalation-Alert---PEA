@@ -88,26 +88,52 @@ def _parse_timestamp(text: str) -> datetime | None:
     return None
 
 
+def _find_location_duration(label: str) -> tuple[re.Match[str], str] | None:
+    """Find a tolerant duration token used in copied EVE Location labels.
+
+    Supported notation intentionally covers the variants people commonly type
+    into bookmark labels, for example ``13+``, ``+13``, ``13 h``, ``13hr``,
+    ``+ 13 hr`` and their upper-case/full-width-plus forms.  A bare number is
+    never treated as a duration; it must carry either a plus marker or an
+    hour/hr suffix.
+    """
+    normalized = str(label or "").replace("＋", "+")
+    number = r"\d+(?:[.,]\d+)?"
+    hour_unit = r"[hH](?:[rR](?:[sS])?)?"
+    patterns = (
+        # Leading plus: +13, + 13, +13h, + 13 hr
+        rf"(?<![\d+])\+\s*(?P<hours>{number})\s*(?:{hour_unit})?(?![A-Za-z0-9])",
+        # Trailing plus: 13+, 13 +, 13+h, 13 + hr
+        rf"(?<!\d)(?P<hours>{number})\s*\+\s*(?:{hour_unit})?(?![A-Za-z0-9])",
+        # Conventional hours: 13h, 13 h, 13hr, 13 hr.
+        # The ASCII-letter boundary still allows Chinese text immediately after H.
+        rf"(?<!\d)(?P<hours>{number})\s*{hour_unit}(?![A-Za-z])",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, normalized)
+        if match:
+            return match, match.group("hours")
+    return None
+
+
 def parse_location_label(label: str) -> tuple[str, str] | None:
     """Return (escalation type, remaining time) encoded in a bookmark label.
 
     Type recognition deliberately reuses the tolerant market notation parser
-    rather than maintaining an exact list for copied Locations.  Labels may use
+    rather than maintaining an exact list for copied Locations. Labels may use
     ``10/10``, ``10-10``, ``10.10``, ``10 10``, ``1010`` and equivalent lower
-    escalation levels.  A copied bookmark also commonly abbreviates a 10/10 as
-    ``10 22h``; that shorthand is accepted only in this label context.
+    escalation levels. Duration notation is normalized independently and accepts
+    hour markers or the compact ``+`` notation used in EVE bookmarks.
     """
     raw = str(label or "").strip()
     if not raw:
         return None
     lowered = raw.casefold()
 
-    hours_match = re.search(r"(?<!\d)(\d+(?:[.,]\d+)?)\s*[hH](?![A-Za-z])", raw)
-    if not hours_match:
-        # Chinese labels often have the H immediately followed by Han characters.
-        hours_match = re.search(r"(?<!\d)(\d+(?:[.,]\d+)?)\s*[hH]", raw)
-    if not hours_match:
+    duration_result = _find_location_duration(raw)
+    if duration_result is None:
         return None
+    hours_match, hours_value = duration_result
 
     escalation_type = canonical_escalation_type(raw)
     if not escalation_type and any(alias in lowered for alias in _KNOWN_1010_LABEL_ALIASES):
@@ -123,7 +149,7 @@ def parse_location_label(label: str) -> tuple[str, str] | None:
     if not escalation_type:
         return None
 
-    hours_text = hours_match.group(1).replace(",", ".")
+    hours_text = hours_value.replace(",", ".")
     if hours_text.endswith(".0"):
         hours_text = hours_text[:-2]
     return escalation_type, f"{hours_text}H"

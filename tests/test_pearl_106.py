@@ -12,9 +12,9 @@ def between(text: str, start: str, end: str) -> str:
 
 
 def test_106_identity_and_scope_contract() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
-    assert "**Base verificada:** PEARL 1.1.0" in scopes
+    assert "**Base verificada:** PEARL 1.1.8" in scopes
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
     assert "esi-industry.read_character_jobs.v1" in scopes
 
@@ -53,21 +53,15 @@ def test_106_registration_follows_foreground_context() -> None:
     assert "user32.PostThreadMessageW(self._thread_id, self.WM_REFRESH" in hook
 
 
-def test_106_activation_restores_focus_without_blocking_bring_to_top() -> None:
+def test_106_activation_never_forces_keyboard_focus_or_joins_input_queues() -> None:
     preview = source("app/preview_tool.py")
     block = between(preview, "def activate_window(", "def minimize_window")
     assert "user32.BringWindowToTop(" not in block
-    assert "AttachThreadInput(current_thread, foreground_thread, True)" in block
-    assert "AttachThreadInput(current_thread, target_thread, True)" in block
-    assert 'timed("set_foreground", lambda: user32.SetForegroundWindow(target))' in block
-    assert 'timed("set_active", lambda: user32.SetActiveWindow(target))' in block
-    assert 'timed("set_focus", lambda: user32.SetFocus(preferred_focus))' in block
-    assert "GetGUIThreadInfo(target_thread" in block
-    assert "AttachThreadInput(current_thread, target_thread, False)" in block
-    assert "AttachThreadInput(current_thread, foreground_thread, False)" in block
-    assert "ctypes.byref(foreground_pid)" in block
-    assert "ctypes.byref(target_pid)" in block
-
+    assert "user32.SetForegroundWindow(target)" in block
+    assert "AttachThreadInput" not in block
+    assert "user32.SetActiveWindow(" not in block
+    assert "SetFocus(" not in block
+    assert "GetGUIThreadInfo" not in block
 
 def test_106_shared_hotswap_and_cycle_have_distinct_dispatch_sources() -> None:
     preview = source("app/preview_tool.py")

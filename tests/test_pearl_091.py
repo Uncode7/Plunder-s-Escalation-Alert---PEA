@@ -139,11 +139,11 @@ def _industry_fixture(tmp_path: Path) -> IndustryDatabase:
 
 
 def test_091_version_identity() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
-    assert "PEARL/1.1.0" in source("app/universe.py")
-    assert "PEARL/1.1.0" in source("app/killfeed.py")
-    assert "PEARL/1.1.0" in source("app/map_live_data.py")
-    assert "PEARL 1.1.0" in source("build_exe.bat")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
+    assert "user_agent(" in source("app/map_live_data.py")
+    assert "PEARL 1.1.8" in source("build_exe.bat")
 
 
 def test_material_efficiency_rounds_after_complete_job_runs() -> None:

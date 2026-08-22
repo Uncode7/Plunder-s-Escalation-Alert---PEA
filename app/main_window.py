@@ -3,7 +3,6 @@ from __future__ import annotations
 import html
 import logging
 import json
-import locale
 import re
 import time
 import uuid
@@ -15,7 +14,7 @@ from typing import Callable, Iterable
 
 LOGGER = logging.getLogger(__name__)
 
-from PySide6.QtCore import QByteArray, QEvent, QLocale, QMetaObject, QThread, QTimer, Qt, QUrl
+from PySide6.QtCore import QByteArray, QEvent, QMetaObject, QThread, QTimer, Qt, QUrl
 from PySide6.QtGui import QAction, QCloseEvent, QColor, QDesktopServices, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -70,6 +69,7 @@ from .autostart import set_start_with_windows
 from .chatlogs import (
     ChatMessage,
     discover_channels,
+    discover_channels_and_characters,
     discover_character_names,
     find_chatlogs_directory,
     is_private_chat_log,
@@ -168,212 +168,28 @@ from .update_manager import (
     fetch_latest_stable_release,
     is_newer_version,
 )
+from .localization import detect_language, is_primary_region
+from .market_logic import (
+    alert_keywords,
+    market_reply_action,
+    message_marks_offer_unavailable,
+    message_selects_offer,
+    offer_reply_quantities,
+    should_mark_offer_outdated,
+    split_lines,
+)
+from .navigation_helpers import find_route_segment
+from .runtime_profile import PRODUCT_DISPLAY_NAME, PRODUCT_NAME
+from .ui_theme import application_stylesheet
+from .ui_widgets import ClickOnlyComboBox, CompactStatusLabel
 
-APP_TITLE = "PEARL - Plunder's Escalation Alerts, Routes and Locals"
+APP_TITLE = PRODUCT_DISPLAY_NAME
 DONATE_URL = "https://zkillboard.com/character/2116662655/"
 SDE_DOWNLOAD_ESTIMATE = "100-150 MB"
 HISTORY_MIN_CONTENT_HEIGHT = 520
 MY_ESCALATIONS_MIN_CONTENT_HEIGHT = 560
 NAVIGATION_MIN_CONTENT_HEIGHT = 0
 APP_UPDATE_CACHE_SECONDS = 3 * 60 * 60
-
-
-def split_lines(text: str) -> list[str]:
-    values: list[str] = []
-    for line in text.replace(",", "\n").replace(";", "\n").splitlines():
-        value = line.strip()
-        if value and value not in values:
-            values.append(value)
-    return values
-
-
-def alert_keywords(text: str) -> list[str]:
-    return [
-        value for value in split_lines(text)
-        if value.casefold() not in {"motd", "wtb"}
-    ]
-
-
-def message_marks_offer_unavailable(text: str, system: str, seller: str) -> bool:
-    """Match short market replies such as "WSK x" or "Seller Name x"."""
-    return message_selects_offer(text, system, seller, (system,))
-
-
-def offer_reply_quantities(
-    text: str,
-    seller: str,
-    offered_systems: Iterable[str],
-) -> dict[str, int]:
-    """Return how many units a market reply selects for each offered system.
-
-    ``SYSTEM x`` selects one repeated offer, while ``SYSTEM x2`` or ``2x SYSTEM``
-    selects two. A seller-name reply without a system keeps the legacy behavior and
-    selects every unit in that offer.
-    """
-    normalized = text.casefold()
-    if not re.search(r"(?<!\w)(?:x\s*\d{0,2}|\d{1,2}\s*x)(?!\w)", text, re.IGNORECASE):
-        return {}
-    offered = [str(value).upper() for value in offered_systems]
-    available_counts: dict[str, int] = {}
-    for value in offered:
-        available_counts[value] = available_counts.get(value, 0) + 1
-
-    tokens = list(re.finditer(r"[A-Z0-9-]{3,}", text.upper()))
-    referenced: dict[str, int] = {}
-    for token_match in tokens:
-        token = token_match.group(0)
-        matches = [system for system in available_counts if system.startswith(token)]
-        if len(matches) != 1:
-            continue
-        system = matches[0]
-        before = text[max(0, token_match.start() - 10):token_match.start()]
-        after = text[token_match.end():token_match.end() + 10]
-        quantity = 1
-        before_match = re.search(r"(?:^|[\s,;])(\d{1,2})\s*x?\s*$", before, re.IGNORECASE)
-        after_match = re.search(r"^\s*x\s*(\d{1,2})?", after, re.IGNORECASE)
-        if after_match:
-            quantity = int(after_match.group(1) or 1)
-        elif before_match and re.search(r"x", before, re.IGNORECASE):
-            quantity = int(before_match.group(1))
-        referenced[system] = min(
-            available_counts[system],
-            referenced.get(system, 0) + max(1, quantity),
-        )
-
-    if referenced:
-        if len(referenced) == 1:
-            global_quantity = re.search(r"(?<!\w)x\s*(\d{1,2})(?!\w)", text, re.IGNORECASE)
-            if global_quantity:
-                system = next(iter(referenced))
-                referenced[system] = min(available_counts[system], int(global_quantity.group(1)))
-        return referenced
-
-    seller_name = seller.strip().casefold()
-    if seller_name and seller_name in normalized:
-        return dict(available_counts)
-    return {}
-
-
-def message_selects_offer(
-    text: str,
-    system: str,
-    seller: str,
-    offered_systems: Iterable[str],
-) -> bool:
-    return offer_reply_quantities(text, seller, offered_systems).get(system.upper(), 0) > 0
-
-
-def market_reply_action(
-    text: str,
-    author: str,
-    buyer_characters: Iterable[str],
-    system: str,
-    seller: str,
-    offered_systems: Iterable[str],
-) -> str:
-    if not message_selects_offer(text, system, seller, offered_systems):
-        return ""
-    buyers = {
-        str(character).strip().casefold()
-        for character in buyer_characters
-        if str(character).strip()
-    }
-    return "purchased" if author.strip().casefold() in buyers else "unavailable"
-
-
-def should_mark_offer_outdated(
-    previous_channel: str,
-    previous_seller: str,
-    previous_state: str,
-    new_channel: str,
-    new_seller: str,
-) -> bool:
-    return (
-        previous_state == "ready"
-        and previous_channel == new_channel
-        and bool(new_seller.strip())
-        and previous_seller.strip().casefold() == new_seller.strip().casefold()
-    )
-
-
-def find_route_segment(
-    route_systems: Iterable[str],
-    leg_distances: Iterable[float],
-    origin: str,
-    destination: str,
-) -> tuple[int, int, tuple[float, ...]] | None:
-    systems = [str(system).upper() for system in route_systems]
-    legs = [float(distance) for distance in leg_distances]
-    start_name = origin.strip().upper()
-    end_name = destination.strip().upper()
-    for start in range(len(systems) - 1):
-        if systems[start] != start_name:
-            continue
-        for end in range(start + 1, len(systems)):
-            if systems[end] != end_name:
-                continue
-            segment = tuple(legs[start:end])
-            if len(segment) == end - start:
-                return start, end, segment
-    return None
-
-
-def detect_language() -> str:
-    try:
-        system_name = QLocale.system().name() or locale.getdefaultlocale()[0] or "en"
-    except Exception:  # noqa: BLE001
-        system_name = "en"
-    normalized = system_name.replace("_", "-").casefold()
-    if normalized.startswith("pt"):
-        return "pt-BR"
-    if normalized.startswith("zh"):
-        return "zh-CN"
-    for code in ("es", "de", "ru", "fr", "it"):
-        if normalized.startswith(code):
-            return code
-    return "en"
-
-
-class ClickOnlyComboBox(QComboBox):
-    """Prevent accidental value changes while the user scrolls the page."""
-
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
-
-
-class CompactStatusLabel(QLabel):
-    """Stable one-line status label that never resizes the route sidebar."""
-
-    def __init__(self, max_chars: int = 10, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.max_chars = max(1, int(max_chars))
-        self._full_status_text = ""
-        self.setWordWrap(False)
-
-    def setText(self, text: str) -> None:  # type: ignore[override]
-        full = str(text or "")
-        self._full_status_text = full
-        compact = " ".join(full.split())
-        shown = compact if len(compact) <= self.max_chars else compact[: self.max_chars].rstrip() + "..."
-        super().setText(shown)
-        if full:
-            safe = html.escape(full).replace(chr(10), "<br>")
-            self.setToolTip(f'<qt><div style="white-space:normal; width:360px;">{safe}</div></qt>')
-        else:
-            self.setToolTip("")
-
-    def fullText(self) -> str:
-        return self._full_status_text
-
-
-def is_primary_region(region: str) -> bool:
-    """Hide wormhole/Jove-style code regions from the normal region list."""
-    compact = region.strip()
-    return not bool(
-        re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)+", compact)
-        or re.fullmatch(r"[A-Z]-R\d{5}", compact)
-        or re.fullmatch(r"ADR\d+", compact)
-    )
 
 
 class MainWindow(QMainWindow):
@@ -400,6 +216,7 @@ class MainWindow(QMainWindow):
         self._pathfinder_snapshot: dict[str, object] = {}
         self.sound_manager = SoundManager()
         self.background_tasks = BackgroundTaskHub(runtime_marker)
+        self._chat_character_names_cache: list[str] = []
         self.channels: dict[str, Path] = {}
         self.chatlogs_dir: Path | None = None
         self.channel_sound_widgets: dict[str, dict[str, object]] = {}
@@ -1191,7 +1008,7 @@ class MainWindow(QMainWindow):
         root.setSpacing(6)
 
         title_row = QHBoxLayout()
-        self.app_title_label = QLabel(APP_TITLE)
+        self.app_title_label = QLabel(PRODUCT_NAME)
         self.app_title_label.setObjectName("appTitle")
         self.app_subtitle_label = QLabel(self.tr("app_subtitle"))
         self.app_subtitle_label.setObjectName("appSubtitle")
@@ -1374,7 +1191,7 @@ class MainWindow(QMainWindow):
         self.map_opacity_label = QLabel()
         self.map_opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self.map_opacity_slider.setRange(0, 100)
-        self.map_opacity_slider.setValue(int(self.config.get("detached_map_background_opacity", 82) or 82))
+        self.map_opacity_slider.setValue(self._saved_detached_map_background_opacity())
         self.map_opacity_slider.valueChanged.connect(self.on_detached_map_opacity_changed)
         self.map_always_top_checkbox = QCheckBox()
         self.map_always_top_checkbox.setChecked(bool(self.config.get("detached_map_always_on_top", False)))
@@ -1898,11 +1715,21 @@ class MainWindow(QMainWindow):
         central = self.centralWidget()
         if central is None:
             return
+        map_tool = getattr(self, "map_tool", None)
+        map_search_edit = getattr(map_tool, "search_edit", None)
+        map_region_combo = getattr(map_tool, "region_combo", None)
         for widget in central.findChildren(QLineEdit):
+            if widget is map_search_edit:
+                # MapTool owns this toolbar sizing contract.  Do not let the
+                # global flexible pass erase its deliberate search width.
+                continue
             widget.setMinimumWidth(0)
             widget.setSizePolicy(QSizePolicy.Policy.Expanding, widget.sizePolicy().verticalPolicy())
         for widget in central.findChildren(QComboBox):
-            if widget is self.language_combo:
+            if widget is self.language_combo or widget is map_region_combo:
+                # The map region selector is intentionally wide.  1.1.0's
+                # global pass reset it to zero after MapTool configured it,
+                # which is why only "Tener" remained visible in practice.
                 continue
             if widget is getattr(self, "navigation_origin_combo", None):
                 widget.setMinimumWidth(168)
@@ -5771,88 +5598,20 @@ class MainWindow(QMainWindow):
         ]
 
     def _apply_style(self) -> None:
-        self.setStyleSheet(
-            """
-            QMainWindow, QWidget { background: #101713; color: #e7eee9; }
-            QScrollArea, QScrollArea > QWidget > QWidget { background: #101713; }
-            QGroupBox { background: #142019; border: 1px solid #2d5a43; border-radius: 7px; margin-top: 12px; padding: 12px 10px 10px 10px; font-weight: 600; }
-            QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; color: #d8b65a; }
-            QLabel#appTitle { font-size: 18px; font-weight: 800; color: #e4bc55; }
-            QLabel#appSubtitle { font-size: 11px; color: #82948a; }
-            QLabel#mapRouteContext { background: #17251e; border: 1px solid #315a45; border-radius: 5px; color: #b8d9c6; padding: 6px 9px; }
-            QLabel#performanceLabel { font-size: 9px; color: #70857a; padding: 0 4px; }
-            QLabel#versionLabel { font-size: 9px; color: #66776d; padding: 0 2px; }
-            QGroupBox#monitorStatusGroup { background: #18271f; border: 2px solid #547c63; }
-            QPushButton#monitorToggle { background: #9d691a; border-color: #d09632; color: white; font-weight: 800; }
-            QPushButton#monitorToggle[monitoring="true"] { background: #1f633f; border-color: #5cba7d; color: #d9ffe6; }
-            QLabel#statusStopped { background: #48282f; color: #ffc0c9; padding: 8px; border-radius: 6px; font-weight: 700; }
-            QLabel#statusRunning { background: #1f5039; color: #b5f5cd; padding: 8px; border-radius: 6px; font-weight: 700; }
-            QLabel#investmentCard { background: #28191c; border: 1px solid #8f4650; border-radius: 7px; color: #ef7777; font-weight: 700; }
-            QLabel#lootCard { background: #15271c; border: 1px solid #3f8a5c; border-radius: 7px; color: #78d99b; font-weight: 700; }
-            QLabel#profitCard { background: #15212d; border: 1px solid #477da8; border-radius: 7px; color: #78b9eb; font-weight: 700; }
-            QLabel#profitCard[jackpot="true"] { background: #3b2b0f; border: 2px solid #d3a52f; color: #ffd76a; }
-            QLabel#profitCard[jackpot="true"][pulse="true"] { background: #695018; border: 3px solid #ffe08a; color: #fff1ad; }
-            QLabel#toastBalloon { background: #25372d; border: 1px solid #6e9d7d; border-radius: 8px; color: #e9f5ed; font-weight: 600; }
-            QPushButton { background: #22342a; border: 1px solid #3e684f; border-radius: 5px; padding: 7px 12px; }
-            QPushButton:hover { background: #2d4939; border-color: #5c8b6d; }
-            QPushButton:disabled { color: #718078; background: #19221d; border-color: #29372f; }
-            QPushButton#primaryButton { background: #9d691a; border-color: #d09632; color: white; font-weight: 700; }
-            QPushButton#primaryButton:hover { background: #b67a1f; }
-            QPushButton#primaryButton[attention="true"] { background: #d58b19; border: 3px solid #ffe08a; color: #151006; }
-            QPushButton[escalationState="ready"] { background: #76551b; border-color: #c28a2c; color: #fff4d1; font-weight: 700; }
-            QPushButton[escalationState="ready"][outsideMonitoring="true"] { background: #39413d; border-color: #6d7a73; color: #e2e8e4; font-weight: 700; }
-            QPushButton[escalationState="unavailable"] { background: #562c31; border-color: #b75f6a; color: #ffd2d7; font-weight: 700; }
-            QPushButton[escalationState="outdated"] { background: #29312d; border-color: #526058; color: #9eaaa3; font-weight: 700; }
-            QPushButton[escalationState="in_progress"] { background: #805b19; border-color: #d6a23e; color: #ffe8a5; font-weight: 700; }
-            QPushButton[escalationState="completed"] { background: #1f633f; border-color: #5cba7d; color: #c8f7d8; font-weight: 700; }
-            QPushButton[escalationState="failed"] { background: #612d35; border-color: #b85a68; color: #ffd1d7; font-weight: 700; }
-            QPushButton#secondaryButton { padding: 6px 10px; }
-            QPushButton#mapUpdateButton { background: #28523c; border-color: #5a9871; font-weight: 700; }
-            QPushButton#mapUpdateButton[attention="true"] { background: #7a5c19; border: 2px solid #e0b74f; color: #fff5ce; }
-            QPushButton#dangerButton { background: #49262d; border-color: #8f4650; color: #ffd1d7; }
-            QLineEdit, QTextEdit, QComboBox, QListWidget, QTableWidget { background: #0b120e; border: 1px solid #31513f; border-radius: 4px; padding: 5px; selection-background-color: #76551b; }
-            QTableWidget QPushButton { font-size: 10px; padding: 5px 6px; }
-            QTableWidget QToolButton { font-size: 10px; padding: 3px; min-width: 24px; max-width: 24px; }
-            QSplitter::handle { background: #243d31; }
-            QSplitter::handle:hover { background: #b98225; }
-            QSplitter::handle:horizontal { width: 5px; margin: 0 1px; }
-            QSplitter::handle:vertical { height: 5px; margin: 1px 0; }
-            QTabWidget::pane { border: 1px solid #2d5a43; border-radius: 6px; }
-            QTabBar::tab { background: #1a2921; min-width: 96px; padding: 7px 9px; margin-right: 1px; }
-            QTabBar::tab:selected { background: #294637; color: #f0c864; }
-            QTabBar#mainTabBar::tab { background: #19271f; color: #c8d5ce; border: 1px solid #2b4738; min-width: 138px; min-height: 19px; padding: 8px 13px; margin-right: 2px; font-size: 10px; font-weight: 700; }
-            QTabBar#mainTabBar::tab:hover { background: #263d31; color: #ffffff; border-color: #4d745b; }
-            QTabBar#mainTabBar::tab:selected { background: #31533f; color: #ffe08a; border-color: #648c70; }
-            QTabBar#plannerTabBar::tab { min-width: 142px; padding: 7px 11px; font-weight: 650; }
-            QTabBar#marketRulesTabBar::tab { min-width: 112px; padding: 7px 10px; font-weight: 650; }
-            QHeaderView::section { background: #1d3026; padding: 4px; border: 0; border-right: 1px solid #365846; }
-            QProgressBar { border: 1px solid #3c654d; border-radius: 4px; text-align: center; }
-            QProgressBar::chunk { background: #a97824; }
-            QScrollBar:vertical { background: #0b120e; width: 6px; margin: 0; border: 0; }
-            QScrollBar::handle:vertical { background: #3b5d4a; min-height: 18px; border-radius: 3px; }
-            QScrollBar::handle:vertical:hover { background: #b98225; }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; background: transparent; border: 0; }
-            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-            QScrollBar:horizontal { background: #0b120e; height: 6px; margin: 0; border: 0; }
-            QScrollBar::handle:horizontal { background: #3b5d4a; min-width: 18px; border-radius: 3px; }
-            QScrollBar::handle:horizontal:hover { background: #b98225; }
-            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; background: transparent; border: 0; }
-            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
-            QLabel#compactFeedTitle { color: #d8b65a; font-size: 11px; font-weight: 700; padding: 1px 2px; }
-            QLabel#compactFeedStatus { color: #8fa197; font-size: 9px; padding: 2px 1px; }
-            QGroupBox#compactFeedBox { margin-top: 0; padding: 2px; border-radius: 4px; }
-            QGroupBox#mapKillfeedCompactBox { margin-top: 0; padding: 1px; border-radius: 4px; }
-            QWidget#compactFeedPage { background: transparent; }
-            QToolButton#compactGearButton { background: transparent; border: 1px solid #31513f; border-radius: 2px; padding: 0; font-size: 8px; min-width: 12px; max-width: 14px; min-height: 12px; max-height: 14px; }
-            QToolButton#compactGearButton:hover { background: #2d4939; border-color: #b98225; }
-            QToolButton#mapFollowActiveButton { border: 1px solid #3e684f; border-radius: 5px; padding: 5px 8px; }
-            QToolButton#mapFollowActiveButton:checked, QToolButton#mapFollowActiveButton[following="true"] { background: #235b3c; border: 2px solid #68c78a; color: #d9ffe6; font-weight: 700; }
-            QToolButton#mapFollowActiveButton[pulse="true"] { background: #367e55; border: 2px solid #a9f2bf; color: #ffffff; }
-            QLabel#donateLabel { color: #74877c; font-size: 9px; }
-            QPushButton#donateButton { background: transparent; border-color: #46564c; color: #9eaa9f; font-size: 9px; padding: 3px 7px; }
-            QPushButton#donateButton:hover { background: #a9711f; }
-            """
-        )
+        # Keep the window-level application for compatibility with source
+        # consumers that instantiate MainWindow directly. main.py also applies
+        # the same stylesheet at QApplication scope so native top-level popups
+        # do not fall back to the Windows light palette.
+        self.setStyleSheet(application_stylesheet())
+
+    def _saved_detached_map_background_opacity(self) -> int:
+        """Return the persisted map opacity without truthiness/default bugs."""
+        raw = self.config.get("detached_map_background_opacity", 82)
+        try:
+            value = int(round(float(raw)))
+        except (TypeError, ValueError):
+            value = 82
+        return max(0, min(100, value))
 
     def _build_tray(self) -> None:
         from PySide6.QtWidgets import QMenu
@@ -7049,6 +6808,14 @@ class MainWindow(QMainWindow):
             "start_with_windows": self.start_windows_checkbox.isChecked(),
             "check_updates_automatically": self.auto_update_checkbox.isChecked(),
             "preview_keep_pea_on_top": self.preview_top_checkbox.isChecked(),
+            # Persist the visible map setting in the same bulk settings write
+            # used on close/minimize. This is intentionally redundant with the
+            # slider's immediate save so no shutdown path can lose the choice.
+            "detached_map_background_opacity": (
+                int(self.map_opacity_slider.value())
+                if hasattr(self, "map_opacity_slider")
+                else self._saved_detached_map_background_opacity()
+            ),
             "disable_windows_alert_balloons": self.disable_windows_notifications_checkbox.isChecked(),
             "chatlogs_path": str(self.chatlogs_dir or ""),
             "show_private_channels": self.show_private_channels_checkbox.isChecked(),
@@ -7289,12 +7056,14 @@ class MainWindow(QMainWindow):
             self.refresh_channels()
 
     def refresh_channels(self) -> None:
+        """Discover EVE chatlogs without blocking the Qt GUI thread."""
         if self.channel_table.rowCount():
             self.save_settings()
         preferred = self.config.get("chatlogs_path", "")
         self.chatlogs_dir = find_chatlogs_directory(preferred)
         if self.chatlogs_dir is None:
             self.channels = {}
+            self._chat_character_names_cache = []
             self.chatlogs_path_edit.clear()
             self.populate_channel_table()
             self.populate_intel_channels()
@@ -7302,18 +7071,48 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(self.tr("chatlogs_not_found"))
             return
 
-        self.chatlogs_path_edit.setText(str(self.chatlogs_dir))
-        self.channels = discover_channels(self.chatlogs_dir)
-        self.populate_channel_table()
-        self.populate_intel_channels()
-        if self.channels:
-            self.statusBar().showMessage(self.tr("channels_detected", count=len(self.channels)), 3000)
-        else:
-            self.statusBar().showMessage(self.tr("no_channels"))
-        self.update_rule_summary()
-        self.refresh_buyer_character_options()
-        if self.monitoring:
-            self.restart_monitoring()
+        directory = self.chatlogs_dir
+        self.chatlogs_path_edit.setText(str(directory))
+
+        def apply_result(payload: object) -> None:
+            if directory != self.chatlogs_dir:
+                return
+            channels: dict[str, Path] = {}
+            names: list[str] = []
+            if isinstance(payload, tuple) and len(payload) == 2:
+                raw_channels, raw_names = payload
+                if isinstance(raw_channels, dict):
+                    channels = {
+                        str(key): Path(value)
+                        for key, value in raw_channels.items()
+                    }
+                if isinstance(raw_names, list):
+                    names = [str(value) for value in raw_names if str(value).strip()]
+            self.channels = channels
+            self._chat_character_names_cache = names
+            self.populate_channel_table()
+            self.populate_intel_channels()
+            if self.channels:
+                self.statusBar().showMessage(
+                    self.tr("channels_detected", count=len(self.channels)), 3000
+                )
+            else:
+                self.statusBar().showMessage(self.tr("no_channels"))
+            self.update_rule_summary()
+            self.refresh_buyer_character_options()
+            if self.monitoring:
+                self.restart_monitoring()
+
+        started = self.background_tasks.start(
+            "chatlog_discovery",
+            lambda: discover_channels_and_characters(directory),
+            on_success=apply_result,
+            on_error=lambda _error: apply_result(({}, [])),
+        )
+        if not started and not self.channels:
+            # A prior discovery is already in flight. Keep the current UI state
+            # rather than synchronously rescanning the same directory.
+            self.statusBar().showMessage(self.tr("channels_loading"))
 
     def populate_channel_table(self) -> None:
         profiles = self.config.get("channel_profiles", {})
@@ -11832,7 +11631,8 @@ class MainWindow(QMainWindow):
                 "QTableWidget {"
                 f"background:{background};color:{foreground};"
                 "font-size:10pt;gridline-color:rgba(255,255,255,38);"
-                "selection-background-color:rgba(255,255,255,55);}"
+                "selection-background-color:rgba(255,255,255,55);"
+                f"selection-color:{foreground};}}"
                 "QTableWidget::item {padding:4px 5px;}"
                 "QHeaderView::section {"
                 f"background:{background};color:{foreground};"
@@ -12294,10 +12094,11 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, finish_map_attach)
 
     def on_detached_map_opacity_changed(self, value: int) -> None:
+        opacity = max(0, min(100, int(value)))
         if not self._restoring_detached_geometry:
-            self.config.set("detached_map_background_opacity", int(value))
+            self.config.set("detached_map_background_opacity", opacity)
         if not self._map_attached:
-            self.map_tool.set_detached_background_opacity(int(value))
+            self.map_tool.set_detached_background_opacity(opacity)
 
     def on_detached_map_top_changed(self, enabled: bool) -> None:
         if not self._restoring_detached_geometry:
@@ -15133,23 +14934,34 @@ class MainWindow(QMainWindow):
                 self.locations_import_preview.setItem(row_index, column, item)
         self.locations_import_preview.resizeRowsToContents()
 
-    def show_locations_import_dialog(self) -> None:
+    def _replace_locations_import_from_clipboard(self, *, focus_preview: bool = False) -> str:
+        """Replace the Locations import buffer with the clipboard's current contents.
+
+        The clipboard is authoritative for this workflow: opening the copied-
+        Locations importer must never leave an older preview in place merely
+        because the dialog was used before.  Keeping this in one helper also
+        guarantees the explicit Paste button and the normal open/import flow
+        use identical preview-refresh behavior.
+        """
+        clipboard_text = QApplication.clipboard().text()
+        self.locations_import_edit.setPlainText(clipboard_text)
         self.locations_import_status.clear()
-        if not self.locations_import_edit.toPlainText().strip():
-            clipboard_text = QApplication.clipboard().text().strip()
-            if clipboard_text and ("\t" in clipboard_text or "Coordinate" in clipboard_text):
-                self.locations_import_edit.setPlainText(clipboard_text)
         self._refresh_locations_import_preview()
+        if focus_preview:
+            self.locations_import_preview.setFocus()
+        return clipboard_text
+
+    def show_locations_import_dialog(self) -> None:
+        # Opening "Import copied Locations" is the normal paste action.
+        # Always replace any stale preview with what is in the clipboard now.
+        self._replace_locations_import_from_clipboard()
         self.locations_import_dialog.show()
         self.locations_import_dialog.raise_()
         self.locations_import_dialog.activateWindow()
         self.locations_import_preview.setFocus()
 
     def paste_locations_clipboard(self) -> None:
-        self.locations_import_edit.setPlainText(QApplication.clipboard().text())
-        self.locations_import_status.clear()
-        self._refresh_locations_import_preview()
-        self.locations_import_preview.setFocus()
+        self._replace_locations_import_from_clipboard(focus_preview=True)
 
     def import_locations_clipboard(self) -> None:
         text = self.locations_import_edit.toPlainText()
@@ -16576,9 +16388,8 @@ class MainWindow(QMainWindow):
             name = str(character.get("name", "") or "").strip()
             if name:
                 available.setdefault(name.casefold(), name)
-        if self.chatlogs_dir is not None:
-            for name in discover_character_names(self.chatlogs_dir):
-                available.setdefault(name.casefold(), name)
+        for name in self._chat_character_names_cache:
+            available.setdefault(name.casefold(), name)
 
         self._loading_buyer_characters = True
         self.buyer_characters_list.clear()

@@ -13,11 +13,11 @@ def source(rel: str) -> str:
 
 
 def test_version_and_network_identity_are_067() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
-    assert "PEARL/1.1.0" in source("app/universe.py")
-    assert "PEARL/1.1.0" in source("app/killfeed.py")
-    assert "PEARL/1.1.0" in source("app/map_live_data.py")
-    assert "PEARL 1.1.0" in source("build_exe.bat")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
+    assert "user_agent(" in source("app/map_live_data.py")
+    assert "PEARL 1.1.8" in source("build_exe.bat")
 
 
 def test_sovereignty_is_a_layer_not_a_white_metric() -> None:
@@ -69,7 +69,7 @@ def test_universe_is_a_separate_icon_and_wormholes_mark_regions() -> None:
 
 def test_first_start_splash_has_three_second_minimum_but_tray_activation_does_not() -> None:
     main = source("main.py")
-    assert "remaining_ms = max(0, 3000 - elapsed_ms)" in main
+    assert "QTimer.singleShot(0, reveal_main_window)" in main
     activation = main.split("def activate_primary_instance() -> None:", 1)[1].split("if not args.minimized:", 1)[0]
     assert "window.show_normal()" in activation
     assert "PearlSplash" not in activation

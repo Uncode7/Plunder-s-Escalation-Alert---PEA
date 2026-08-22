@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .ui_widgets import NoWheelComboBox
 from .background_tasks import BackgroundTaskHub
 from .config import ConfigStore
 from .esi import EsiClient
@@ -58,11 +59,6 @@ from .industry_data import (
 )
 
 
-class NoWheelComboBox(QComboBox):
-    """Ignore mouse-wheel selection changes so page scrolling stays safe."""
-
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
 
 
 from .industry_profiles import (
@@ -139,6 +135,8 @@ class IndustryProductionWidget(QWidget):
         self._inventory_loaded_character_id = 0
         self._calculation_generation = 0
         self._calculation_pending = False
+        self._pending_sde_calculation: dict[str, object] | None = None
+        self._sde_selection_snapshot: dict[str, object] | None = None
         self._skill_levels: dict[int, int] = {}
         self._character_blueprints: list[dict[str, object]] = []
         self._industry_jobs: list[dict[str, object]] = []
@@ -177,7 +175,7 @@ class IndustryProductionWidget(QWidget):
         # and the production tables.
         self.selection_dialog = QDialog(self)
         self.selection_dialog.setModal(False)
-        self.selection_dialog.resize(1040, 610)
+        self.selection_dialog.resize(920, 600)
         selection_dialog_root = QVBoxLayout(self.selection_dialog)
         selection_dialog_root.setContentsMargins(8, 8, 8, 8)
         selection_dialog_root.setSpacing(6)
@@ -248,7 +246,7 @@ class IndustryProductionWidget(QWidget):
         self.selection_calculation_progress.hide()
         selection.addWidget(self.selection_calculation_progress, 4, 0, 1, 4)
         self.calculate_button = QPushButton()
-        self.calculate_button.clicked.connect(lambda: self.calculate_plan(show_progress=True))
+        self.calculate_button.clicked.connect(self._calculate_requested)
         selection.addWidget(self.calculate_button, 4, 4, 1, 2)
         selection.setColumnStretch(1, 1)
         selection.setColumnStretch(4, 1)
@@ -585,9 +583,16 @@ class IndustryProductionWidget(QWidget):
             self.quantity_spin,
             self.default_me_spin,
             self.default_te_spin,
-            self.calculate_button,
         ):
             widget.setEnabled(bool(ready))
+        try:
+            remembered_type = int(self.config.get("industry_selected_product_type_id", 0) or 0)
+        except (TypeError, ValueError):
+            remembered_type = 0
+        # If the SDE cache needs to be rebuilt, Calculate remains a valid user
+        # action for a previously selected product: it queues the exact current
+        # selection, downloads/rebuilds the SDE and resumes the calculation.
+        self.calculate_button.setEnabled(bool(ready) or remembered_type > 0)
 
     def _set_copy_enabled(self, enabled: bool) -> None:
         self.copy_base_button.setEnabled(enabled)
@@ -724,6 +729,16 @@ class IndustryProductionWidget(QWidget):
 
     def current_inventory_quantities(self) -> dict[int, int]:
         return dict(self._owned_quantities() or {})
+
+    def inventory_by_location(self) -> dict[int, dict[int, int]]:
+        """Return a detached ESI asset snapshot keyed by physical location."""
+        return {
+            int(location_id): {int(type_id): int(quantity) for type_id, quantity in values.items()}
+            for location_id, values in self._inventory_by_location.items()
+        }
+
+    def inventory_location_names(self) -> dict[int, str]:
+        return {int(location_id): str(name) for location_id, name in self._inventory_location_names.items()}
 
     def current_skill_levels(self) -> dict[int, int]:
         return dict(self._skill_levels)
@@ -1723,9 +1738,73 @@ class IndustryProductionWidget(QWidget):
         else:
             self.data_status_label.setText(self.tr("industrial_data_missing"))
 
+    def _capture_sde_selection(self) -> dict[str, object]:
+        try:
+            type_id = int(self.item_combo.currentData() or self.config.get("industry_selected_product_type_id", 0) or 0)
+        except (TypeError, ValueError):
+            type_id = 0
+        try:
+            group_id = int(self.category_combo.currentData() or self.config.get("industry_selected_market_group_id", 0) or 0)
+        except (TypeError, ValueError):
+            group_id = 0
+        return {
+            "type_id": type_id,
+            "group_id": group_id,
+            "search": self.search_edit.text(),
+            "quantity": int(self.quantity_spin.value()),
+            "me": int(self.default_me_spin.value()),
+            "te": int(self.default_te_spin.value()),
+        }
+
+    def _restore_sde_selection(self, snapshot: dict[str, object] | None) -> None:
+        if not snapshot or not self.database.is_ready():
+            return
+        try:
+            type_id = int(snapshot.get("type_id", 0) or 0)
+        except (TypeError, ValueError):
+            type_id = 0
+        if type_id > 0:
+            product = self.database.product(type_id)
+            if product is not None and product.market_group_id is not None:
+                index = self.category_combo.findData(int(product.market_group_id))
+                if index >= 0:
+                    self.category_combo.blockSignals(True)
+                    self.category_combo.setCurrentIndex(index)
+                    self.category_combo.blockSignals(False)
+                    self._load_category_items()
+            index = self.item_combo.findData(type_id)
+            if index >= 0:
+                self.item_combo.setCurrentIndex(index)
+        # Preserve the visible filter text without allowing its textChanged
+        # signal to rebuild the freshly restored exact type-id selection.
+        search = str(snapshot.get("search", "") or "")
+        self.search_edit.blockSignals(True)
+        self.search_edit.setText(search)
+        self.search_edit.blockSignals(False)
+        try:
+            self.quantity_spin.setValue(max(1, int(snapshot.get("quantity", self.quantity_spin.value()) or 1)))
+            self.default_me_spin.setValue(min(10, max(0, int(snapshot.get("me", self.default_me_spin.value()) or 0))))
+            self.default_te_spin.setValue(min(20, max(0, int(snapshot.get("te", self.default_te_spin.value()) or 0))))
+        except (TypeError, ValueError):
+            pass
+        self._update_selected_item_label()
+
+    def _calculate_requested(self, _checked: bool = False) -> None:
+        if self.database.is_ready() and not self.background_tasks.is_active("industry_sde_refresh"):
+            self.calculate_plan(show_progress=True)
+            return
+        snapshot = self._capture_sde_selection()
+        snapshot["show_progress"] = True
+        self._pending_sde_calculation = snapshot
+        self._sde_selection_snapshot = dict(snapshot)
+        if not self.background_tasks.is_active("industry_sde_refresh"):
+            self.refresh_sde()
+
     def refresh_sde(self) -> None:
         if self.background_tasks.is_active("industry_sde_refresh"):
             return
+        if self._sde_selection_snapshot is None:
+            self._sde_selection_snapshot = self._capture_sde_selection()
         self.refresh_data_button.setEnabled(False)
         self._set_controls_enabled(False)
         self._update_data_status(self.tr("industrial_data_downloading"))
@@ -1760,12 +1839,22 @@ class IndustryProductionWidget(QWidget):
             )
 
     def _download_complete(self, _path: object) -> None:
+        selection = self._sde_selection_snapshot
+        pending = self._pending_sde_calculation
+        self._sde_selection_snapshot = None
+        self._pending_sde_calculation = None
         self.database = IndustryDatabase()
         self._set_controls_enabled(self.database.is_ready())
         self._update_data_status()
         self._load_catalog()
+        self._restore_sde_selection(selection)
+        if pending and self.database.is_ready():
+            self._restore_sde_selection(pending)
+            QTimer.singleShot(0, lambda: self.calculate_plan(show_progress=bool(pending.get("show_progress", True))))
 
     def _download_failed(self, error: str) -> None:
+        self._sde_selection_snapshot = None
+        self._pending_sde_calculation = None
         ready = self.database.is_ready()
         self._set_controls_enabled(ready)
         if ready:
@@ -1989,7 +2078,23 @@ class IndustryProductionWidget(QWidget):
 
     def calculate_plan(self, _checked: bool = False, *, show_progress: bool = False) -> None:
         type_id = self.item_combo.currentData()
-        if type_id is None or not self.database.is_ready():
+        if not self.database.is_ready():
+            snapshot = self._capture_sde_selection()
+            snapshot["show_progress"] = bool(show_progress)
+            self._pending_sde_calculation = snapshot
+            self._sde_selection_snapshot = dict(snapshot)
+            if not self.background_tasks.is_active("industry_sde_refresh"):
+                self.refresh_sde()
+            return
+        if type_id is None:
+            try:
+                remembered = int(self.config.get("industry_selected_product_type_id", 0) or 0)
+            except (TypeError, ValueError):
+                remembered = 0
+            if remembered > 0:
+                self._restore_sde_selection({"type_id": remembered})
+                type_id = self.item_combo.currentData()
+        if type_id is None:
             return
         if self.background_tasks.is_active("industry_plan"):
             self._calculation_pending = True

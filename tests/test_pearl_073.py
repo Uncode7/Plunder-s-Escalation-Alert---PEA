@@ -12,16 +12,16 @@ def source(rel: str) -> str:
 
 
 def test_073_version_identity() -> None:
-    assert '__version__ = "1.1.0"' in source("app/__init__.py")
-    assert "PEARL/1.1.0" in source("app/universe.py")
-    assert "PEARL/1.1.0" in source("app/map_live_data.py")
-    assert "PEARL/1.1.0" in source("app/killfeed.py")
-    assert "PEARL 1.1.0" in source("build_exe.bat")
+    assert '__version__ = "1.1.8"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/map_live_data.py")
+    assert "user_agent(" in source("app/killfeed.py")
+    assert "PEARL 1.1.8" in source("build_exe.bat")
 
 
 def test_073_browser_profile_is_local_and_separate_from_pearl_config() -> None:
     helper = source("app/pathfinder_webview.py")
-    assert 'BROWSER_PROFILE_FOLDER = "PEARL-Pathfinder-WebView2"' in helper
+    assert "BROWSER_PROFILE_FOLDER = PATHFINDER_PROFILE_FOLDER" in helper
     assert 'BROWSER_PROFILE_NAME = "PathfinderProfile"' in helper
     assert 'os.getenv("LOCALAPPDATA")' in helper
     assert 'os.getenv("APPDATA")' not in helper

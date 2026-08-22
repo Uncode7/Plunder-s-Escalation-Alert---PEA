@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
 from .app_paths import update_state_path
+from .runtime_profile import user_agent
 
 GITHUB_OWNER = "Uncode7"
 GITHUB_REPOSITORY = "Plunder-s-Escalation-Alert---PEA"
@@ -23,7 +24,7 @@ GITHUB_RELEASES_URL = f"{GITHUB_REPOSITORY_URL}/releases"
 GITHUB_RELEASES_API_URL = (
     f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPOSITORY}/releases"
 )
-UPDATE_USER_AGENT = "PEARL updater"
+UPDATE_USER_AGENT = user_agent("updater")
 SEMVER_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 
 

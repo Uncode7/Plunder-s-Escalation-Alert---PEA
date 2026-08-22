@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..ui_widgets import NoWheelComboBox, NoWheelDoubleSpinBox, NoWheelSpinBox
 from .data import MapDataRepository
 from .static_markers import ice_systems, jove_observatory_systems
 from .markers import (
@@ -66,19 +67,10 @@ ROLE_NAME = 0
 ROLE_KIND = 1
 
 
-class NoWheelComboBox(QComboBox):
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
 
 
-class NoWheelSpinBox(QSpinBox):
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
 
 
-class NoWheelDoubleSpinBox(QDoubleSpinBox):
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
 
 
 class InteractiveMapView(QGraphicsView):
@@ -1177,18 +1169,17 @@ class MapToolWidget(QWidget):
             (self.region_combo.fontMetrics().horizontalAdvance(name) for name in region_names),
             default=120,
         )
-        region_combo_width = max(220, min(320, longest_region + 56))
+        region_combo_width = max(440, min(560, longest_region + 120))
         # This toolbar is reparented into MainWindow.  A mere minimum width can
         # still be violated when the parent layout compresses the embedded
         # toolbar, which is why 1.0.12 could show only "Tener".  Make the
         # selector genuinely fixed and give the toolbar its own minimum hint.
         self.region_combo.setFixedWidth(region_combo_width)
-        self.region_combo.setMinimumContentsLength(14)
+        self.region_combo.setMinimumContentsLength(28)
         self.region_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.region_combo.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.search_edit = QLineEdit()
-        self.search_edit.setMinimumWidth(78)
-        self.search_edit.setMaximumWidth(180)
+        self.search_edit.setFixedWidth(190)
         completer = QCompleter(sorted(self.data.systems, key=str.casefold), self.search_edit)
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
@@ -1212,15 +1203,17 @@ class MapToolWidget(QWidget):
         toolbar.addWidget(self.universe_button)
         toolbar.addWidget(self.region_label)
         toolbar.addWidget(self.region_combo)
+        # Region stays anchored on the left; the remaining map actions use the
+        # free toolbar space and sit closer to the help control on the right.
+        toolbar.addStretch(1)
         toolbar.addWidget(self.search_edit)
         toolbar.addWidget(self.search_button)
         toolbar.addWidget(self.fit_button)
         toolbar.addWidget(self.refresh_button)
-        toolbar.addStretch(1)
+        toolbar.addSpacing(10)
         toolbar.addWidget(self.map_help_button)
-        # Reserve enough space for the non-collapsible region selector plus the
-        # compact search/actions.  This survives the later MainWindow reparent.
-        self.toolbar_widget.setMinimumWidth(region_combo_width + 430)
+        # Reserve enough space after MainWindow reparents this toolbar.
+        self.toolbar_widget.setMinimumWidth(region_combo_width + 500)
         self.toolbar_widget.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
         root.addWidget(self.toolbar_widget)
 

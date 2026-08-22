@@ -33,6 +33,7 @@ from .industry_mining_logic import (
     MiningPlan,
     MiningPlanRow,
     build_mining_plan,
+    classify_source,
     effective_outputs,
     gas_decompression_efficiency,
     processing_skill_name,
@@ -76,6 +77,8 @@ class IndustryMiningWidget(QWidget):
         self._material_names: dict[int, str] = {}
         self._family_variants: dict[str, tuple[ReprocessingSource, ...]] = {}
         self._source_yields: dict[int, float] = {}
+        self._mining_product_cache: dict[int, tuple[str, str]] = {}
+        self._storage_buttons: dict[str, QPushButton] = {}
         self._refresh_pending = False
         self._generation = 0
 
@@ -118,6 +121,21 @@ class IndustryMiningWidget(QWidget):
         top_layout.setColumnStretch(1, 2)
         top_layout.setColumnStretch(3, 3)
         root.addWidget(top)
+
+        self.storage_group = QGroupBox(self)
+        storage_layout = QGridLayout(self.storage_group)
+        storage_layout.setContentsMargins(7, 6, 7, 6)
+        storage_layout.setHorizontalSpacing(7)
+        storage_layout.setVerticalSpacing(5)
+        self.storage_hint_label = QLabel()
+        self.storage_hint_label.setWordWrap(True)
+        storage_layout.addWidget(self.storage_hint_label, 0, 0, 1, 4)
+        for column, code in enumerate(self.RESOURCE_ORDER):
+            button = QPushButton()
+            button.clicked.connect(lambda _checked=False, kind=code: self._open_storage_locations(kind))
+            storage_layout.addWidget(button, 1, column)
+            self._storage_buttons[code] = button
+        root.addWidget(self.storage_group)
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
@@ -205,6 +223,9 @@ class IndustryMiningWidget(QWidget):
         self.space_combo.blockSignals(False)
         self.reprocessing_station_label.setText(self.tr("industrial_mining_reprocessing_station"))
         self.copy_button.setText(self.tr("industrial_mining_copy"))
+        self.storage_group.setTitle(self.tr("industrial_mining_storage_group"))
+        self.storage_hint_label.setText(self.tr("industrial_mining_storage_hint"))
+        self._refresh_storage_buttons()
         self.tabs.setTabText(self.tabs.indexOf(self.plan_page), self.tr("industrial_mining_plan_tab"))
         self.tabs.setTabText(self.tabs.indexOf(self.source_page), self.tr("industrial_mining_acquisition_tab"))
         self.acquisition_table.setHorizontalHeaderLabels([
@@ -261,6 +282,218 @@ class IndustryMiningWidget(QWidget):
         if self.reprocessing_station_combo.count() > 0:
             self.config.set("industry_station_profile_reprocessing", str(self.reprocessing_station_combo.currentData() or ""))
 
+    @staticmethod
+    def _storage_key(kind: str) -> str:
+        return f"industry_mining_storage_locations_{str(kind)}"
+
+    def _selected_storage_locations(self, kind: str) -> tuple[int, ...]:
+        raw = self.config.get(self._storage_key(kind), [])
+        if not isinstance(raw, list):
+            return ()
+        values: list[int] = []
+        for value in raw:
+            try:
+                location_id = int(value or 0)
+            except (TypeError, ValueError):
+                continue
+            if location_id > 0 and location_id not in values:
+                values.append(location_id)
+        return tuple(values)
+
+    def _refresh_storage_buttons(self) -> None:
+        labels = {
+            "asteroid": "industrial_mining_storage_asteroid",
+            "moon": "industrial_mining_storage_moon",
+            "ice": "industrial_mining_storage_ice",
+            "gas": "industrial_mining_storage_gas",
+        }
+        names = self.production.inventory_location_names()
+        for kind, button in self._storage_buttons.items():
+            selected = self._selected_storage_locations(kind)
+            if selected:
+                button.setText(self.tr(labels[kind], count=len(selected)))
+                button.setToolTip("\n".join(names.get(location_id, str(location_id)) for location_id in selected))
+            else:
+                button.setText(self.tr("industrial_mining_storage_auto", category=self.tr(f"industrial_mining_{kind}")))
+                button.setToolTip(self.tr("industrial_mining_storage_auto_tooltip"))
+
+    def _mining_product_catalog(self) -> dict[int, tuple[str, str]]:
+        if self._mining_product_cache or not self.production.database.is_ready():
+            return self._mining_product_cache
+        catalog: dict[int, tuple[str, str]] = {}
+        for product in self.production.database.mining_products():
+            pseudo = ReprocessingSource(
+                type_id=int(product.type_id), name=str(product.name),
+                group_name=str(product.group_name), category_name=str(product.category_name),
+                market_path=str(product.market_path), portion_size=1, volume=0.0, outputs=(),
+            )
+            kind = classify_source(pseudo)
+            if kind:
+                catalog[int(product.type_id)] = (kind, str(product.name))
+        self._mining_product_cache = catalog
+        return catalog
+
+    def _gas_asset_catalog(self) -> dict[int, str]:
+        result: dict[int, str] = {}
+        plan = self.production.current_plan()
+        requirements, kinds = self._requirements(plan)
+        for type_id, kind in kinds.items():
+            if kind != "gas":
+                continue
+            product = self.production.database.product(int(type_id))
+            name = str(product.name if product is not None else type_id)
+            result[int(type_id)] = name
+            compressed = self.production.database.type_id_by_name(f"Compressed {name}")
+            if compressed:
+                result[int(compressed)] = f"Compressed {name}"
+        return result
+
+    def _location_category_summary(self, kind: str, quantities: dict[int, int]) -> tuple[int, str]:
+        items: list[tuple[str, int]] = []
+        if kind == "gas":
+            catalog = {type_id: ("gas", name) for type_id, name in self._gas_asset_catalog().items()}
+        else:
+            catalog = self._mining_product_catalog()
+        total = 0
+        for type_id, quantity in quantities.items():
+            entry = catalog.get(int(type_id))
+            if entry is None or entry[0] != kind or int(quantity) <= 0:
+                continue
+            total += int(quantity)
+            items.append((entry[1], int(quantity)))
+        items.sort(key=lambda item: item[0].casefold())
+        summary = "; ".join(f"{name}: {self._number(quantity)}" for name, quantity in items[:8])
+        if len(items) > 8:
+            summary += self.tr("industrial_mining_storage_more", count=len(items) - 8)
+        return total, summary
+
+    def _open_storage_locations(self, kind: str) -> None:
+        inventory = self.production.inventory_by_location()
+        names = self.production.inventory_location_names()
+        dialog = QDialog(self)
+        dialog.setModal(False)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dialog.setWindowTitle(self.tr("industrial_mining_storage_title", category=self.tr(f"industrial_mining_{kind}")))
+        dialog.resize(900, 560)
+        layout = QVBoxLayout(dialog)
+        hint = QLabel(self.tr("industrial_mining_storage_dialog_hint"))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        selected = set(self._selected_storage_locations(kind))
+        # Show every physical Industrialist location we know about, not only
+        # locations that currently contain assets.  Asset-bearing locations are
+        # still sorted first below, which makes the useful mining depots obvious
+        # while retaining zero-stock configured stations as valid choices.
+        available_ids = set(int(value) for value in inventory)
+        for profile in self.production.station_profiles():
+            try:
+                location_id = int(profile.get("location_id", 0) or 0)
+            except (TypeError, ValueError):
+                location_id = 0
+            if location_id <= 0:
+                continue
+            available_ids.add(location_id)
+            profile_name = str(profile.get("name", "") or "").strip()
+            if profile_name:
+                names.setdefault(location_id, profile_name)
+        rows: list[tuple[int, str, int, str]] = []
+        for location_id in available_ids:
+            quantities = inventory.get(int(location_id), {})
+            total, summary = self._location_category_summary(kind, quantities)
+            rows.append((int(location_id), names.get(int(location_id), str(location_id)), total, summary))
+        rows.sort(key=lambda row: (0 if row[2] > 0 else 1, row[1].casefold()))
+        table = QTableWidget(len(rows), 3)
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setHorizontalHeaderLabels([
+            self.tr("industrial_mining_storage_use"),
+            self.tr("industrial_mining_storage_location"),
+            self.tr("industrial_mining_storage_detected"),
+        ])
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        for row_index, (location_id, name, total, summary) in enumerate(rows):
+            check = QTableWidgetItem()
+            check.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsSelectable)
+            check.setCheckState(Qt.CheckState.Checked if location_id in selected else Qt.CheckState.Unchecked)
+            check.setData(Qt.ItemDataRole.UserRole, location_id)
+            location_item = QTableWidgetItem(name)
+            detected = summary or self.tr("industrial_mining_storage_none")
+            detected_item = QTableWidgetItem(detected)
+            detected_item.setToolTip(detected)
+            if total > 0:
+                for item in (check, location_item, detected_item):
+                    item.setBackground(QColor("#173d2a"))
+                location_item.setForeground(QColor("#b7f5cb"))
+            table.setItem(row_index, 0, check)
+            table.setItem(row_index, 1, location_item)
+            table.setItem(row_index, 2, detected_item)
+        layout.addWidget(table, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+
+        def apply() -> None:
+            values: list[int] = []
+            for row_index in range(table.rowCount()):
+                item = table.item(row_index, 0)
+                if item is not None and item.checkState() == Qt.CheckState.Checked:
+                    values.append(int(item.data(Qt.ItemDataRole.UserRole) or 0))
+            self.config.set(self._storage_key(kind), [value for value in values if value > 0])
+            self._refresh_storage_buttons()
+            self.refresh_from_production(show_progress=True)
+            dialog.accept()
+
+        buttons.accepted.connect(apply)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.show()
+        dialog.raise_()
+
+    def _inventory_for_sources(
+        self, sources: list[ReprocessingSource], legacy_owned: dict[int, int],
+        by_location: dict[int, dict[int, int]] | None = None,
+        selections: dict[str, tuple[int, ...]] | None = None,
+    ) -> dict[int, int]:
+        by_location = by_location if by_location is not None else self.production.inventory_by_location()
+        selections = selections or {}
+        result: dict[int, int] = {}
+        for source in sources:
+            kind = classify_source(source)
+            selected = selections.get(kind, self._selected_storage_locations(kind)) if kind else ()
+            if selected:
+                result[int(source.type_id)] = sum(
+                    max(0, int(by_location.get(location_id, {}).get(int(source.type_id), 0) or 0))
+                    for location_id in selected
+                )
+            else:
+                result[int(source.type_id)] = max(0, int(legacy_owned.get(int(source.type_id), 0) or 0))
+        return result
+
+    def _gas_inventory(
+        self, gas_requirements: dict[int, int], legacy_owned: dict[int, int],
+        by_location: dict[int, dict[int, int]] | None = None,
+        selected: tuple[int, ...] | None = None,
+    ) -> dict[int, int]:
+        selected = self._selected_storage_locations("gas") if selected is None else selected
+        if not selected:
+            return dict(legacy_owned)
+        by_location = by_location if by_location is not None else self.production.inventory_by_location()
+        result: dict[int, int] = {}
+        for type_id in gas_requirements:
+            product = self.production.database.product(int(type_id))
+            name = str(product.name if product is not None else type_id)
+            ids = [int(type_id)]
+            compressed = self.production.database.type_id_by_name(f"Compressed {name}")
+            if compressed:
+                ids.append(int(compressed))
+            for asset_id in ids:
+                result[asset_id] = sum(
+                    max(0, int(by_location.get(location_id, {}).get(asset_id, 0) or 0))
+                    for location_id in selected
+                )
+        return result
+
     def _selected_profile(self) -> dict[str, object]:
         profile_id = str(self.reprocessing_station_combo.currentData() or "")
         profiles = self.production.station_profiles()
@@ -285,6 +518,7 @@ class IndustryMiningWidget(QWidget):
         self.refresh_from_production(show_progress=self.production.last_plan_update_user_visible())
 
     def _background_inventory_changed(self) -> None:
+        self._refresh_storage_buttons()
         self.refresh_from_production(show_progress=False)
 
     def _skill_level_from(self, skill_levels: dict[int, int], name: str | None) -> int:
@@ -372,7 +606,7 @@ class IndustryMiningWidget(QWidget):
 
     def _gas_rows(
         self, gas_requirements: dict[int, int], owned: dict[int, int], profile: dict[str, object],
-        skill_levels: dict[int, int], selected_space: str,
+        skill_levels: dict[int, int], selected_space: str, *, deduct_raw_owned: bool = False,
     ) -> tuple[MiningPlanRow, ...]:
         if not gas_requirements:
             return ()
@@ -386,12 +620,16 @@ class IndustryMiningWidget(QWidget):
             raw_owned = max(0, int(owned.get(int(type_id), 0) or 0))
             compressed_id = self.production.database.type_id_by_name(f"Compressed {name}")
             compressed_owned = max(0, int(owned.get(int(compressed_id or 0), 0) or 0))
+            raw_credit = raw_owned if deduct_raw_owned else 0
+            after_raw = max(0, int(required) - raw_credit)
             compressed_usable = int(math.floor(compressed_owned * efficiency + 1e-12))
-            # Production already deducted raw gas from build_quantity, so the
-            # requirement received here is the remaining raw gas. Compressed
-            # stock is then converted through the real decompression efficiency.
-            after_compressed = max(0, int(required) - compressed_usable)
-            # If the player will compress newly harvested gas for transport, mine
+            # Production's normal material warehouse has already deducted raw
+            # gas. Explicit Mining gas locations are an additional stock scope,
+            # so their raw gas is deducted here before compressed gas is
+            # converted through the real decompression efficiency.
+            after_compressed = max(0, after_raw - compressed_usable)
+            usable_compressed_credit = min(after_raw, compressed_usable)
+            # If newly harvested gas will be compressed for transport, mine
             # enough to survive decompression loss at the selected refinery.
             to_collect = int(math.ceil(after_compressed / max(0.01, efficiency) - 1e-12)) if after_compressed else 0
             availability, note = self._gas_availability(name, selected_space)
@@ -399,8 +637,11 @@ class IndustryMiningWidget(QWidget):
                 source_type_id=int(type_id), name=name, variant_name=name, resource_kind="gas",
                 availability=availability, availability_note=note, portion_size=1,
                 volume=float(product and 0.0 or 0.0), yield_fraction=efficiency,
-                owned_units=raw_owned + compressed_owned,
-                used_owned_units=min(int(required), raw_owned + compressed_usable),
+                # Gas stock is displayed in usable raw-equivalent units.  A
+                # compressed unit therefore contributes only what decompression
+                # yields at the selected structure/skill, unlike ore/ice/moon.
+                owned_units=raw_owned + compressed_usable,
+                used_owned_units=min(int(required), raw_credit + usable_compressed_credit),
                 mine_units=to_collect, owned_batches=0, mine_batches=to_collect,
                 outputs=((int(type_id), 1),),
                 # Keep the raw requirement here so an out-of-region gas also
@@ -426,7 +667,9 @@ class IndustryMiningWidget(QWidget):
         selected_space = str(self.space_combo.currentData() or "all")
         profile = dict(self._selected_profile())
         skill_levels = self.production.current_skill_levels()
-        owned = self.production.current_inventory_quantities()
+        legacy_owned = self.production.current_inventory_quantities()
+        inventory_snapshot = self.production.inventory_by_location()
+        storage_selections = {kind: self._selected_storage_locations(kind) for kind in self.RESOURCE_ORDER}
         overrides = self._variant_overrides()
         self._material_names = {}
         for material_id in requirements:
@@ -445,6 +688,12 @@ class IndustryMiningWidget(QWidget):
 
         def work() -> tuple[int, MiningPlan, dict[str, tuple[ReprocessingSource, ...]], dict[int, float]]:
             sources = self.production.database.reprocessing_sources_for_materials(ore_requirements)
+            owned = self._inventory_for_sources(
+                sources, legacy_owned, inventory_snapshot, storage_selections
+            )
+            gas_owned = self._gas_inventory(
+                gas_requirements, legacy_owned, inventory_snapshot, storage_selections.get("gas", ())
+            )
             family_variants = variants_by_family(sources)
             source_yields: dict[int, float] = {}
 
@@ -462,7 +711,10 @@ class IndustryMiningWidget(QWidget):
                 ore_requirements, sources, owned, yield_for, material_kinds=ore_kinds,
                 selected_space=selected_space, variant_overrides=overrides, progress=report,
             )
-            gas_rows = self._gas_rows(gas_requirements, owned, profile, skill_levels, selected_space)
+            gas_rows = self._gas_rows(
+                gas_requirements, gas_owned, profile, skill_levels, selected_space,
+                deduct_raw_owned=bool(storage_selections.get("gas")),
+            )
             plan = MiningPlan(rows=tuple(plan.rows) + tuple(gas_rows), remaining_materials=plan.remaining_materials)
             for values in family_variants.values():
                 for source in values:
