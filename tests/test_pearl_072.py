@@ -27,11 +27,11 @@ def details(name: str, system_id: int, x_ly: float, security: float) -> tuple[st
 
 
 def test_072_version_identity() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/map_live_data.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
-    assert "PEARL 1.0.6" in source("build_exe.bat")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/map_live_data.py")
+    assert "user_agent(" in source("app/killfeed.py")
+    assert "PEARL 1.1.10" in source("build_exe.bat")
 
 
 def test_routes_are_transient_by_default_but_can_be_persisted() -> None:
@@ -111,7 +111,7 @@ def test_lite_mode_is_persistent_and_reduces_active_polling() -> None:
     pathfinder = source("app/pathfinder_widget.py")
     assert '"lite_mode": False' in config
     assert "self.lite_mode_checkbox.toggled.connect(self.on_lite_mode_toggled)" in main
-    assert "interval_ms=2_000 if self._lite_mode else 750" in main
+    assert "interval_ms=500 if self._lite_mode else 100" in main
     assert "60_000 if self._lite_mode else 30_000" in main
     assert "45_000 if self._lite_mode else 10_000" in main
     assert "self.animation_timer.stop()" in map_widget

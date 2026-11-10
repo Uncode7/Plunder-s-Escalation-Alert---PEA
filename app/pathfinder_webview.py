@@ -10,7 +10,9 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 
-BROWSER_PROFILE_FOLDER = "PEARL-Pathfinder-WebView2"
+from .runtime_profile import PATHFINDER_PROFILE_FOLDER
+
+BROWSER_PROFILE_FOLDER = PATHFINDER_PROFILE_FOLDER
 BROWSER_PROFILE_NAME = "PathfinderProfile"
 
 

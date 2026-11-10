@@ -3,7 +3,6 @@ from __future__ import annotations
 import html
 import logging
 import json
-import locale
 import re
 import time
 import uuid
@@ -15,8 +14,8 @@ from typing import Callable, Iterable
 
 LOGGER = logging.getLogger(__name__)
 
-from PySide6.QtCore import QByteArray, QEvent, QLocale, QMetaObject, QThread, QTimer, Qt, QUrl
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QDesktopServices, QIcon
+from PySide6.QtCore import QByteArray, QEvent, QMetaObject, QThread, QTimer, Qt, QUrl
+from PySide6.QtGui import QAction, QCloseEvent, QColor, QDesktopServices, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -70,6 +69,7 @@ from .autostart import set_start_with_windows
 from .chatlogs import (
     ChatMessage,
     discover_channels,
+    discover_channels_and_characters,
     discover_character_names,
     find_chatlogs_directory,
     is_private_chat_log,
@@ -109,6 +109,11 @@ from .mail_sync import (
     find_latest_complete_mail_sync,
 )
 from .matcher import MANUAL_REGION, AlertMatcher, MatchResult, SystemMatch
+from .location_escalation_import import (
+    location_clipboard_preview_rows,
+    location_row_identity,
+    parse_locations_clipboard,
+)
 from .preview_tool import PreviewToolWidget, WindowsApi
 from .map_tool.widget import MapToolWidget
 from .map_live_data import LiveMapDataClient, METRIC_KEYS
@@ -163,212 +168,28 @@ from .update_manager import (
     fetch_latest_stable_release,
     is_newer_version,
 )
+from .localization import detect_language, is_primary_region
+from .market_logic import (
+    alert_keywords,
+    market_reply_action,
+    message_marks_offer_unavailable,
+    message_selects_offer,
+    offer_reply_quantities,
+    should_mark_offer_outdated,
+    split_lines,
+)
+from .navigation_helpers import find_route_segment
+from .runtime_profile import PRODUCT_DISPLAY_NAME, PRODUCT_NAME
+from .ui_theme import application_stylesheet
+from .ui_widgets import ClickOnlyComboBox, CompactStatusLabel
 
-APP_TITLE = "PEARL - Plunder's Escalation Alerts, Routes and Locals"
+APP_TITLE = PRODUCT_DISPLAY_NAME
 DONATE_URL = "https://zkillboard.com/character/2116662655/"
 SDE_DOWNLOAD_ESTIMATE = "100-150 MB"
 HISTORY_MIN_CONTENT_HEIGHT = 520
 MY_ESCALATIONS_MIN_CONTENT_HEIGHT = 560
 NAVIGATION_MIN_CONTENT_HEIGHT = 0
 APP_UPDATE_CACHE_SECONDS = 3 * 60 * 60
-
-
-def split_lines(text: str) -> list[str]:
-    values: list[str] = []
-    for line in text.replace(",", "\n").replace(";", "\n").splitlines():
-        value = line.strip()
-        if value and value not in values:
-            values.append(value)
-    return values
-
-
-def alert_keywords(text: str) -> list[str]:
-    return [
-        value for value in split_lines(text)
-        if value.casefold() not in {"motd", "wtb"}
-    ]
-
-
-def message_marks_offer_unavailable(text: str, system: str, seller: str) -> bool:
-    """Match short market replies such as "WSK x" or "Seller Name x"."""
-    return message_selects_offer(text, system, seller, (system,))
-
-
-def offer_reply_quantities(
-    text: str,
-    seller: str,
-    offered_systems: Iterable[str],
-) -> dict[str, int]:
-    """Return how many units a market reply selects for each offered system.
-
-    ``SYSTEM x`` selects one repeated offer, while ``SYSTEM x2`` or ``2x SYSTEM``
-    selects two. A seller-name reply without a system keeps the legacy behavior and
-    selects every unit in that offer.
-    """
-    normalized = text.casefold()
-    if not re.search(r"(?<!\w)(?:x\s*\d{0,2}|\d{1,2}\s*x)(?!\w)", text, re.IGNORECASE):
-        return {}
-    offered = [str(value).upper() for value in offered_systems]
-    available_counts: dict[str, int] = {}
-    for value in offered:
-        available_counts[value] = available_counts.get(value, 0) + 1
-
-    tokens = list(re.finditer(r"[A-Z0-9-]{3,}", text.upper()))
-    referenced: dict[str, int] = {}
-    for token_match in tokens:
-        token = token_match.group(0)
-        matches = [system for system in available_counts if system.startswith(token)]
-        if len(matches) != 1:
-            continue
-        system = matches[0]
-        before = text[max(0, token_match.start() - 10):token_match.start()]
-        after = text[token_match.end():token_match.end() + 10]
-        quantity = 1
-        before_match = re.search(r"(?:^|[\s,;])(\d{1,2})\s*x?\s*$", before, re.IGNORECASE)
-        after_match = re.search(r"^\s*x\s*(\d{1,2})?", after, re.IGNORECASE)
-        if after_match:
-            quantity = int(after_match.group(1) or 1)
-        elif before_match and re.search(r"x", before, re.IGNORECASE):
-            quantity = int(before_match.group(1))
-        referenced[system] = min(
-            available_counts[system],
-            referenced.get(system, 0) + max(1, quantity),
-        )
-
-    if referenced:
-        if len(referenced) == 1:
-            global_quantity = re.search(r"(?<!\w)x\s*(\d{1,2})(?!\w)", text, re.IGNORECASE)
-            if global_quantity:
-                system = next(iter(referenced))
-                referenced[system] = min(available_counts[system], int(global_quantity.group(1)))
-        return referenced
-
-    seller_name = seller.strip().casefold()
-    if seller_name and seller_name in normalized:
-        return dict(available_counts)
-    return {}
-
-
-def message_selects_offer(
-    text: str,
-    system: str,
-    seller: str,
-    offered_systems: Iterable[str],
-) -> bool:
-    return offer_reply_quantities(text, seller, offered_systems).get(system.upper(), 0) > 0
-
-
-def market_reply_action(
-    text: str,
-    author: str,
-    buyer_characters: Iterable[str],
-    system: str,
-    seller: str,
-    offered_systems: Iterable[str],
-) -> str:
-    if not message_selects_offer(text, system, seller, offered_systems):
-        return ""
-    buyers = {
-        str(character).strip().casefold()
-        for character in buyer_characters
-        if str(character).strip()
-    }
-    return "purchased" if author.strip().casefold() in buyers else "unavailable"
-
-
-def should_mark_offer_outdated(
-    previous_channel: str,
-    previous_seller: str,
-    previous_state: str,
-    new_channel: str,
-    new_seller: str,
-) -> bool:
-    return (
-        previous_state == "ready"
-        and previous_channel == new_channel
-        and bool(new_seller.strip())
-        and previous_seller.strip().casefold() == new_seller.strip().casefold()
-    )
-
-
-def find_route_segment(
-    route_systems: Iterable[str],
-    leg_distances: Iterable[float],
-    origin: str,
-    destination: str,
-) -> tuple[int, int, tuple[float, ...]] | None:
-    systems = [str(system).upper() for system in route_systems]
-    legs = [float(distance) for distance in leg_distances]
-    start_name = origin.strip().upper()
-    end_name = destination.strip().upper()
-    for start in range(len(systems) - 1):
-        if systems[start] != start_name:
-            continue
-        for end in range(start + 1, len(systems)):
-            if systems[end] != end_name:
-                continue
-            segment = tuple(legs[start:end])
-            if len(segment) == end - start:
-                return start, end, segment
-    return None
-
-
-def detect_language() -> str:
-    try:
-        system_name = QLocale.system().name() or locale.getdefaultlocale()[0] or "en"
-    except Exception:  # noqa: BLE001
-        system_name = "en"
-    normalized = system_name.replace("_", "-").casefold()
-    if normalized.startswith("pt"):
-        return "pt-BR"
-    if normalized.startswith("zh"):
-        return "zh-CN"
-    for code in ("es", "de", "ru", "fr", "it"):
-        if normalized.startswith(code):
-            return code
-    return "en"
-
-
-class ClickOnlyComboBox(QComboBox):
-    """Prevent accidental value changes while the user scrolls the page."""
-
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
-
-
-class CompactStatusLabel(QLabel):
-    """Stable one-line status label that never resizes the route sidebar."""
-
-    def __init__(self, max_chars: int = 10, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.max_chars = max(1, int(max_chars))
-        self._full_status_text = ""
-        self.setWordWrap(False)
-
-    def setText(self, text: str) -> None:  # type: ignore[override]
-        full = str(text or "")
-        self._full_status_text = full
-        compact = " ".join(full.split())
-        shown = compact if len(compact) <= self.max_chars else compact[: self.max_chars].rstrip() + "..."
-        super().setText(shown)
-        if full:
-            safe = html.escape(full).replace(chr(10), "<br>")
-            self.setToolTip(f'<qt><div style="white-space:normal; width:360px;">{safe}</div></qt>')
-        else:
-            self.setToolTip("")
-
-    def fullText(self) -> str:
-        return self._full_status_text
-
-
-def is_primary_region(region: str) -> bool:
-    """Hide wormhole/Jove-style code regions from the normal region list."""
-    compact = region.strip()
-    return not bool(
-        re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)+", compact)
-        or re.fullmatch(r"[A-Z]-R\d{5}", compact)
-        or re.fullmatch(r"ADR\d+", compact)
-    )
 
 
 class MainWindow(QMainWindow):
@@ -388,11 +209,14 @@ class MainWindow(QMainWindow):
         self.universe = UniverseDatabase()
         self.live_map_client = LiveMapDataClient()
         self._live_map_metrics: dict[str, dict[str, dict[str, object]]] = {}
+        self._live_incursions: list[dict[str, object]] = []
+        self._metaliminal_storms: list[dict[str, object]] = []
         self._wormhole_connections: list[dict[str, object]] = []
         self._pathfinder_connections: list[dict[str, object]] = []
         self._pathfinder_snapshot: dict[str, object] = {}
         self.sound_manager = SoundManager()
         self.background_tasks = BackgroundTaskHub(runtime_marker)
+        self._chat_character_names_cache: list[str] = []
         self.channels: dict[str, Path] = {}
         self.chatlogs_dir: Path | None = None
         self.channel_sound_widgets: dict[str, dict[str, object]] = {}
@@ -408,6 +232,8 @@ class MainWindow(QMainWindow):
         # the actual channel/region choices remain persisted by ConfigStore.
         self._market_setup_channel_dialog_pending = False
         self._market_setup_waiting_for_target = False
+        self._start_monitor_after_chat_discovery = False
+        self._chatlog_discovery_ready = False
         self.monitor_thread: QThread | None = None
         self.monitor_worker: ChatMonitorWorker | None = None
         self.quitting = False
@@ -478,6 +304,20 @@ class MainWindow(QMainWindow):
         self._loading_buyer_characters = False
         self._loading_channels = False
         self._loading_intel_channels = False
+        self._intel_channels_populated = False
+        self._initial_map_layout_applied = False
+        stored_splitters = self.config.get("ui_splitter_sizes", {})
+        self._startup_saved_splitter_names: set[str] = set()
+        if isinstance(stored_splitters, dict):
+            for splitter_name, raw_sizes in stored_splitters.items():
+                if not isinstance(raw_sizes, list) or not raw_sizes:
+                    continue
+                try:
+                    sizes = [max(0, int(value)) for value in raw_sizes]
+                except (TypeError, ValueError):
+                    continue
+                if sum(sizes) > 0:
+                    self._startup_saved_splitter_names.add(str(splitter_name))
         self._loading_intel_characters = False
         self._loading_my_escalations = False
         self._loading_navigation_ui = False
@@ -551,6 +391,22 @@ class MainWindow(QMainWindow):
         self._layout_save_timer.setSingleShot(True)
         self._layout_save_timer.setInterval(350)
         self._layout_save_timer.timeout.connect(self._save_ui_layout_state)
+        self._intel_autosave_timer = QTimer(self)
+        self._intel_autosave_timer.setSingleShot(True)
+        self._intel_autosave_timer.setInterval(300)
+        self._intel_autosave_timer.timeout.connect(self._save_intel_settings_automatic)
+        # Runtime Intel events can arrive in bursts. Persistence is batched so
+        # sound/animation/history updates never wait on synchronous JSON writes.
+        self._intel_runtime_persist_timer = QTimer(self)
+        self._intel_runtime_persist_timer.setSingleShot(True)
+        self._intel_runtime_persist_timer.setInterval(250)
+        self._intel_runtime_persist_timer.timeout.connect(self.config.save)
+        self._intel_map_refresh_timer = QTimer(self)
+        self._intel_map_refresh_timer.setSingleShot(True)
+        self._intel_map_refresh_timer.setInterval(16)
+        self._intel_map_refresh_timer.timeout.connect(
+            lambda: self.map_tool.sync_dynamic_state(force=True)
+        )
         self._detached_geometry_save_timer = QTimer(self)
         self._detached_geometry_save_timer.setSingleShot(True)
         self._detached_geometry_save_timer.setInterval(350)
@@ -790,6 +646,60 @@ class MainWindow(QMainWindow):
         self.config.data["ui_splitter_sizes"] = splitters
         self.config.data["ui_responsive_scale"] = round(self._last_responsive_scale, 4)
         self.config.save()
+
+    def _has_saved_splitter_layout(self, name: str, count: int) -> bool:
+        # Use the startup snapshot rather than the live config. Generic
+        # save_settings() can run before the user ever opens the map tab and
+        # must not turn Qt's temporary hidden-tab geometry into a user choice.
+        if name not in getattr(self, "_startup_saved_splitter_names", set()):
+            return False
+        stored = self.config.get("ui_splitter_sizes", {})
+        if not isinstance(stored, dict):
+            return False
+        values = stored.get(name)
+        return isinstance(values, list) and len(values) == count
+
+    def _apply_initial_map_splitter_defaults(self) -> None:
+        """Apply first-run map proportions only when no saved layout exists.
+
+        The map tab is built while hidden, so QSplitter can redistribute most
+        later width to its stretchable map child and leave the route panel
+        nearly collapsed. Apply proportions after the tab becomes visible.
+        Once persisted, the user's splitter sizes always win.
+        """
+        if self._initial_map_layout_applied:
+            return
+        if not all(hasattr(self, name) for name in (
+            "map_workspace_splitter", "map_routes_splitter", "map_feeds_splitter"
+        )):
+            return
+
+        changed = False
+        if not self._has_saved_splitter_layout("mapWorkspaceHorizontalSplitter", 2):
+            total = max(1, self.map_workspace_splitter.width(), sum(self.map_workspace_splitter.sizes()))
+            feeds = max(90, int(round(total * 0.15)))
+            feeds = min(feeds, max(1, total - 360))
+            self.map_workspace_splitter.setSizes([feeds, max(1, total - feeds)])
+            changed = True
+
+        if not self._has_saved_splitter_layout("mapRoutesHorizontalSplitter", 2):
+            total = max(1, self.map_routes_splitter.width(), sum(self.map_routes_splitter.sizes()))
+            panels = max(250, int(round(total * 0.29)))
+            panels = min(panels, max(1, total - 320))
+            self.map_routes_splitter.setSizes([max(1, total - panels), panels])
+            changed = True
+
+        if not self._has_saved_splitter_layout("mapFeedsVerticalSplitter", 2):
+            total = max(1, self.map_feeds_splitter.height(), sum(self.map_feeds_splitter.sizes()))
+            top = max(90, total // 2)
+            self.map_feeds_splitter.setSizes([top, max(90, total - top)])
+            changed = True
+
+        self._initial_map_layout_applied = True
+        if changed:
+            # Persist the healthy first-run proportions immediately. Any user
+            # drag afterwards is saved by splitterMoved as usual.
+            QTimer.singleShot(0, self._save_ui_layout_state)
 
     @staticmethod
     def _measurement_rect(rect) -> dict[str, int]:  # type: ignore[no-untyped-def]
@@ -1112,7 +1022,7 @@ class MainWindow(QMainWindow):
         root.setSpacing(6)
 
         title_row = QHBoxLayout()
-        self.app_title_label = QLabel(APP_TITLE)
+        self.app_title_label = QLabel(PRODUCT_NAME)
         self.app_title_label.setObjectName("appTitle")
         self.app_subtitle_label = QLabel(self.tr("app_subtitle"))
         self.app_subtitle_label.setObjectName("appSubtitle")
@@ -1295,7 +1205,7 @@ class MainWindow(QMainWindow):
         self.map_opacity_label = QLabel()
         self.map_opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self.map_opacity_slider.setRange(0, 100)
-        self.map_opacity_slider.setValue(int(self.config.get("detached_map_background_opacity", 82) or 82))
+        self.map_opacity_slider.setValue(self._saved_detached_map_background_opacity())
         self.map_opacity_slider.valueChanged.connect(self.on_detached_map_opacity_changed)
         self.map_always_top_checkbox = QCheckBox()
         self.map_always_top_checkbox.setChecked(bool(self.config.get("detached_map_always_on_top", False)))
@@ -1492,6 +1402,7 @@ class MainWindow(QMainWindow):
         )
         self.teamwork_tool.runChanged.connect(self._on_teamwork_run_changed)
         self.teamwork_tool.escalationChanged.connect(self._on_teamwork_escalation_changed)
+        self.teamwork_tool.archivedEscalations.connect(self._on_teamwork_escalations_archived)
         self.teamwork_tool.createEscalationRequested.connect(self._create_teamwork_escalation)
         self.teamwork_tool.destinationRequested.connect(self.map_set_destination_for_character)
         self.teamwork_tool.quickRouteRequested.connect(self._teamwork_quick_route)
@@ -1518,6 +1429,11 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.industrial_tabs, "")
         self.tabs.currentChanged.connect(self.on_main_tab_changed)
         try:
+            self.preview_tool.manager.activeClientChanged.connect(
+                self._on_preview_foreground_changed
+            )
+            # Native foreground/client events remain fallback synchronization
+            # paths for mouse/taskbar switches outside Preview hotkeys.
             self.preview_tool.manager.window_events.foregroundChanged.connect(
                 self._on_preview_foreground_changed
             )
@@ -1813,11 +1729,21 @@ class MainWindow(QMainWindow):
         central = self.centralWidget()
         if central is None:
             return
+        map_tool = getattr(self, "map_tool", None)
+        map_search_edit = getattr(map_tool, "search_edit", None)
+        map_region_combo = getattr(map_tool, "region_combo", None)
         for widget in central.findChildren(QLineEdit):
+            if widget is map_search_edit:
+                # MapTool owns this toolbar sizing contract.  Do not let the
+                # global flexible pass erase its deliberate search width.
+                continue
             widget.setMinimumWidth(0)
             widget.setSizePolicy(QSizePolicy.Policy.Expanding, widget.sizePolicy().verticalPolicy())
         for widget in central.findChildren(QComboBox):
-            if widget is self.language_combo:
+            if widget is self.language_combo or widget is map_region_combo:
+                # The map region selector is intentionally wide.  1.1.0's
+                # global pass reset it to zero after MapTool configured it,
+                # which is why only "Tener" remained visible in practice.
                 continue
             if widget is getattr(self, "navigation_origin_combo", None):
                 widget.setMinimumWidth(168)
@@ -2188,6 +2114,7 @@ class MainWindow(QMainWindow):
         ):
             editor.setMinimumHeight(90)
             editor.setMaximumHeight(125)
+            editor.textChanged.connect(self._queue_intel_settings_autosave)
         rules_layout.addWidget(self.intel_triggers_label, 0, 0)
         rules_layout.addWidget(self.intel_clear_label, 0, 1)
         rules_layout.addWidget(self.intel_ignore_label, 0, 2)
@@ -2212,11 +2139,11 @@ class MainWindow(QMainWindow):
         self.intel_sound_combo.currentIndexChanged.connect(
             self.update_intel_custom_sound_button
         )
+        self.intel_sound_combo.currentIndexChanged.connect(
+            self._queue_intel_settings_autosave
+        )
         self.intel_test_sound_button = QPushButton()
         self.intel_test_sound_button.clicked.connect(self.test_intel_sound)
-        self.intel_apply_button = QPushButton()
-        self.intel_apply_button.setObjectName("primaryButton")
-        self.intel_apply_button.clicked.connect(self.save_intel_settings)
         self.intel_extras_button = QToolButton()
         self.intel_extras_button.setText("⋯")
         self.intel_extras_button.setObjectName("compactGearButton")
@@ -2228,7 +2155,6 @@ class MainWindow(QMainWindow):
         controls.addWidget(self.intel_test_sound_button)
         controls.addWidget(self.intel_extras_button)
         controls.addStretch()
-        controls.addWidget(self.intel_apply_button)
         layout.addLayout(controls)
 
         # A deliberately unobtrusive extra: large fleet-count callouts can
@@ -2724,6 +2650,9 @@ class MainWindow(QMainWindow):
         self.manual_escalation_button.clicked.connect(
             self.add_manual_escalations_from_text
         )
+        self.locations_import_button = QPushButton()
+        self.locations_import_button.setObjectName("secondaryButton")
+        self.locations_import_button.clicked.connect(self.show_locations_import_dialog)
         self.manual_escalation_locations_edit.returnPressed.connect(
             self.add_manual_escalations_from_text
         )
@@ -2739,8 +2668,59 @@ class MainWindow(QMainWindow):
         manual_layout.addWidget(self.manual_escalation_locations_label)
         manual_layout.addWidget(self.manual_escalation_locations_edit, 1)
         manual_layout.addWidget(self.manual_escalation_button)
+        manual_layout.addWidget(self.locations_import_button)
         manual_layout.addWidget(self.manual_escalation_settings_button)
         layout.addWidget(self.manual_escalation_group)
+
+        self.locations_import_dialog = QDialog(self)
+        self.locations_import_dialog.setModal(False)
+        self.locations_import_dialog.resize(980, 520)
+        locations_import_layout = QVBoxLayout(self.locations_import_dialog)
+        self.locations_import_hint = QLabel()
+        self.locations_import_hint.setWordWrap(True)
+        locations_import_layout.addWidget(self.locations_import_hint)
+        # Keep the raw clipboard text as the import source, but show the user a
+        # proper column-based preview.  EVE labels may contain CJK characters
+        # and names of very different lengths, so a proportional/plain text
+        # preview quickly becomes unreadable even when the clipboard still has
+        # perfect tab delimiters.
+        self.locations_import_edit = QTextEdit()
+        self.locations_import_edit.setAcceptRichText(False)
+        self.locations_import_edit.hide()
+        self.locations_import_preview = QTableWidget(0, 9)
+        self.locations_import_preview.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.locations_import_preview.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.locations_import_preview.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.locations_import_preview.setAlternatingRowColors(True)
+        self.locations_import_preview.setWordWrap(False)
+        self.locations_import_preview.verticalHeader().setVisible(False)
+        self.locations_import_preview.installEventFilter(self)
+        preview_header = self.locations_import_preview.horizontalHeader()
+        preview_header.setStretchLastSection(False)
+        for column in range(9):
+            preview_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        preview_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        preview_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        preview_header.setSectionResizeMode(8, QHeaderView.ResizeMode.ResizeToContents)
+        locations_import_layout.addWidget(self.locations_import_preview, 1)
+        self.locations_import_status = QLabel()
+        self.locations_import_status.setWordWrap(True)
+        locations_import_layout.addWidget(self.locations_import_status)
+        locations_import_actions = QHBoxLayout()
+        self.locations_import_paste_button = QPushButton()
+        self.locations_import_paste_button.clicked.connect(self.paste_locations_clipboard)
+        self.locations_import_actions_spacer = QWidget()
+        self.locations_import_actions_spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.locations_import_add_button = QPushButton()
+        self.locations_import_add_button.setObjectName("primaryButton")
+        self.locations_import_add_button.clicked.connect(self.import_locations_clipboard)
+        self.locations_import_close_button = QPushButton()
+        self.locations_import_close_button.clicked.connect(self.locations_import_dialog.hide)
+        locations_import_actions.addWidget(self.locations_import_paste_button)
+        locations_import_actions.addWidget(self.locations_import_actions_spacer)
+        locations_import_actions.addWidget(self.locations_import_add_button)
+        locations_import_actions.addWidget(self.locations_import_close_button)
+        locations_import_layout.addLayout(locations_import_actions)
 
         self.manual_escalation_settings_dialog = QDialog(self)
         self.manual_escalation_settings_dialog.setModal(False)
@@ -5045,6 +5025,12 @@ class MainWindow(QMainWindow):
         return panel
 
     def _restore_live_map_state(self) -> None:
+        raw_incursions = self.config.get("map_incursions_cache", [])
+        if isinstance(raw_incursions, list):
+            self._live_incursions = [dict(row) for row in raw_incursions if isinstance(row, dict)]
+        raw_storms = self.config.get("map_storms_cache", [])
+        if isinstance(raw_storms, list):
+            self._metaliminal_storms = [dict(row) for row in raw_storms if isinstance(row, dict)]
         raw_connections = self.config.get("wormhole_connections_cache", [])
         if isinstance(raw_connections, list):
             self._wormhole_connections = [dict(row) for row in raw_connections if isinstance(row, dict)]
@@ -5052,6 +5038,9 @@ class MainWindow(QMainWindow):
         if isinstance(raw_pathfinder, list):
             self._pathfinder_connections = [dict(row) for row in raw_pathfinder if isinstance(row, dict)]
         if hasattr(self, "map_tool"):
+            self.map_tool.set_environmental_overlays(
+                self._live_incursions, self._metaliminal_storms
+            )
             self.map_tool.set_wormhole_connections(self._wormhole_connections)
             self.map_tool.set_pathfinder_connections(self._pathfinder_connections)
 
@@ -5197,9 +5186,22 @@ class MainWindow(QMainWindow):
             for key, value in metrics.items()
             if isinstance(value, dict)
         }
-        self.config.set("map_live_metric_updated_at", fetched_at)
+        raw_incursions = getattr(result, "incursions", [])
+        raw_storms = getattr(result, "storms", [])
+        if isinstance(raw_incursions, list):
+            self._live_incursions = [dict(row) for row in raw_incursions if isinstance(row, dict)]
+        if isinstance(raw_storms, list):
+            self._metaliminal_storms = [dict(row) for row in raw_storms if isinstance(row, dict)]
+        self.config.data["map_live_metric_updated_at"] = fetched_at
+        self.config.data["map_incursions_cache"] = self._live_incursions[-40:]
+        self.config.data["map_storms_cache"] = self._metaliminal_storms[-40:]
+        self.config.save()
         self._apply_live_map_overlay()
         self._apply_sovereignty_map_layer()
+        if hasattr(self, "map_tool"):
+            self.map_tool.set_environmental_overlays(
+                self._live_incursions, self._metaliminal_storms
+            )
         self._update_map_live_status()
 
     def _character_regions_for_wormhole_alerts(self) -> set[str]:
@@ -5610,87 +5612,20 @@ class MainWindow(QMainWindow):
         ]
 
     def _apply_style(self) -> None:
-        self.setStyleSheet(
-            """
-            QMainWindow, QWidget { background: #101713; color: #e7eee9; }
-            QScrollArea, QScrollArea > QWidget > QWidget { background: #101713; }
-            QGroupBox { background: #142019; border: 1px solid #2d5a43; border-radius: 7px; margin-top: 12px; padding: 12px 10px 10px 10px; font-weight: 600; }
-            QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; color: #d8b65a; }
-            QLabel#appTitle { font-size: 18px; font-weight: 800; color: #e4bc55; }
-            QLabel#appSubtitle { font-size: 11px; color: #82948a; }
-            QLabel#mapRouteContext { background: #17251e; border: 1px solid #315a45; border-radius: 5px; color: #b8d9c6; padding: 6px 9px; }
-            QLabel#performanceLabel { font-size: 9px; color: #70857a; padding: 0 4px; }
-            QLabel#versionLabel { font-size: 9px; color: #66776d; padding: 0 2px; }
-            QGroupBox#monitorStatusGroup { background: #18271f; border: 2px solid #547c63; }
-            QPushButton#monitorToggle { background: #9d691a; border-color: #d09632; color: white; font-weight: 800; }
-            QPushButton#monitorToggle[monitoring="true"] { background: #1f633f; border-color: #5cba7d; color: #d9ffe6; }
-            QLabel#statusStopped { background: #48282f; color: #ffc0c9; padding: 8px; border-radius: 6px; font-weight: 700; }
-            QLabel#statusRunning { background: #1f5039; color: #b5f5cd; padding: 8px; border-radius: 6px; font-weight: 700; }
-            QLabel#investmentCard { background: #28191c; border: 1px solid #8f4650; border-radius: 7px; color: #ef7777; font-weight: 700; }
-            QLabel#lootCard { background: #15271c; border: 1px solid #3f8a5c; border-radius: 7px; color: #78d99b; font-weight: 700; }
-            QLabel#profitCard { background: #15212d; border: 1px solid #477da8; border-radius: 7px; color: #78b9eb; font-weight: 700; }
-            QLabel#profitCard[jackpot="true"] { background: #3b2b0f; border: 2px solid #d3a52f; color: #ffd76a; }
-            QLabel#profitCard[jackpot="true"][pulse="true"] { background: #695018; border: 3px solid #ffe08a; color: #fff1ad; }
-            QLabel#toastBalloon { background: #25372d; border: 1px solid #6e9d7d; border-radius: 8px; color: #e9f5ed; font-weight: 600; }
-            QPushButton { background: #22342a; border: 1px solid #3e684f; border-radius: 5px; padding: 7px 12px; }
-            QPushButton:hover { background: #2d4939; border-color: #5c8b6d; }
-            QPushButton:disabled { color: #718078; background: #19221d; border-color: #29372f; }
-            QPushButton#primaryButton { background: #9d691a; border-color: #d09632; color: white; font-weight: 700; }
-            QPushButton#primaryButton:hover { background: #b67a1f; }
-            QPushButton#primaryButton[attention="true"] { background: #d58b19; border: 3px solid #ffe08a; color: #151006; }
-            QPushButton[escalationState="ready"] { background: #76551b; border-color: #c28a2c; color: #fff4d1; font-weight: 700; }
-            QPushButton[escalationState="unavailable"] { background: #562c31; border-color: #b75f6a; color: #ffd2d7; font-weight: 700; }
-            QPushButton[escalationState="outdated"] { background: #29312d; border-color: #526058; color: #9eaaa3; font-weight: 700; }
-            QPushButton[escalationState="in_progress"] { background: #805b19; border-color: #d6a23e; color: #ffe8a5; font-weight: 700; }
-            QPushButton[escalationState="completed"] { background: #1f633f; border-color: #5cba7d; color: #c8f7d8; font-weight: 700; }
-            QPushButton[escalationState="failed"] { background: #612d35; border-color: #b85a68; color: #ffd1d7; font-weight: 700; }
-            QPushButton#secondaryButton { padding: 6px 10px; }
-            QPushButton#mapUpdateButton { background: #28523c; border-color: #5a9871; font-weight: 700; }
-            QPushButton#mapUpdateButton[attention="true"] { background: #7a5c19; border: 2px solid #e0b74f; color: #fff5ce; }
-            QPushButton#dangerButton { background: #49262d; border-color: #8f4650; color: #ffd1d7; }
-            QLineEdit, QTextEdit, QComboBox, QListWidget, QTableWidget { background: #0b120e; border: 1px solid #31513f; border-radius: 4px; padding: 5px; selection-background-color: #76551b; }
-            QTableWidget QPushButton { font-size: 10px; padding: 5px 6px; }
-            QTableWidget QToolButton { font-size: 10px; padding: 3px; min-width: 24px; max-width: 24px; }
-            QSplitter::handle { background: #243d31; }
-            QSplitter::handle:hover { background: #b98225; }
-            QSplitter::handle:horizontal { width: 5px; margin: 0 1px; }
-            QSplitter::handle:vertical { height: 5px; margin: 1px 0; }
-            QTabWidget::pane { border: 1px solid #2d5a43; border-radius: 6px; }
-            QTabBar::tab { background: #1a2921; min-width: 96px; padding: 7px 9px; margin-right: 1px; }
-            QTabBar::tab:selected { background: #294637; color: #f0c864; }
-            QTabBar#mainTabBar::tab { background: #19271f; color: #c8d5ce; border: 1px solid #2b4738; min-width: 138px; min-height: 19px; padding: 8px 13px; margin-right: 2px; font-size: 10px; font-weight: 700; }
-            QTabBar#mainTabBar::tab:hover { background: #263d31; color: #ffffff; border-color: #4d745b; }
-            QTabBar#mainTabBar::tab:selected { background: #31533f; color: #ffe08a; border-color: #648c70; }
-            QTabBar#plannerTabBar::tab { min-width: 142px; padding: 7px 11px; font-weight: 650; }
-            QTabBar#marketRulesTabBar::tab { min-width: 112px; padding: 7px 10px; font-weight: 650; }
-            QHeaderView::section { background: #1d3026; padding: 4px; border: 0; border-right: 1px solid #365846; }
-            QProgressBar { border: 1px solid #3c654d; border-radius: 4px; text-align: center; }
-            QProgressBar::chunk { background: #a97824; }
-            QScrollBar:vertical { background: #0b120e; width: 6px; margin: 0; border: 0; }
-            QScrollBar::handle:vertical { background: #3b5d4a; min-height: 18px; border-radius: 3px; }
-            QScrollBar::handle:vertical:hover { background: #b98225; }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; background: transparent; border: 0; }
-            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-            QScrollBar:horizontal { background: #0b120e; height: 6px; margin: 0; border: 0; }
-            QScrollBar::handle:horizontal { background: #3b5d4a; min-width: 18px; border-radius: 3px; }
-            QScrollBar::handle:horizontal:hover { background: #b98225; }
-            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; background: transparent; border: 0; }
-            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
-            QLabel#compactFeedTitle { color: #d8b65a; font-size: 11px; font-weight: 700; padding: 1px 2px; }
-            QLabel#compactFeedStatus { color: #8fa197; font-size: 9px; padding: 2px 1px; }
-            QGroupBox#compactFeedBox { margin-top: 0; padding: 2px; border-radius: 4px; }
-            QGroupBox#mapKillfeedCompactBox { margin-top: 0; padding: 1px; border-radius: 4px; }
-            QWidget#compactFeedPage { background: transparent; }
-            QToolButton#compactGearButton { background: transparent; border: 1px solid #31513f; border-radius: 2px; padding: 0; font-size: 8px; min-width: 12px; max-width: 14px; min-height: 12px; max-height: 14px; }
-            QToolButton#compactGearButton:hover { background: #2d4939; border-color: #b98225; }
-            QToolButton#mapFollowActiveButton { border: 1px solid #3e684f; border-radius: 5px; padding: 5px 8px; }
-            QToolButton#mapFollowActiveButton:checked, QToolButton#mapFollowActiveButton[following="true"] { background: #235b3c; border: 2px solid #68c78a; color: #d9ffe6; font-weight: 700; }
-            QToolButton#mapFollowActiveButton[pulse="true"] { background: #367e55; border: 2px solid #a9f2bf; color: #ffffff; }
-            QLabel#donateLabel { color: #74877c; font-size: 9px; }
-            QPushButton#donateButton { background: transparent; border-color: #46564c; color: #9eaa9f; font-size: 9px; padding: 3px 7px; }
-            QPushButton#donateButton:hover { background: #a9711f; }
-            """
-        )
+        # Keep the window-level application for compatibility with source
+        # consumers that instantiate MainWindow directly. main.py also applies
+        # the same stylesheet at QApplication scope so native top-level popups
+        # do not fall back to the Windows light palette.
+        self.setStyleSheet(application_stylesheet())
+
+    def _saved_detached_map_background_opacity(self) -> int:
+        """Return the persisted map opacity without truthiness/default bugs."""
+        raw = self.config.get("detached_map_background_opacity", 82)
+        try:
+            value = int(round(float(raw)))
+        except (TypeError, ValueError):
+            value = 82
+        return max(0, min(100, value))
 
     def _build_tray(self) -> None:
         from PySide6.QtWidgets import QMenu
@@ -5702,7 +5637,9 @@ class MainWindow(QMainWindow):
         self.tray_show_action = QAction(self)
         self.tray_show_action.triggered.connect(self.show_normal)
         self.tray_start_action = QAction(self)
-        self.tray_start_action.triggered.connect(self.start_monitoring)
+        self.tray_start_action.triggered.connect(
+            lambda _checked=False: self.start_monitoring(interactive=True)
+        )
         self.tray_stop_action = QAction(self)
         self.tray_stop_action.setEnabled(False)
         self.tray_stop_action.triggered.connect(self.stop_monitoring)
@@ -5863,7 +5800,6 @@ class MainWindow(QMainWindow):
         self.intel_sound_label.setText(self.tr("intel_sound"))
         self.intel_custom_sound_button.setText(self.tr("choose_audio"))
         self.intel_test_sound_button.setText(self.tr("play"))
-        self.intel_apply_button.setText(self.tr("intel_apply"))
         self.intel_extras_button.setToolTip(self.tr("intel_extras_tooltip"))
         self.intel_extras_dialog.setWindowTitle(self.tr("intel_extras_title"))
         self.fleet_spike_enabled_checkbox.setText(self.tr("fleet_spike_enabled"))
@@ -6058,6 +5994,24 @@ class MainWindow(QMainWindow):
             self.tr("manual_locations_placeholder")
         )
         self.manual_escalation_button.setText(self.tr("manual_add_button"))
+        self.locations_import_button.setText(self.tr("locations_import_button"))
+        self.locations_import_dialog.setWindowTitle(self.tr("locations_import_title"))
+        self.locations_import_hint.setText(self.tr("locations_import_hint"))
+        self.locations_import_edit.setPlaceholderText(self.tr("locations_import_placeholder"))
+        self.locations_import_preview.setHorizontalHeaderLabels([
+            self.tr("locations_import_col_label"),
+            self.tr("locations_import_col_type"),
+            self.tr("locations_import_col_jumps"),
+            self.tr("locations_import_col_system"),
+            self.tr("locations_import_col_constellation"),
+            self.tr("locations_import_col_region"),
+            self.tr("locations_import_col_date"),
+            self.tr("locations_import_col_expiry"),
+            self.tr("locations_import_col_creator"),
+        ])
+        self.locations_import_paste_button.setText(self.tr("locations_import_paste"))
+        self.locations_import_add_button.setText(self.tr("locations_import_add"))
+        self.locations_import_close_button.setText(self.tr("close"))
         self.escalation_alarm_group.setTitle(self.tr("escalation_alarm_group"))
         self.escalation_alarm_enabled_checkbox.setText(self.tr("escalation_alarm_enabled"))
         self.escalation_alarm_warning_label.setText(self.tr("escalation_alarm_warning"))
@@ -6870,6 +6824,14 @@ class MainWindow(QMainWindow):
             "start_with_windows": self.start_windows_checkbox.isChecked(),
             "check_updates_automatically": self.auto_update_checkbox.isChecked(),
             "preview_keep_pea_on_top": self.preview_top_checkbox.isChecked(),
+            # Persist the visible map setting in the same bulk settings write
+            # used on close/minimize. This is intentionally redundant with the
+            # slider's immediate save so no shutdown path can lose the choice.
+            "detached_map_background_opacity": (
+                int(self.map_opacity_slider.value())
+                if hasattr(self, "map_opacity_slider")
+                else self._saved_detached_map_background_opacity()
+            ),
             "disable_windows_alert_balloons": self.disable_windows_notifications_checkbox.isChecked(),
             "chatlogs_path": str(self.chatlogs_dir or ""),
             "show_private_channels": self.show_private_channels_checkbox.isChecked(),
@@ -7027,7 +6989,7 @@ class MainWindow(QMainWindow):
                 self._show_market_setup_rules()
                 return
 
-        self.start_monitoring()
+        self.start_monitoring(interactive=True)
 
     def _show_market_setup_rules(self) -> None:
         """Take a channel-configured user directly to the missing market target."""
@@ -7110,12 +7072,15 @@ class MainWindow(QMainWindow):
             self.refresh_channels()
 
     def refresh_channels(self) -> None:
+        """Discover EVE chatlogs without blocking the Qt GUI thread."""
         if self.channel_table.rowCount():
             self.save_settings()
         preferred = self.config.get("chatlogs_path", "")
         self.chatlogs_dir = find_chatlogs_directory(preferred)
         if self.chatlogs_dir is None:
+            self._chatlog_discovery_ready = True
             self.channels = {}
+            self._chat_character_names_cache = []
             self.chatlogs_path_edit.clear()
             self.populate_channel_table()
             self.populate_intel_channels()
@@ -7123,18 +7088,53 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(self.tr("chatlogs_not_found"))
             return
 
-        self.chatlogs_path_edit.setText(str(self.chatlogs_dir))
-        self.channels = discover_channels(self.chatlogs_dir)
-        self.populate_channel_table()
-        self.populate_intel_channels()
-        if self.channels:
-            self.statusBar().showMessage(self.tr("channels_detected", count=len(self.channels)), 3000)
-        else:
-            self.statusBar().showMessage(self.tr("no_channels"))
-        self.update_rule_summary()
-        self.refresh_buyer_character_options()
-        if self.monitoring:
-            self.restart_monitoring()
+        directory = self.chatlogs_dir
+        self._chatlog_discovery_ready = False
+        self.chatlogs_path_edit.setText(str(directory))
+
+        def apply_result(payload: object) -> None:
+            if directory != self.chatlogs_dir:
+                return
+            channels: dict[str, Path] = {}
+            names: list[str] = []
+            if isinstance(payload, tuple) and len(payload) == 2:
+                raw_channels, raw_names = payload
+                if isinstance(raw_channels, dict):
+                    channels = {
+                        str(key): Path(value)
+                        for key, value in raw_channels.items()
+                    }
+                if isinstance(raw_names, list):
+                    names = [str(value) for value in raw_names if str(value).strip()]
+            self.channels = channels
+            self._chatlog_discovery_ready = True
+            self._chat_character_names_cache = names
+            self.populate_channel_table()
+            self.populate_intel_channels()
+            if self.channels:
+                self.statusBar().showMessage(
+                    self.tr("channels_detected", count=len(self.channels)), 3000
+                )
+            else:
+                self.statusBar().showMessage(self.tr("no_channels"))
+            self.update_rule_summary()
+            self.refresh_buyer_character_options()
+            if self._start_monitor_after_chat_discovery:
+                self._start_monitor_after_chat_discovery = False
+                QTimer.singleShot(0, self.start_monitoring)
+            elif self.monitoring:
+                self.restart_monitoring()
+
+        started = self.background_tasks.start(
+            "chatlog_discovery",
+            lambda: discover_channels_and_characters(directory),
+            on_success=apply_result,
+            on_error=lambda _error: apply_result(({}, [])),
+        )
+        if not started and not self.channels:
+            # A prior discovery is already in flight. Keep the current UI state
+            # rather than synchronously rescanning the same directory.
+            self.statusBar().showMessage(self.tr("channels_loading"))
 
     def populate_channel_table(self) -> None:
         profiles = self.config.get("channel_profiles", {})
@@ -7233,6 +7233,16 @@ class MainWindow(QMainWindow):
         combo.setCurrentIndex(max(0, index))
 
     def selected_channels(self) -> list[str]:
+        # During startup the chatlog discovery runs asynchronously, so the table
+        # can still be empty even though valid monitored channels are persisted.
+        # Use the saved profiles until the real table has been populated.
+        if self.channel_table.rowCount() == 0 and not self.channels:
+            profiles = self.config.get("channel_profiles", {})
+            if isinstance(profiles, dict):
+                return [
+                    str(name) for name, profile in profiles.items()
+                    if isinstance(profile, dict) and bool(profile.get("enabled", False))
+                ]
         selected: list[str] = []
         for row in range(self.channel_table.rowCount()):
             monitor_item = self.channel_table.item(row, 0)
@@ -7310,13 +7320,17 @@ class MainWindow(QMainWindow):
             self.intel_channel_list.addItem(item)
         self.intel_channel_list.blockSignals(False)
         self._loading_intel_channels = False
+        self._intel_channels_populated = True
         if first_setup and visible:
             initial = self.selected_intel_channels()
             self.config.set("intel_selected_channels", initial)
             self.config.set("intel_channels_initialized", True)
 
     def selected_intel_channels(self) -> list[str]:
-        if not hasattr(self, "intel_channel_list"):
+        if (
+            not hasattr(self, "intel_channel_list")
+            or not bool(getattr(self, "_intel_channels_populated", False))
+        ):
             raw = self.config.get("intel_selected_channels", [])
             return [str(value) for value in raw] if isinstance(raw, list) else []
         selected: list[str] = []
@@ -7459,14 +7473,28 @@ class MainWindow(QMainWindow):
         if hasattr(self, "map_tool"):
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
 
-    def save_intel_settings(self) -> None:
-        self.save_settings()
-        self.update_intel_custom_sound_button()
-        if self.monitoring:
-            self.restart_monitoring()
-        if hasattr(self, "map_tool"):
-            QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
-        self.statusBar().showMessage(self.tr("intel_settings_saved"), 3500)
+    def _queue_intel_settings_autosave(self, *_args: object) -> None:
+        if self._restoring_settings:
+            return
+        if hasattr(self, "_intel_autosave_timer"):
+            self._intel_autosave_timer.start()
+
+    def _save_intel_settings_automatic(self) -> None:
+        if self._restoring_settings:
+            return
+        self.config.data.update({
+            "intel_channel_patterns": list(normalize_terms(self.intel_channel_patterns_edit.toPlainText())),
+            "intel_selected_channels": self.selected_intel_channels(),
+            "intel_triggers": list(normalize_terms(self.intel_triggers_edit.toPlainText())),
+            "intel_clear_markers": list(normalize_terms(self.intel_clear_edit.toPlainText())),
+            "intel_ignore_markers": list(normalize_terms(self.intel_ignore_edit.toPlainText())),
+            "intel_always_triggers": list(normalize_terms(self.intel_always_edit.toPlainText())),
+            "intel_danger_character_ids": sorted(self.selected_intel_character_ids()),
+            "intel_danger_jumps": int(self.intel_danger_jumps_combo.currentData() or 4),
+            "intel_sound_preset": str(self.intel_sound_combo.currentData() or "siren"),
+            "intel_custom_sound_path": str(self.config.get("intel_custom_sound_path", "") or ""),
+        })
+        self.config.save()
 
     def update_intel_custom_sound_button(self) -> None:
         if not hasattr(self, "intel_custom_sound_button"):
@@ -8920,6 +8948,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.auto_refresh_esi_locations)
             QTimer.singleShot(0, self.refresh_intel_character_options)
         elif index == self.map_tool_tab_index:
+            QTimer.singleShot(0, self._apply_initial_map_splitter_defaults)
             QTimer.singleShot(0, self.auto_refresh_esi_locations)
             # Opening the tab should not force a full scene rebuild if the map
             # signature is already current. This avoids stacking a map render on
@@ -10464,10 +10493,11 @@ class MainWindow(QMainWindow):
         ordinals: Counter[str] = Counter()
         identifiers: dict[tuple[str, int], str] = {}
         timestamp = time.time()
+        ignored_systems = {str(value).strip().upper() for value in getattr(self.matcher, "ignored", set())}
         for matched in systems:
-            if not matched.accepted:
-                continue
             system = matched.system.strip().upper()
+            if not system or system in ignored_systems:
+                continue
             ordinal = ordinals[system]
             ordinals[system] += 1
             event_id = self._market_offer_event_id(offer_id, system, ordinal)
@@ -10488,6 +10518,7 @@ class MainWindow(QMainWindow):
                 "faction": result.faction,
                 "timestamp": timestamp,
                 "state": "available",
+                "monitored": bool(matched.accepted),
             })
             known.add(event_id)
         self.config.set("map_market_events", events[-500:])
@@ -10565,6 +10596,10 @@ class MainWindow(QMainWindow):
         if entry_id:
             self._set_market_offer_state(event_id, "purchased")
 
+    def _queue_intel_runtime_persist(self) -> None:
+        if hasattr(self, "_intel_runtime_persist_timer"):
+            self._intel_runtime_persist_timer.start()
+
     def _map_intel_events(self) -> list[dict[str, object]]:
         raw = self.config.get("map_intel_events", [])
         if not isinstance(raw, list):
@@ -10631,7 +10666,8 @@ class MainWindow(QMainWindow):
         if persist:
             history = self._intel_history()
             history.append(dict(event))
-            self.config.set("intel_history", history[-250:])
+            self.config.set("intel_history", history[-250:], save=False)
+            self._queue_intel_runtime_persist()
         if not hasattr(self, "intel_history_table"):
             return
         timestamp = float(event.get("timestamp", time.time()) or time.time())
@@ -10687,16 +10723,18 @@ class MainWindow(QMainWindow):
         if channel and self.intel_history_channel_filter.findData(channel) < 0:
             self.intel_history_channel_filter.addItem(channel, channel)
         if apply_filters:
-            self.apply_intel_history_filters()
+            self.apply_intel_history_filters(persist=False)
         QTimer.singleShot(0, self.intel_history_table.scrollToBottom)
 
-    def apply_intel_history_filters(self, *_args: object) -> None:
+    def apply_intel_history_filters(self, *_args: object, persist: bool = True) -> None:
         if not hasattr(self, "intel_history_table"):
             return
         channel = str(self.intel_history_channel_filter.currentData() or "")
         state = str(self.intel_history_type_filter.currentData() or "all")
-        self.config.set("intel_history_channel_filter", channel)
-        self.config.set("intel_history_type_filter", state)
+        if persist:
+            self.config.set("intel_history_channel_filter", channel, save=False)
+            self.config.set("intel_history_type_filter", state, save=False)
+            self._queue_intel_runtime_persist()
         for row in range(self.intel_history_table.rowCount()):
             item = self.intel_history_table.item(row, 0)
             row_state = str(item.data(Qt.ItemDataRole.UserRole + 1) or "") if item else ""
@@ -10718,6 +10756,16 @@ class MainWindow(QMainWindow):
             and event.type() == QEvent.Type.Leave
         ):
             self._clear_intel_hover()
+        if (
+            hasattr(self, "locations_import_preview")
+            and watched is self.locations_import_preview
+            and isinstance(event, QEvent)
+            and event.type() == QEvent.Type.KeyPress
+            and hasattr(event, "matches")
+            and event.matches(QKeySequence.StandardKey.Paste)
+        ):
+            self.paste_locations_clipboard()
+            return True
         return super().eventFilter(watched, event)
 
     def _intel_danger_coverage(
@@ -10767,11 +10815,19 @@ class MainWindow(QMainWindow):
                     "always_trigger": always_trigger,
                 }
             )
-        self.config.set("map_intel_events", events[-200:])
-        if hasattr(self, "map_tool"):
-            QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
+        self.config.set("map_intel_events", events[-200:], save=False)
+        self._queue_intel_runtime_persist()
+        if hasattr(self, "_intel_map_refresh_timer"):
+            self._intel_map_refresh_timer.start()
 
     def process_intel_message(self, channel: str, message: ChatMessage) -> None:
+        """Classify Intel first, notify immediately, then persist/render.
+
+        The audio trigger deliberately runs before history JSON persistence,
+        table work or map animation scheduling so a busy UI cannot make a valid
+        danger ping sound late. Map/history remain independent consumers of the
+        same immutable decision.
+        """
         self._maybe_trigger_fleet_spike(message)
         danger, owners = self._intel_danger_coverage()
         decision = evaluate_intel_message(
@@ -10783,6 +10839,13 @@ class MainWindow(QMainWindow):
             ignore_markers=normalize_terms(self.intel_ignore_edit.toPlainText()),
             always_markers=normalize_terms(self.intel_always_edit.toPlainText()),
         )
+
+        notify = bool(decision.should_alert and self._claim_alert_cooldown("intel"))
+        if notify:
+            preset = str(self.intel_sound_combo.currentData() or "siren")
+            custom = str(self.config.get("intel_custom_sound_path", "") or "")
+            self.sound_manager.play(preset, custom, volume=self.intel_alert_volume())
+
         if decision.ignored:
             classification = "ignore"
         elif decision.clear:
@@ -10822,13 +10885,6 @@ class MainWindow(QMainWindow):
 
         if not decision.should_alert:
             return
-        if not self._claim_alert_cooldown("intel"):
-            return
-        preset = str(self.intel_sound_combo.currentData() or "siren")
-        custom = str(self.config.get("intel_custom_sound_path", "") or "")
-        self.sound_manager.play(
-            preset, custom, volume=self.intel_alert_volume()
-        )
 
         nearest_distance: int | None = None
         nearest_names: tuple[str, ...] = ()
@@ -10851,14 +10907,15 @@ class MainWindow(QMainWindow):
             detail = self.tr("intel_alert_always", systems=systems_text)
         else:
             detail = systems_text
-        if not bool(self.config.get("disable_windows_alert_balloons", True)):
+        if notify and not bool(self.config.get("disable_windows_alert_balloons", True)):
             self.tray.showMessage(
                 self.tr("intel_alert_title"),
                 f"{detail}\n{channel} | {message.author}: {message.text}",
                 QSystemTrayIcon.MessageIcon.Warning,
                 10_000,
             )
-        self.statusBar().showMessage(self.tr("intel_alert_status", detail=detail), 10_000)
+        if notify:
+            self.statusBar().showMessage(self.tr("intel_alert_status", detail=detail), 10_000)
 
     def map_set_manual_origin(self, system: str) -> None:
         normalized = system.strip().upper()
@@ -11622,7 +11679,8 @@ class MainWindow(QMainWindow):
                 "QTableWidget {"
                 f"background:{background};color:{foreground};"
                 "font-size:10pt;gridline-color:rgba(255,255,255,38);"
-                "selection-background-color:rgba(255,255,255,55);}"
+                "selection-background-color:rgba(255,255,255,55);"
+                f"selection-color:{foreground};}}"
                 "QTableWidget::item {padding:4px 5px;}"
                 "QHeaderView::section {"
                 f"background:{background};color:{foreground};"
@@ -12084,10 +12142,11 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, finish_map_attach)
 
     def on_detached_map_opacity_changed(self, value: int) -> None:
+        opacity = max(0, min(100, int(value)))
         if not self._restoring_detached_geometry:
-            self.config.set("detached_map_background_opacity", int(value))
+            self.config.set("detached_map_background_opacity", opacity)
         if not self._map_attached:
-            self.map_tool.set_detached_background_opacity(int(value))
+            self.map_tool.set_detached_background_opacity(opacity)
 
     def on_detached_map_top_changed(self, enabled: bool) -> None:
         if not self._restoring_detached_geometry:
@@ -13532,6 +13591,27 @@ class MainWindow(QMainWindow):
         if hasattr(self, "map_tool"):
             QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
 
+    def _on_teamwork_escalations_archived(self, source_ids: object) -> None:
+        ids = {
+            str(value or "").strip()
+            for value in source_ids
+        } if isinstance(source_ids, (list, tuple, set)) else set()
+        ids.discard("")
+        if not ids:
+            return
+        entries = [
+            entry for entry in self._my_escalations()
+            if str(entry.get("id", "") or "") not in ids
+        ]
+        self.config.set("my_escalations", entries)
+        for entry_id in ids:
+            self.history_escalation_buttons.pop(entry_id, None)
+            self.history_fuel_labels.pop(entry_id, None)
+        self.populate_my_escalations()
+        self.refresh_navigation_targets(show_cached=False)
+        if hasattr(self, "map_tool"):
+            QTimer.singleShot(0, lambda: self.map_tool.sync_dynamic_state(force=True))
+
     @staticmethod
     def _suggested_route_membership(result: dict[str, object]) -> set[tuple[str, str]]:
         """Extract the escalation IDs/systems represented by a suggested plan."""
@@ -14887,6 +14967,129 @@ class MainWindow(QMainWindow):
             index += 1
         return pairs
 
+    def _refresh_locations_import_preview(self) -> None:
+        if not hasattr(self, "locations_import_preview"):
+            return
+        rows = location_clipboard_preview_rows(self.locations_import_edit.toPlainText())
+        self.locations_import_preview.setRowCount(0)
+        for row_index, values in enumerate(rows):
+            self.locations_import_preview.insertRow(row_index)
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                item.setToolTip(str(value))
+                if column in {2, 3}:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.locations_import_preview.setItem(row_index, column, item)
+        self.locations_import_preview.resizeRowsToContents()
+
+    def _replace_locations_import_from_clipboard(self, *, focus_preview: bool = False) -> str:
+        """Replace the Locations import buffer with the clipboard's current contents.
+
+        The clipboard is authoritative for this workflow: opening the copied-
+        Locations importer must never leave an older preview in place merely
+        because the dialog was used before.  Keeping this in one helper also
+        guarantees the explicit Paste button and the normal open/import flow
+        use identical preview-refresh behavior.
+        """
+        clipboard_text = QApplication.clipboard().text()
+        self.locations_import_edit.setPlainText(clipboard_text)
+        self.locations_import_status.clear()
+        self._refresh_locations_import_preview()
+        if focus_preview:
+            self.locations_import_preview.setFocus()
+        return clipboard_text
+
+    def show_locations_import_dialog(self) -> None:
+        # Opening "Import copied Locations" is the normal paste action.
+        # Always replace any stale preview with what is in the clipboard now.
+        self._replace_locations_import_from_clipboard()
+        self.locations_import_dialog.show()
+        self.locations_import_dialog.raise_()
+        self.locations_import_dialog.activateWindow()
+        self.locations_import_preview.setFocus()
+
+    def paste_locations_clipboard(self) -> None:
+        self._replace_locations_import_from_clipboard(focus_preview=True)
+
+    def import_locations_clipboard(self) -> None:
+        text = self.locations_import_edit.toPlainText()
+        parsed_rows, issues = parse_locations_clipboard(text)
+        if not parsed_rows:
+            self.locations_import_status.setText(
+                self.tr("locations_import_none", skipped=len(issues))
+            )
+            return
+
+        existing_keys: set[tuple[str, str, str, str]] = set()
+        for entry in self._my_escalations():
+            if str(entry.get("source", "") or "") != "manual":
+                continue
+            if str(entry.get("channel", "") or "") != self.tr("manual_locations_import_channel"):
+                continue
+            offer_message = str(entry.get("offer_message", "") or "")
+            source_label = offer_message.split("|", 1)[0].strip()
+            existing_keys.add((
+                str(entry.get("system", "") or "").strip().upper(),
+                str(entry.get("offer_timestamp", "") or "").strip(),
+                str(entry.get("seller", "") or "").strip().casefold(),
+                re.sub(r"\s+", " ", source_label).casefold(),
+            ))
+        value = self.manual_escalation_value_edit.text().strip() or "150mi"
+        imported = 0
+        duplicates = 0
+        invalid_systems = 0
+        for row in parsed_rows:
+            known_region = str(self.universe.system_to_region.get(row.system, "") or "")
+            if not known_region:
+                invalid_systems += 1
+                continue
+            duplicate_key = location_row_identity(row)
+            if duplicate_key in existing_keys:
+                duplicates += 1
+                continue
+            region = row.region or known_region
+            message_text = f"{row.label} | {row.system} | {region}"
+            message = ChatMessage(
+                timestamp=row.ping_timestamp,
+                author=row.creator or self.tr("manual_entry_author"),
+                text=message_text,
+                raw=message_text,
+            )
+            result = MatchResult(
+                matched=True,
+                system=row.system,
+                region=region,
+                keyword=row.escalation_type,
+                reason="manual_locations_clipboard",
+                systems=(SystemMatch(row.system, region, True, row.remaining_time),),
+                price=value,
+                remaining_time=row.remaining_time,
+                faction="",
+            )
+            self.add_history(
+                self.tr("manual_locations_import_channel"),
+                message,
+                result,
+                manual=True,
+            )
+            existing_keys.add(duplicate_key)
+            imported += 1
+
+        skipped = len(issues) + invalid_systems
+        self.locations_import_status.setText(
+            self.tr(
+                "locations_import_result",
+                imported=imported,
+                skipped=skipped,
+                duplicates=duplicates,
+            )
+        )
+        if imported:
+            self.locations_import_edit.clear()
+            self.config.data["manual_escalation_value"] = value
+            self.config.save()
+            self.populate_my_escalations()
+
     def add_manual_escalations_from_text(self) -> None:
         locations = self.manual_escalation_locations_edit.text().strip()
         if not locations:
@@ -15758,7 +15961,7 @@ class MainWindow(QMainWindow):
         self.start_button.style().unpolish(self.start_button)
         self.start_button.style().polish(self.start_button)
 
-    def start_monitoring(self) -> None:
+    def start_monitoring(self, interactive: bool = False) -> None:
         # Never replace a QThread that is still running. Doing so can terminate
         # the process with "QThread: Destroyed while thread is still running".
         if self.monitor_thread is not None and self.monitor_thread.isRunning():
@@ -15784,7 +15987,24 @@ class MainWindow(QMainWindow):
         channel_paths = {channel: self.channels[channel] for channel in selected if channel in self.channels}
         if not channel_paths:
             self._set_monitor_ui_state(False)
-            QMessageBox.warning(self, self.tr("invalid_channel_title"), self.tr("invalid_channel_body"))
+            # Startup can reach here before the asynchronous channel discovery
+            # has populated self.channels. Defer instead of showing a false
+            # "invalid channel" warning for a valid saved selection.
+            if (
+                not self._chatlog_discovery_ready
+                or self.background_tasks.is_active("chatlog_discovery")
+            ):
+                self._start_monitor_after_chat_discovery = True
+                self.statusBar().showMessage(self.tr("channels_loading"))
+                return
+            if self.chatlogs_dir is None:
+                self.statusBar().showMessage(self.tr("chatlogs_not_found"))
+                return
+            self.statusBar().showMessage(self.tr("invalid_channel_body"), 8000)
+            if interactive:
+                QMessageBox.warning(
+                    self, self.tr("invalid_channel_title"), self.tr("invalid_channel_body")
+                )
             return
 
         thread = QThread(self)
@@ -15792,14 +16012,16 @@ class MainWindow(QMainWindow):
             channel_paths,
             self.chatlogs_dir,
             self.matcher,
-            interval_ms=2_000 if self._lite_mode else 750,
+            interval_ms=500 if self._lite_mode else 100,
             market_channels=set(market_selected),
+            intel_channels=set(intel_selected),
         )
         self.monitor_thread = thread
         self.monitor_worker = worker
         worker.moveToThread(thread)
         thread.started.connect(worker.start)
-        worker.message_found.connect(self.process_monitored_message)
+        worker.intel_message_found.connect(self.process_intel_message)
+        worker.market_message_found.connect(self.process_market_message)
         worker.alert_found.connect(self.trigger_alert)
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
@@ -16233,9 +16455,8 @@ class MainWindow(QMainWindow):
             name = str(character.get("name", "") or "").strip()
             if name:
                 available.setdefault(name.casefold(), name)
-        if self.chatlogs_dir is not None:
-            for name in discover_character_names(self.chatlogs_dir):
-                available.setdefault(name.casefold(), name)
+        for name in self._chat_character_names_cache:
+            available.setdefault(name.casefold(), name)
 
         self._loading_buyer_characters = True
         self.buyer_characters_list.clear()
@@ -16326,11 +16547,20 @@ class MainWindow(QMainWindow):
                 continue
 
     def process_monitored_message(self, channel: str, message: object) -> None:
+        """Compatibility entry point for older tests/callers.
+
+        Runtime monitoring routes Intel and market lines independently from the
+        worker, so neither path needs to inspect UI selection widgets per line.
+        """
         if not isinstance(message, ChatMessage):
             return
         if channel in set(self.selected_intel_channels()):
             self.process_intel_message(channel, message)
-        if channel not in set(self.selected_channels()):
+        if channel in set(self.selected_channels()):
+            self.process_market_message(channel, message)
+
+    def process_market_message(self, channel: str, message: object) -> None:
+        if not isinstance(message, ChatMessage):
             return
         text = message.text
         valid_buttons: list[QPushButton] = []
@@ -16454,7 +16684,12 @@ class MainWindow(QMainWindow):
         label.setToolTip(self.tr("fuel_not_calculated"))
 
     def trigger_alert(self, channel: str, message: ChatMessage, result: MatchResult) -> None:
+        # Valid market offers are always recorded so the gold map animation and
+        # history stay useful outside the configured alert region.  Audio and
+        # desktop notifications remain exclusive to monitored/accepted systems.
         self.add_history(channel, message, result)
+        if not result.matched:
+            return
         if not self._claim_alert_cooldown("market"):
             return
         preset, custom = self.profile_for_channel(channel)
@@ -16486,7 +16721,12 @@ class MainWindow(QMainWindow):
             self.mark_previous_seller_offers_outdated(
                 channel,
                 message.author,
-                (item.system for item in systems if item.accepted),
+                (
+                    item.system
+                    for item in systems
+                    if item.system.strip().upper()
+                    not in {str(value).strip().upper() for value in getattr(self.matcher, "ignored", set())}
+                ),
             )
         self.history_table.insertRow(0)
         offer_id = message.fingerprint
@@ -16553,15 +16793,19 @@ class MainWindow(QMainWindow):
         actions_layout.setContentsMargins(2, 2, 2, 2)
         actions_layout.setSpacing(3)
         market_ordinals: Counter[str] = Counter()
+        ignored_systems = {str(value).strip().upper() for value in getattr(self.matcher, "ignored", set())}
+        visible_action_count = 0
         for item in systems:
-            if not item.accepted:
+            system_key = item.system.strip().upper()
+            if not system_key or system_key in ignored_systems:
                 continue
+            visible_action_count += 1
             buy_button = QPushButton()
+            buy_button.setProperty("outsideMonitoring", not bool(item.accepted))
             buy_button.setProperty("systemName", item.system)
             buy_button.setProperty("offerSeller", message.author)
             buy_button.setProperty("offerChannel", channel)
             buy_button.setProperty("offerId", offer_id)
-            system_key = item.system.strip().upper()
             market_ordinal = market_ordinals[system_key]
             market_ordinals[system_key] += 1
             buy_button.setProperty(
@@ -16595,7 +16839,11 @@ class MainWindow(QMainWindow):
             else:
                 self.set_history_button_state(buy_button, "ready")
                 buy_button.setToolTip(
-                    self.tr("history_move_tooltip", system=item.system)
+                    self.tr(
+                        "history_outside_monitoring_tooltip"
+                        if not item.accepted else "history_move_tooltip",
+                        system=item.system,
+                    )
                 )
                 buy_button.clicked.connect(
                     lambda _checked=False, matched_system=item, button=buy_button:
@@ -16626,11 +16874,14 @@ class MainWindow(QMainWindow):
             actions_layout.addLayout(action_line)
         actions_layout.addStretch()
         self.history_table.setCellWidget(0, 3, actions_widget)
-        accepted_count = sum(1 for item in systems if item.accepted)
-        self.history_table.setRowHeight(
-            0,
-            max(82, min(156, 38 * max(2, accepted_count))),
-        )
+        # Scale the row to the actual amount of content.  The old 156 px cap
+        # clipped multi-system offers, while using a fixed large row wastes a
+        # lot of space for normal one/two-system offers.
+        system_lines = max(1, len(systems))
+        metadata_lines = 1 + int(bool(result.faction)) + int(bool(details))
+        message_lines = max(1, (len(message.text) + 69) // 70)
+        content_lines = max(system_lines + metadata_lines, visible_action_count, message_lines)
+        self.history_table.setRowHeight(0, max(82, 24 * content_lines + 18))
         if self.history_table.rowCount() > 200:
             self.history_table.removeRow(self.history_table.rowCount() - 1)
 

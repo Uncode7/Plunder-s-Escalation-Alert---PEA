@@ -89,6 +89,30 @@ def normalize_escalations(values: object) -> list[dict[str, object]]:
 
 
 
+def apply_participant_standard(
+    values: object,
+    participant_ids: Iterable[str],
+    *,
+    only_unfinished: bool = True,
+) -> tuple[list[dict[str, object]], int]:
+    """Apply one participant set across the current run without rewriting closed rows by default."""
+    participants: list[str] = []
+    for value in participant_ids:
+        member_id = str(value or "").strip()
+        if member_id and member_id not in participants:
+            participants.append(member_id)
+    result = normalize_escalations(values)
+    closed = {"completed", "failed", "removed", "expired"}
+    changed = 0
+    for entry in result:
+        status = str(entry.get("status", "active") or "active").casefold()
+        if only_unfinished and status in closed:
+            continue
+        entry["participants"] = list(participants)
+        changed += 1
+    return result, changed
+
+
 def complete_run_escalations(
     values: object, completed_at: str,
 ) -> list[dict[str, object]]:

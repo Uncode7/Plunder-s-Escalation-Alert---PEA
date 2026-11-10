@@ -1,4 +1,163 @@
+# PEARL 1.1.10 — Preview visual continuity & low-latency Intel pipeline
+
+- Preserves the 1.1.9 instant/global Preview foreground-switch runtime unchanged.
+- Keeps DWM destination host windows natively opaque and applies profile opacity through DWM thumbnail properties, preventing the thumbnail image from disappearing while the separate name overlay remains visible when PEARL is minimized/inactive.
+- Stops `showEvent` from force-rebuilding healthy DWM thumbnail registrations.
+- Fixes the startup race that could show **Select at least one valid chat channel** even when an enabled channel was already saved; monitoring now waits for asynchronous chatlog discovery to complete.
+- Reduces normal chat monitoring cadence to ~100 ms (500 ms Lite) and replaces the old long new-session discovery delay with a 0.5 s filename watch plus targeted header retries.
+- Routes Intel and market messages independently in the worker. Eligible Intel sound now fires before history/map persistence work.
+- Debounces Intel runtime JSON persistence by 250 ms and coalesces map refreshes by 16 ms to reduce GUI-thread work during message bursts.
+- Existing Intel matching/rules/cooldown semantics are preserved.
+- No authenticated ESI scope changes; total remains 14.
+
+# PEARL 1.1.9 — Immediate global Preview switching & optional DWM recovery
+
+- Plain Preview switching hotkeys (for example NumPad1/2/3/4) no longer wait for their own physical key-up before the foreground hand-off; the Preview-owned main key is ignored by the safety gate for that request.
+- Ctrl/Alt/Shift/Win and unrelated keyboard/mouse input remain real blockers, preserving the input-boundary protection introduced in 1.1.6.
+- The native switch path remains independent from the Qt event loop and continues to use one conservative `SetForegroundWindow` call with no focus-forcing or synthetic keyboard input.
+- A successful `SetForegroundWindow` is no longer misclassified as failure solely because Windows transiently reports `GetForegroundWindow()==0` during the hand-off.
+- Direct/shared/cycle Preview hotkeys are global by default and are migrated to global behavior once, so switching works from browsers and other unrelated desktop applications as long as a managed EVE client exists. The context-only restriction remains available as an option.
+- DWM recovery is now the explicit opt-in home for periodic foreground polling, full client scans and the thumbnail watchdog. With recovery off, normal switching is event-driven plus the lightweight new-client watcher.
+- Added a persistent Preview refresh selector: Off/native DWM, 5, 12, 24, 30 or 60; default 24. This controls PEARL's visible DWM relationship refresh cadence, while actual source rendering FPS still depends on EVE/Windows/GPU behavior.
+- Minimized clients remain valid hotkey targets and are restored asynchronously before foreground activation. Native DWM may still show a minimized source as black/frozen when the source application stops rendering.
+- No authenticated ESI scope changes; total remains 14.
+
+# PEARL 1.1.8 — Stable Preview continuity & Industrialist mining stock
+
+- Promotes the proven 1.1.7 native low-latency/input-safe Preview switching architecture into the stable line without changing its foreground transaction.
+- Filters transient Win32 `foreground=0` samples from Preview visibility/active-state decisions so fast EVE hand-offs do not briefly hide all thumbnails.
+- Retries isolated DWM thumbnail-update failures before rebuilding the native thumbnail registration, reducing one-frame disappear/reappear glitches.
+- Adds an independent EVE-client watcher so newly opened clients are discovered even while the PEARL main window is minimized or hidden.
+- Industrial Works now preserves the selected item and resumes the original Calculate request automatically after an SDE download/rebuild; no second click is required.
+- Mining adds persistent multi-location stock selectors for asteroid ore, moon ore, ice and gas. Locations already holding matching raw resources are sorted first and highlighted.
+- Raw/compressed/grade ore, moon ore and ice variants are credited within their shared mining family. Compressed gas continues to apply real decompression efficiency/loss.
+- No authenticated ESI scope changes; total remains 14.
+
+# PEARL 1.1.7 — Preview native switching runtime
+
+- Removed the 1.1.6 60 ms neutral-input settle window and the Qt 10 ms activation poller.
+- Added `PreviewSwitchRuntime`, a dedicated daemon worker for physical-input arbitration and foreground hand-off.
+- Switching hotkeys now resolve from a native immutable routing snapshot and submit directly to the switch runtime without waiting for the PEARL/Qt event loop.
+- Physical-input safety remains: a switch waits only while a real key/button is physically held, then proceeds on the first neutral sample (~1 ms polling), with no artificial cooldown.
+- Rapid pending switches are latest-wins while input is held, preventing delayed 1→2→3→4 backlogs.
+- Thumbnail activation moved from mouse press to mouse release so the foreground is never changed while the click is physically held and no settle delay is required.
+- UI bookkeeping (active border/map/topmost refresh) occurs after the native foreground transaction and cannot delay the transaction itself.
+- No synthetic keyboard input, `AttachThreadInput`, `SetFocus`, `SetActiveWindow` or `BringWindowToTop` is used.
+- No authenticated ESI scope changes.
+
+# PEARL 1.1.6
+
+- Treats Preview client switching as a P0 input-safety boundary: no EVE foreground hand-off occurs while any keyboard key or mouse button is physically down.
+- Hotkeys and thumbnail clicks now queue a switch request; `PreviewManager` requires 60 ms of continuous neutral input before attempting the foreground change.
+- Cancels a pending switch after 3 seconds instead of allowing a delayed surprise activation if the user keeps interacting.
+- Removes foreground switching from inside `WM_HOTKEY`; the hotkey thread now reports intent only and never changes the active EVE client itself.
+- Removes `AttachThreadInput`, `SetFocus`, `SetActiveWindow` and the old force-focus transaction from managed-client activation. No unsafe fallback is attempted if `SetForegroundWindow` is refused.
+- Prevents thumbnail `mousePressEvent` from moving focus while the click is still physically held: activation waits for mouse release through the same neutral-input gate.
+- Removes the CropSelectionDialog direct activation bypass; managed EVE foreground changes are centralized in `PreviewManager`.
+- Makes the low-level fallback consume the complete down/repeat/up lifecycle of any Preview-owned fallback hotkey, preventing orphan repeats or key-up events from leaking into EVE.
+- Adds source regressions forbidding synthetic keyboard input and the reintroduction of focus-forcing APIs in the Preview activation path.
+- Preserves direct/shared hotkeys, hotswap/cycle, offline profiles, crops/layouts and active-border/map-follow bookkeeping after confirmed activation.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
+# PEARL 1.1.5
+
+- Promotes the completed 1.1.x refactor branch back to the normal PEARL production runtime.
+- Restores `%LOCALAPPDATA%\PlunderPEARL` as the authoritative profile and deliberately does not import the obsolete `PlunderPEARL-Test` profile automatically.
+- Restores `PEARL.exe`, normal single-instance/lock names, production autostart entry, `pearl.log`/`pearl-crash.log`, and the normal `PEARL-Pathfinder-WebView2` browser profile.
+- Removes the TEST badge, test-only profile bootstrap, stable-config sanitization and duplicate experimental runtime paths.
+- Restores automatic update checks as the normal production default while preserving existing saved settings.
+- Keeps the 1.1.4 Windows item-view contrast and detached-map opacity persistence fixes, 1.1.3 copied-Locations improvements, shared wheel-safe UI controls, config backup/recovery and background chatlog discovery.
+- Keeps the stable `vX.Y.Z` updater channel and centralized version-aware User-Agent identity.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
+# PEARL-TESTE 1.1.4
+
+- Fixes unreadable alternating/selected rows on Windows 10/`windowsvista` by defining Base, AlternateBase, normal text, selected text/background and disabled text explicitly for QList/QTree/QTable views.
+- Applies the PEARL stylesheet at QApplication scope as well as MainWindow scope so top-level dialogs and native item-view popups use the same palette on Windows 10 and 11.
+- Makes detached-map opacity a fully persisted local UI preference: slider changes save immediately, normal close/minimize saves it again, and startup restores the exact 0–100 value without truthiness fallback.
+- Keeps the explicit detached-map Reset action as the only path that intentionally restores opacity to the default.
+- Keeps all PEARL-TESTE 1.1.3 copied-Locations parsing/clipboard behavior and the widened map Region toolbar.
+- Stable PEARL 1.1.0 remains untouched and preserved as the backup/stable baseline.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
+# PEARL-TESTE 1.1.1
+
+- Experimental isolated refactor based on stable PEARL 1.1.0.
+- Compact shared HUD/design system and centralized wheel-safe widgets.
+- TEST-only persistence, single-instance, logs, autostart and Pathfinder profile.
+- Config backup/recovery and redundant-write suppression.
+- Async combined chat-log discovery to reduce GUI-thread I/O.
+- Centralized runtime/network identity and extracted market/localization/navigation helpers.
+- Stable PEARL 1.1.0 data remains untouched after first-run copy.
+
+# PEARL 1.1.0
+
+- Fixes the map region selector still collapsing after its toolbar was reparented into MainWindow; the selector now has a fixed width derived from the longest region name and the toolbar reserves enough minimum width to keep it readable.
+- Historical 1.1.0 behavior moved Preview switching into the native `WM_HOTKEY` message turn. **Superseded by the 1.1.6 input-neutral activation gate.**
+- Historical 1.1.0 behavior removed Qt from that path; 1.1.6 intentionally defers activation until all physical input is neutral.
+- The old 1.1.0 fallback focus transaction is no longer permitted as of 1.1.6; managed-client activation uses no `AttachThreadInput`, `SetFocus`, `SetActiveWindow`, `BringWindowToTop` or synthetic key recovery.
+- Updates the active Preview border and active-client map signal immediately from the post-switch notification and from native foreground events, while heavier Preview work stays coalesced.
+- Preserves shared/hotswap hotkeys, cycle ordering, mouse-only thumbnails and all 1.0.10-1.0.12 map/icon behavior.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
+# PEARL 1.0.12 TEST
+
+- Widens the map region selector dynamically so full region names remain readable instead of being truncated to short prefixes.
+- Treats Incursion, Metaliminal Storm and Thera/Turnur emblems as one tactical-icon layout category and automatically distributes multiple symbols that share the same system or universe-region node.
+- Adds persistent global tactical-icon Size, Offset X/Y and Spacing controls to Map adjustments; the fixed `?` help and adjustment group both document the shared controls.
+- Makes active-client map follow center the exact solar system at a deterministic close zoom when force zoom is enabled.
+- Rebuilds Preview client activation as one immediate Win32 input transaction: input queues are attached before foreground/active/focus transfer, the target thread's existing focus child is preserved when possible, GUI-thread focus is verified, and queues are detached immediately.
+- Stops recycling `RegisterHotKey` during EVE-to-EVE switches while the foreground remains inside the same allowed PEARL/EVE context.
+- Updates active Preview borders and the map-follow signal immediately after verified native activation instead of waiting for the foreground safety timer.
+- Makes Preview thumbnails strictly mouse-only/non-focusable: left click switches client, right drag moves and middle drag resizes; Ctrl/Alt/Shift no longer affect or get sampled by thumbnail activation.
+- Keeps synchronous `BringWindowToTop` and artificial activation sleeps absent.
+- Keeps PEARL 1.0.9 as the stable baseline for this Windows test round.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
+# PEARL 1.0.11 TEST
+
+- Replaces the Incursion cloud marker with the hostile skull emblem selected for the tactical map.
+- Replaces plain Metaliminal Storm clouds with the lightning-cloud emblem while preserving storm-type colors; Strong/Core is shown with a solid ring and Weak/Periphery with a dashed/faded ring.
+- Adds the warning emblem to Thera/Turnur wormhole markers without removing the existing black/yellow and black/red ring language; the emblem itself is tinted yellow for Thera and red for Turnur.
+- Uses the same emblem language in regional and universe maps and therefore also in the detached map scene.
+- Extends the fixed map `?` help legend with Incursion, Storm and Thera/Turnur meanings and keeps the help control out of the detached map.
+- Keeps Incursion/Storm layer toggles, hover details, public-data cache behavior and 1.0.10 offer/Locations behavior unchanged.
+- Adds packaged `resources/map_icons` assets; PyInstaller already collects the complete resources tree.
+- Keeps PEARL 1.0.9 as the stable baseline for this test round.
+- No authenticated ESI scope added, removed or changed; total remains 14.
+
 # Changelog
+
+## PEARL 1.0.9
+
+- Makes copied Locations type detection reuse the same tolerant escalation-notation rules as the market offer parser instead of an exact-format list.
+- Recognizes `10/10`, `10-10`, `10.10`, `10 10`, `1010` and equivalent 7/10–9/10 notations in bookmark Labels.
+- Adds context-safe shorthand support for labels such as `10 22h` without making a bare `10` a global market trigger.
+- Known 10/10 faction/escalation aliases remain valid fallbacks, including Chinese Angel Naval Shipyard labels.
+- Location duplicate identity is now ping-specific (system + creation timestamp + creator + normalized label), never system-only, so multiple legitimate escalations in the same system are preserved.
+- Adds the reported nine-row Locations sample as a regression fixture and requires both W4E-IT entries to survive independently.
+- Bookmark `Expiry` remains ignored for escalation timing.
+- No ESI scope changes; authenticated scope count remains 14.
+
+## PEARL 1.0.8
+
+- Added a separate EVE Locations clipboard importer so the existing manual escalation entry flow remains untouched.
+- The importer reads escalation type and remaining hours from the bookmark Label, supports Chinese Angel Cartel Naval Shipyard labels such as `13H天使海军造船厂` / `开15H天使海军造船厂`, and imports Solar System, Region, ping Date and Creator.
+- Bookmark `Expiry` is intentionally ignored because it belongs to the bookmark/ping, not the escalation timer. Escalation expiration is calculated only from the remaining time encoded in the Label and the ping creation timestamp.
+- Exact duplicate location imports are skipped by system + ping timestamp + creator.
+- Teamwork FC can now apply one participant set to all current-run escalations, with **Only unfinished escalations** enabled by default so completed/failed historical participation is preserved.
+- Added **Remove selected** and **Remove all** controls for Teamwork run escalations without deleting their Active Escalations source records.
+- Finishing and archiving a Teamwork run now removes the linked completed entries from Active Escalations after the ledger archive succeeds.
+- No ESI scope changes; authenticated scope count remains 14.
+
+## PEARL 1.0.7
+
+- Fixed Intel/Danger monitored channels being cleared during startup before the Intel channel list finished populating.
+- Intel rules, sound and related settings now persist automatically; removed the redundant manual Save Intel Settings button.
+- First-open map workspace now uses balanced default proportions only when no user splitter layout exists: roughly 15% Intel/ZKill, 60% map and 25% route/panel controls, with the Intel/ZKill vertical split kept even.
+- Generic startup saves can no longer promote temporary hidden-tab splitter geometry into a user preference.
+- Existing saved splitter sizes remain authoritative after restart.
+- No ESI scope changes; authenticated scope count remains 14.
 
 ## PEARL 1.0.6
 

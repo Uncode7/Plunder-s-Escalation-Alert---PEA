@@ -29,7 +29,7 @@ def test_every_translation_keeps_the_same_format_placeholders() -> None:
 
 
 def test_recent_runtime_labels_are_not_blank_or_stale() -> None:
-    assert translate("pt-BR", "map_follow_force_zoom") == "Aplicar zoom na região do cliente ativo"
+    assert translate("pt-BR", "map_follow_force_zoom") == "Focar/zoom no sistema do cliente ativo"
     assert translate("pt-BR", "ansiblex_refresh_running") == "Atualizando dados Ansiblex…"
     assert ".mp3" not in translate("pt-BR", "audio_filter")
 

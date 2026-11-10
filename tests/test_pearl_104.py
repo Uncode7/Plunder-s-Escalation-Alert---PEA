@@ -9,23 +9,19 @@ def between(text: str, start: str, end: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0]
 
 def test_104_version_identity_and_esi_scope_contract() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
     scopes = source("PEARL-ESI-SCOPES.md")
     assert "**Total de scopes autenticados atualmente:** 14" in scopes
 
-def test_104_foreground_activation_fails_fast_without_blocking_zorder() -> None:
+def test_104_foreground_activation_is_conservative_and_has_no_input_queue_join() -> None:
     preview = source("app/preview_tool.py")
     block = between(preview, "def activate_window(", "def minimize_window")
     assert "user32.BringWindowToTop(" not in block
-    assert "user32.SetFocus(" in block
-    assert 'timed("set_foreground_fast"' in block
-    assert 'timed("set_foreground_attached"' in block
-    attach = block.index("AttachThreadInput(current_thread, foreground_thread, True)")
-    foreground = block.index('timed("set_foreground_attached"')
-    detach = block.index("AttachThreadInput(current_thread, foreground_thread, False)")
-    assert attach < foreground < detach
-    assert "AttachThreadInput(current_thread, target_thread, True)" in block
-    assert "AttachThreadInput(current_thread, target_thread, False)" in block
+    assert "user32.SetForegroundWindow(target)" in block
+    assert "AttachThreadInput" not in block
+    assert "user32.SetFocus(" not in block
+    assert "user32.SetActiveWindow(" not in block
+    assert "time.sleep(" not in block
 
 def test_104_low_level_keyboard_hook_has_its_own_message_thread() -> None:
     preview = source("app/preview_tool.py")

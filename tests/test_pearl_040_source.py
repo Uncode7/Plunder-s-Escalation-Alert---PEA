@@ -9,7 +9,7 @@ def source(relative: str) -> str:
 
 
 def test_version_and_official_identity_are_current() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
     assert "PEARL" in source("README.md")
 
 

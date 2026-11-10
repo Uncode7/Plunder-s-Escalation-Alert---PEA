@@ -113,6 +113,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "industry_selected_product_type_id": 0,
     "industry_manufacturing_character_id": 0,
     "industry_inventory_location_id": 0,
+    "industry_mining_storage_locations_asteroid": [],
+    "industry_mining_storage_locations_moon": [],
+    "industry_mining_storage_locations_ice": [],
+    "industry_mining_storage_locations_gas": [],
     "industry_acquired_items": {},
     "wormhole_seen_keys": [],
     "wormhole_alert_enabled": True,
@@ -283,18 +287,16 @@ class ConfigStore:
         self._uses_default_path = path is None
         self.path = path or config_path()
         self.data: dict[str, Any] = deepcopy(DEFAULT_CONFIG)
+        self._last_saved_payload = ""
         self.load()
 
     def load(self) -> None:
+        recovered_from_backup = False
         try:
             source_path = self.path
-            # PEARL has its own config directory. On first launch only, import a
-            # copy of the stable PEA settings so both applications can coexist.
-            if (
-                self._uses_default_path
-                and not source_path.exists()
-                and legacy_config_path().exists()
-            ):
+            # Normal PEARL reads its production profile directly. Only a missing
+            # production config may fall back to the legacy PEA profile once.
+            if self._uses_default_path and not source_path.exists() and legacy_config_path().exists():
                 source_path = legacy_config_path()
             if source_path.exists():
                 loaded = json.loads(source_path.read_text(encoding="utf-8"))
@@ -304,7 +306,15 @@ class ConfigStore:
                         self.path.parent.mkdir(parents=True, exist_ok=True)
                         self.save()
         except (OSError, json.JSONDecodeError):
-            self.data = deepcopy(DEFAULT_CONFIG)
+            backup_path = self.path.with_suffix(".bak")
+            try:
+                loaded = json.loads(backup_path.read_text(encoding="utf-8"))
+                self.data = deepcopy(DEFAULT_CONFIG)
+                if isinstance(loaded, dict):
+                    self.data.update(loaded)
+                    recovered_from_backup = True
+            except (OSError, json.JSONDecodeError):
+                self.data = deepcopy(DEFAULT_CONFIG)
         self._migrate_legacy_channel()
         self._migrate_default_keywords()
         self._migrate_faction_filters()
@@ -314,6 +324,15 @@ class ConfigStore:
         self._migrate_intel_channel_patterns()
         self._migrate_sound_defaults()
         self._migrate_teamwork_receipt_settings()
+        if recovered_from_backup:
+            # Repair the primary file immediately. Otherwise every restart
+            # would repeatedly parse the same corrupt JSON until some unrelated
+            # setting happened to be changed.
+            try:
+                self.save()
+            except OSError:
+                # Recovery data remains in memory and the valid .bak is kept.
+                pass
 
     def _migrate_legacy_channel(self) -> None:
         profiles = self.data.get("channel_profiles")
@@ -513,6 +532,7 @@ class ConfigStore:
         self.data.setdefault("fleet_spike_region_mode", "current")
         self.data.setdefault("fleet_spike_manual_region", "")
         self.data.setdefault("detached_map_geometry", "")
+        self.data.setdefault("detached_map_background_opacity", 82)
         self.data.setdefault("detached_timer_background_opacity", 0)
         self.data.setdefault("detached_timer_always_on_top", False)
         self.data.setdefault("detached_timer_handles_visible", True)
@@ -526,11 +546,27 @@ class ConfigStore:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp_path = self.path.with_suffix(".tmp")
-        temp_path.write_text(
-            json.dumps(self.data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        backup_path = self.path.with_suffix(".bak")
+        payload = json.dumps(self.data, ensure_ascii=False, indent=2)
+        if payload == self._last_saved_payload and self.path.exists():
+            return
+        temp_path.write_text(payload, encoding="utf-8")
+        if self.path.is_file():
+            try:
+                current = json.loads(self.path.read_text(encoding="utf-8"))
+                if isinstance(current, dict):
+                    backup_temp = backup_path.with_suffix(".bak.tmp")
+                    backup_temp.write_text(
+                        json.dumps(current, ensure_ascii=False, indent=2),
+                        encoding="utf-8",
+                    )
+                    backup_temp.replace(backup_path)
+            except (OSError, json.JSONDecodeError):
+                pass
         temp_path.replace(self.path)
+        if not backup_path.exists():
+            backup_path.write_text(payload, encoding="utf-8")
+        self._last_saved_payload = payload
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.data.get(key, default)

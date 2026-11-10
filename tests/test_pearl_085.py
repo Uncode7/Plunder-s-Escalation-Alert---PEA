@@ -12,10 +12,10 @@ def source(path: str) -> str:
 
 
 def test_version_identity_and_existing_mail_scope_contract() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
-    assert "PEARL/1.0.6" in source("app/map_live_data.py")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
+    assert "user_agent(" in source("app/map_live_data.py")
     scopes = source("app/esi_settings.py")
     assert scopes.count('"esi-mail.send_mail.v1"') == 1
     assert "ESI_SCOPES =" in scopes
@@ -123,22 +123,19 @@ def test_map_final_ux_contract() -> None:
     assert "render_map(fit=True)" not in focus
 
 
-def test_preview_mouse_activation_keeps_user_input_context_and_uses_shared_legacy_path() -> None:
+def test_preview_mouse_activation_uses_native_switch_runtime_after_release() -> None:
     preview = source("app/preview_tool.py")
     display = preview.split("class PreviewDisplay", 1)[1]
-    mouse = display.split("def mousePressEvent", 1)[1].split("def mouseMoveEvent", 1)[0]
-    assert "self.activated.emit(int(self.client.hwnd))" in mouse
-    assert "QTimer.singleShot(0, lambda hwnd=target_hwnd" not in mouse
+    press = display.split("def mousePressEvent", 1)[1].split("def mouseMoveEvent", 1)[0]
+    release = display.split("def mouseReleaseEvent", 1)[1].split("def enterEvent", 1)[0]
+    assert "self._left_activation_pending = True" in press
+    assert "self.activated.emit(int(self.client.hwnd))" in release
+    manager = preview.split("def activate_client", 1)[1].split("def _refresh_hotkey_hook_snapshot", 1)[0]
+    assert "self.switch_runtime.request" in manager
     activation = preview.split("def activate_window", 1)[1].split("def minimize_window", 1)[0]
     assert "SetForegroundWindow(target)" in activation
-    assert "AttachThreadInput(current_thread, foreground_thread, True)" in activation
-    assert "target_thread" in activation
-    assert "AttachThreadInput(current_thread, target_thread, True)" in activation
-    assert "AttachThreadInput(current_thread, target_thread, False)" in activation
-    assert "SetActiveWindow" not in activation
-    assert "SetWindowPos" not in activation
-    assert "preview_activation_retry" not in preview
-
+    assert "AttachThreadInput" not in activation
+    assert "SetFocus(" not in activation
 
 def test_sovereignty_layer_default_is_off() -> None:
     map_source = source("app/map_tool/widget.py")

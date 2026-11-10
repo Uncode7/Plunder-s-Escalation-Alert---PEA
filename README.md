@@ -1,17 +1,65 @@
-# PEARL 1.0.6
+# PEARL 1.1.10
 
-**PEARL - Plunder's Escalation Alerts, Routes and Locals** is the official continuation of PEA. It combines large-scale escalation management, market monitoring, Intel & Danger alerts, an interactive EVE map, jump/gate route planning, fuel accounting, ESI/EVE Mail sync and live multibox previews in one Windows application.
+**PEARL - Plunder's Escalation Alerts, Routes and Locals** is the production continuation of PEA. Version 1.1.10 preserves the 1.1.9 instant Preview switching path while hardening DWM thumbnail continuity, startup channel restoration and the Intel detection/alert pipeline.
 
 
-## PEARL 1.0.6 Preview hotkey / hotswap activation fix
 
-- Moves the primary Preview hotkey path to Windows `RegisterHotKey` / `WM_HOTKEY`, matching the mechanism used by EVE-O Preview; the low-level hook remains only as fallback when Windows refuses a registration.
-- Keeps registration active only while EVE/PEARL/allowed Preview context is foreground, so keys such as Tab and NumPad are not captured in unrelated applications.
-- Restores the proven `SetForegroundWindow` + `SetFocus` activation pair and attaches both foreground and target input queues only for the immediate fallback attempt.
-- `BringWindowToTop` remains completely absent from activation because the 1.0.3 Windows log showed it blocking for up to 15.26 seconds.
-- Shared/direct hotkeys (hotswap) and global next/previous cycling now have distinct diagnostics (`hotkey:shared` vs `hotkey:cycle`) while preserving shared-key cycle order.
-- Preserves the 1.0.4 anti-freeze work: dedicated hotkey thread, bounded GUI callbacks, incremental location refresh and reduced map/crop polling pressure.
-- Authenticated ESI scopes remain unchanged at 14.
+## PEARL 1.1.10
+
+PEARL 1.1.10 keeps the proven 1.1.9 foreground-switch runtime unchanged and focuses on visual continuity plus low-latency Intel monitoring.
+
+- Preview DWM host windows remain natively opaque; user opacity is applied through DWM thumbnail properties and the separate name overlay, avoiding layered-window disappearance when PEARL is minimized or inactive.
+- Showing a Preview window no longer force-unregisters/re-registers an otherwise healthy DWM thumbnail.
+- A saved monitored chat channel remains valid while asynchronous startup discovery is still loading, preventing the false **Select at least one valid chat channel** warning on startup.
+- Intel polling is reduced to about 100 ms in normal mode (500 ms in Lite Mode).
+- New EVE chatlog session files are detected by a lightweight filename watch every 0.5 s, with a short retry window for files whose header is still being written.
+- Intel and market messages are routed independently at the worker boundary. Eligible Intel sound is triggered before history/map persistence work, while runtime JSON saves are debounced and map animation refreshes are coalesced.
+- No authenticated ESI scope changes; total remains 14.
+
+## PEARL 1.1.9
+
+PEARL 1.1.9 focuses on the remaining Preview latency boundary. The native switch worker stays isolated from Qt/DWM bookkeeping, but a plain Preview-owned hotkey no longer waits for its own key-up before the EVE foreground hand-off. This makes sequences such as `1 → command → 2 → command → 3 → command` practical at human input speed while retaining modifier/input safety.
+
+- Plain direct/shared/cycle hotkeys can hand foreground over immediately on hotkey press.
+- Ctrl/Alt/Shift/Win and unrelated input still block a hand-off until released.
+- Hotkeys are global by default and keep working while a browser or other desktop application is foreground.
+- Managed minimized clients remain hotkey targets and are restored before activation.
+- Periodic foreground polling/full scans/DWM watchdog are disabled unless **DWM recovery** is explicitly enabled.
+- Normal operation remains event-driven and keeps the lightweight client watcher needed to discover EVE clients while PEARL is hidden.
+- Preview refresh cadence is persistent with fixed Off/5/12/24/30/60 choices; default 24. DWM can only display frames the source EVE window is actually rendering.
+- No authenticated ESI scope changes; total remains 14.
+
+## PEARL 1.1.6 Preview input safety (historical; superseded by 1.1.7)
+
+The Preview Tool no longer changes the foreground client from inside `WM_HOTKEY`, while a thumbnail mouse button is still down, or through a focus-forcing `AttachThreadInput` transaction. Hotkeys and thumbnail clicks now record only the intent to switch. `PreviewManager` waits until every keyboard/mouse virtual key is released continuously for 60 ms, then performs one conservative `SetForegroundWindow` attempt. If Windows refuses the foreground transfer or input never becomes neutral within 3 seconds, PEARL cancels the request rather than forcing focus.
+
+PEARL never synthesizes `Ctrl`, `Alt`, `Shift`, Windows keys, `F1`-`F12`, or any other keyboard input as part of Preview switching. `AttachThreadInput`, `SetFocus`, `SetActiveWindow`, `BringWindowToTop`, artificial sleeps and synthetic key-up recovery are forbidden from the managed-client activation path. Crop/configuration dialogs also cannot bypass `PreviewManager` to activate a client directly.
+
+This safety contract intentionally trades a small post-release switching delay for deterministic input ownership: a key/button pressed before or during a requested switch remains with the old foreground client, and the new client is not selected until input is neutral. If Windows forces a configured hotkey onto the low-level-hook fallback, the Preview-owned main key is consumed for its complete down/repeat/up lifecycle instead of leaking orphan repeat/key-up events to EVE.
+
+No authenticated ESI scope was added, removed or changed; the total remains 14.
+
+## PEARL 1.1.5 refactor
+
+This release keeps the successful internal refactors and Windows fixes from the isolated TEST cycle while restoring the normal production identity: `%LOCALAPPDATA%\PlunderPEARL`, `PEARL.exe`, normal single-instance/autostart/log names, the production Pathfinder WebView2 profile and the stable updater channel. The TEST badge, stable-to-TEST bootstrap and test-only config sanitization paths are removed. Automatic update checks return to the production default.
+
+No authenticated ESI scope was added, removed or changed; the total remains 14.
+
+## PEARL 1.1.0 highlights
+
+PEARL 1.1.0 promotes the recent map/Preview work into the next release line and fixes the last two issues reported during the 1.0.12 test round. The map region selector is now a genuinely fixed-width control calculated from the longest region name and the embedded toolbar reserves that width even after MainWindow reparents it, preventing names such as Tenerifis from being crushed.
+
+Historical 1.1.0 behavior moved the foreground hand-off directly into the native `WM_HOTKEY` message thread. **This activation model is superseded by the 1.1.6 input-neutral safety gate above.** The historical 1.1.0 primary path used `SetForegroundWindow`, while thumbnail/failure handling could still reach an older focus transaction. In 1.1.6 that fallback is removed completely: every managed-client switch goes through the neutral-input barrier and no focus-forcing transaction is permitted.
+
+The tactical map icons, active-client map focus, mouse-only thumbnails, Locations importer, Teamwork bulk controls, environmental overlays and all connected help/layer/persistence behavior from the 1.0.10-1.0.12 test rounds remain preserved. No authenticated ESI scope changed.
+
+## PEARL 1.0.9 tolerant copied-Locations parsing
+
+PEARL 1.0.9 makes the copied EVE Locations importer share the market parser's tolerant escalation notation rules instead of maintaining a narrow exact-format list. Labels such as `10/10 22h`, `10-10 22h`, `10.10 22h`, `10 10 22h`, `1010 22h` and the bookmark shorthand `10 22h` are accepted, while known escalation/faction aliases remain valid fallbacks. Duplicate detection is ping-specific rather than system-specific, so multiple legitimate escalations in the same solar system remain separate. Bookmark Expiry continues to be ignored for escalation timing. Teamwork bulk controls from 1.0.8 remain unchanged.
+
+## PEARL 1.0.7 Intel persistence and first-run map layout
+
+PEARL 1.0.7 fixes Intel/Danger monitored-channel persistence, removes the manual Intel save button in favor of automatic persistence, and gives the map workspace healthy first-open proportions only when no user layout has been saved. Existing user splitter sizes remain authoritative. Preview hotkey/hotswap stability work from 1.0.6 is preserved.
 
 ## PEARL 1.0.0 Industrialist highlights
 
@@ -21,14 +69,16 @@
 - Personal Blueprint and Industry Job ESI data can feed real ME/TE, BPC runs and production already in progress. Existing characters must reconnect once for the two new scopes.
 - A Logistics view explains which owned, incoming or planned materials must move between configured production locations and includes total hauling volume.
 - Cost planning separates economic material value from cash still required and estimates industry installation fees from EIV, system cost index, structure cost reduction, facility tax and SCC surcharge.
-- Industrial configuration dialogs are modeless so Preview thumbnails remain usable while station/rig/ME/TE settings are open. Preview foreground activation now has a direct fast path, preserves the proven AttachThreadInput sequence only as fallback and logs each native step for Windows-only stalls.
+- Industrial configuration dialogs are modeless so Preview thumbnails remain usable while station/rig/ME/TE settings are open. The focus transaction used by this historical 1.0.0 release is superseded by the 1.1.6 Preview input-neutral safety contract; `AttachThreadInput` fallback behavior must not be restored.
 - Unchanged automatic ESI location polls no longer rewrite config or rebuild Preview/map/character UI every ten seconds.
 
-PEARL stores its own settings in:
+PEARL 1.1.10 uses the established production profile:
 
 ```text
 %LOCALAPPDATA%\PlunderPEARL
 ```
+
+The former `%LOCALAPPDATA%\PlunderPEARL-Test` experiment is not imported automatically, so an experimental profile cannot overwrite an existing production configuration.
 
 ## Main workspaces
 
@@ -576,3 +626,8 @@ build_exe.bat
 The bundled regional layouts and fallback universe data are derived from SMT 1.49 under the MIT License. See `THIRD_PARTY_NOTICES.md` and `data/SMT_LICENSE.txt`.
 
 Real DWM rendering, Windows event hooks, global hotkeys, ESI browser authorization, notifications and multi-monitor behavior require direct validation on Windows.
+
+## Preview 1.1.7 — native low-latency switching
+
+Preview switching no longer uses the 1.1.6 60 ms settle gate or a Qt polling timer. Hotkey detection, hotkey-to-window routing, physical-input arbitration and the verified `SetForegroundWindow` hand-off run outside the PEARL event loop. If input is already neutral the request can switch immediately; if a real key/button is held, the worker waits only for its physical release and proceeds on the first neutral sample. Rapid pending requests use latest-wins semantics instead of building a delayed switch queue. Qt/DWM widgets remain on the GUI thread as required by Qt; their visual bookkeeping is asynchronous and cannot hold up the native foreground transaction.
+

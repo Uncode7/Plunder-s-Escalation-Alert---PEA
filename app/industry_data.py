@@ -36,7 +36,9 @@ SDE_TABLES: dict[str, str] = {
     "industryActivity": "industryActivity.csv",
     "invTypeMaterials": "invTypeMaterials.csv",
 }
-SDE_USER_AGENT = "PEARL/1.0.6 (Industrial Works SDE cache)"
+from .runtime_profile import user_agent
+
+SDE_USER_AGENT = user_agent("Industrial Works SDE cache")
 
 
 class IndustryDataError(RuntimeError):
@@ -830,6 +832,28 @@ class IndustryDatabase:
                 (str(name).strip(),),
             ).fetchone()
         return int(row[0]) if row is not None else None
+
+    def mining_products(self) -> list[IndustryProduct]:
+        """Return every published SDE item in the Asteroid category.
+
+        This lightweight catalog is used by Mining storage selection to detect
+        which asset locations already contain asteroid/moon/ice variants,
+        including compressed grades, without issuing one SQLite query per asset.
+        """
+        if not self.is_ready():
+            return []
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT t.type_id,t.name,t.market_group_id,g.name,c.name,t.meta_group_id
+                FROM types t
+                LEFT JOIN groups g ON g.group_id=t.group_id
+                LEFT JOIN categories c ON c.category_id=g.category_id
+                WHERE t.published=1 AND LOWER(COALESCE(c.name,''))='asteroid'
+                ORDER BY t.name COLLATE NOCASE
+                """
+            ).fetchall()
+        return [self._product_from_row(row) for row in rows]
 
     def reprocessing_sources_for_materials(self, material_type_ids: Iterable[int]) -> list[ReprocessingSource]:
         ids = sorted({int(value) for value in material_type_ids if int(value) > 0})

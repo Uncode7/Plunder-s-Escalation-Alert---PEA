@@ -26,6 +26,39 @@ FUSED_EACH_SYSTEM_RE = re.compile(
     re.IGNORECASE,
 )
 
+ESCALATION_NOTATION_CORE_PATTERN = (
+    r"(?:"
+    r"(?P<separated>10|9|8|7)\s*(?:[/.-]|\s)\s*10"
+    r"|(?P<compact>1010|910|810|710)"
+    r")"
+)
+ESCALATION_NOTATION_RE = re.compile(
+    rf"(?<!\d){ESCALATION_NOTATION_CORE_PATTERN}(?!\d)",
+    re.IGNORECASE,
+)
+
+
+def canonical_escalation_type(text: str) -> str:
+    """Return PEARL's canonical ``N-10`` type for common market notations.
+
+    The market monitor has historically accepted notations such as ``10/10``,
+    ``10-10``, ``10.10``, ``10 10`` and ``1010``.  Keep that tolerance in one
+    reusable helper so clipboard/location importers do not grow a second, more
+    brittle list of exact spellings.
+    """
+    match = ESCALATION_NOTATION_RE.search(str(text or ""))
+    if not match:
+        return ""
+    separated = match.group("separated")
+    if separated:
+        return f"{int(separated)}-10"
+    compact = match.group("compact") or ""
+    if compact == "1010":
+        return "10-10"
+    if compact in {"910", "810", "710"}:
+        return f"{compact[0]}-10"
+    return ""
+
 
 def normalize_offer_text(text: str) -> str:
     """Preserve offer rows even when chat line breaks arrive as HTML or disappear."""
@@ -54,6 +87,12 @@ class MatchResult:
     price: str = ""
     remaining_time: str = ""
     faction: str = ""
+    # ``matched`` means at least one system belongs to the user's monitored
+    # market area and may trigger sound/notifications. ``detected`` means the
+    # message is still a valid escalation offer even when every listed system
+    # is outside that area; PEARL can then render it on the map/history without
+    # producing an unwanted audio alert.
+    detected: bool = False
 
 
 class AlertMatcher:
@@ -151,8 +190,8 @@ class AlertMatcher:
     def _offer_quantity(text: str) -> int:
         """Read counts attached to the escalation type, e.g. ``2 10-10``."""
         match = re.search(
-            r"(?<![\w.])(\d{1,2})\s*(?:[xX]\s*)?"
-            r"(?:10\s*[/.-]\s*10|10\s+10|1010)(?!\w)",
+            rf"(?<![\w.])(\d{{1,2}})\s*(?:[xX]\s*)?"
+            rf"{ESCALATION_NOTATION_CORE_PATTERN}(?!\w)",
             text,
             re.IGNORECASE,
         )
@@ -316,11 +355,23 @@ class AlertMatcher:
 
         times_by_system = self._times_after_systems(normalized_text, systems)
         classified = self._classify_systems(systems, times_by_system)
+        price, remaining_time = self._offer_details(normalized_text)
         accepted = next((item for item in classified if item.accepted), None)
         if accepted is None:
-            return MatchResult(False, reason="reason_no_system", systems=classified)
+            first = classified[0] if classified else None
+            return MatchResult(
+                False,
+                system=first.system if first is not None else "",
+                region=first.region if first is not None else "",
+                keyword=matched_keywords[0] if matched_keywords else "",
+                reason="reason_outside_monitoring",
+                systems=classified,
+                price=price,
+                remaining_time=remaining_time,
+                faction=faction,
+                detected=bool(classified),
+            )
 
-        price, remaining_time = self._offer_details(normalized_text)
         return MatchResult(
             True,
             system=accepted.system,
@@ -330,4 +381,5 @@ class AlertMatcher:
             price=price,
             remaining_time=remaining_time,
             faction=faction,
+            detected=True,
         )

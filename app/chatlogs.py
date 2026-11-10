@@ -203,6 +203,46 @@ def _recent_chatlog_files(chatlogs_dir: Path, max_files: int) -> list[Path]:
     return [path for _mtime, path in candidates[:max_files]]
 
 
+
+def discover_channels_and_characters(
+    chatlogs_dir: Path,
+    max_files: int = 600,
+    max_character_files: int = 300,
+) -> tuple[dict[str, Path], list[str]]:
+    """Discover channels and listener names with one directory scan."""
+    channels: dict[str, Path] = {}
+    names: dict[str, str] = {}
+    files = _recent_chatlog_files(chatlogs_dir, max_files)
+    for index, path in enumerate(files):
+        try:
+            header = read_chatlog_header(path)
+        except OSError:
+            continue
+        match = CHANNEL_RE.search(header)
+        channel = (
+            match.group(1).strip()
+            if match
+            else re.sub(r"_\d{8}_\d{6}$", "", path.stem).replace("_", " ").strip()
+        )
+        if channel and channel not in channels:
+            channels[channel] = path
+        if index >= max(0, int(max_character_files)):
+            continue
+        listener_match = LISTENER_RE.search(header)
+        if not listener_match:
+            continue
+        name = listener_match.group(1).strip()
+        if not name:
+            continue
+        key = name.casefold()
+        existing = names.get(key)
+        if existing is None or (existing.islower() and not name.islower()):
+            names[key] = name
+    return (
+        dict(sorted(channels.items(), key=lambda pair: pair[0].casefold())),
+        sorted(names.values(), key=str.casefold),
+    )
+
 def discover_channels(chatlogs_dir: Path, max_files: int = 600) -> dict[str, Path]:
     """Return the newest log file for each channel using cached bounded headers."""
     channels: dict[str, Path] = {}

@@ -140,14 +140,14 @@ for _locale, _values in _MARKET_100.items():
     OVERRIDES[_locale].update(_values)
 
 _BUILD_100 = {
-    "en": ("This version was compiled using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.0.6.", "This copy is running from source using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.0.6."),
-    "pt-BR": ("Esta versão foi compilada usando Python {version}. Para o PEARL 1.0.6 é recomendado compilar usando Python 3.13.", "Esta cópia está sendo executada pelo source usando Python {version}. Para o PEARL 1.0.6 é recomendado usar Python 3.13."),
-    "es": ("Esta versión fue compilada con Python {version}. Para PEARL 1.0.6 se recomienda usar Python 3.13.", "Esta copia se está ejecutando desde el código fuente con Python {version}. Para PEARL 1.0.6 se recomienda usar Python 3.13."),
-    "fr": ("Cette version a été compilée avec Python {version}. Python 3.13 est recommandé pour compiler PEARL 1.0.6.", "Cette copie est exécutée depuis les sources avec Python {version}. Python 3.13 est recommandé pour PEARL 1.0.6."),
-    "de": ("Diese Version wurde mit Python {version} kompiliert. Für PEARL 1.0.6 wird Python 3.13 als Build-Laufzeit empfohlen.", "Diese Kopie wird aus dem Quellcode mit Python {version} ausgeführt. Für PEARL 1.0.6 wird Python 3.13 empfohlen."),
-    "it": ("Questa versione è stata compilata con Python {version}. Per PEARL 1.0.6 è consigliato Python 3.13.", "Questa copia viene eseguita dal sorgente con Python {version}. Per PEARL 1.0.6 è consigliato Python 3.13."),
-    "ru": ("Эта версия собрана с Python {version}. Для сборки PEARL 1.0.6 рекомендуется Python 3.13.", "Эта копия запущена из исходного кода с Python {version}. Для PEARL 1.0.6 рекомендуется Python 3.13."),
-    "zh-CN": ("此版本使用 Python {version} 编译。PEARL 1.0.6 建议使用 Python 3.13 进行构建。", "此副本正在使用 Python {version} 从源代码运行。PEARL 1.0.6 建议使用 Python 3.13。"),
+    "en": ("This version was compiled using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.1.0.", "This copy is running from source using Python {version}. Python 3.13 is the recommended build runtime for PEARL 1.1.0."),
+    "pt-BR": ("Esta versão foi compilada usando Python {version}. Para o PEARL 1.1.0 é recomendado compilar usando Python 3.13.", "Esta cópia está sendo executada pelo source usando Python {version}. Para o PEARL 1.1.0 é recomendado usar Python 3.13."),
+    "es": ("Esta versión fue compilada con Python {version}. Para PEARL 1.1.0 se recomienda usar Python 3.13.", "Esta copia se está ejecutando desde el código fuente con Python {version}. Para PEARL 1.1.0 se recomienda usar Python 3.13."),
+    "fr": ("Cette version a été compilée avec Python {version}. Python 3.13 est recommandé pour compiler PEARL 1.1.0.", "Cette copie est exécutée depuis les sources avec Python {version}. Python 3.13 est recommandé pour PEARL 1.1.0."),
+    "de": ("Diese Version wurde mit Python {version} kompiliert. Für PEARL 1.1.0 wird Python 3.13 als Build-Laufzeit empfohlen.", "Diese Kopie wird aus dem Quellcode mit Python {version} ausgeführt. Für PEARL 1.1.0 wird Python 3.13 empfohlen."),
+    "it": ("Questa versione è stata compilata con Python {version}. Per PEARL 1.1.0 è consigliato Python 3.13.", "Questa copia viene eseguita dal sorgente con Python {version}. Per PEARL 1.1.0 è consigliato Python 3.13."),
+    "ru": ("Эта версия собрана с Python {version}. Для сборки PEARL 1.1.0 рекомендуется Python 3.13.", "Эта копия запущена из исходного кода с Python {version}. Для PEARL 1.1.0 рекомендуется Python 3.13."),
+    "zh-CN": ("此版本使用 Python {version} 编译。PEARL 1.1.0 建议使用 Python 3.13 进行构建。", "此副本正在使用 Python {version} 从源代码运行。PEARL 1.1.0 建议使用 Python 3.13。"),
 }
 for _locale, (_frozen, _source) in _BUILD_100.items():
     OVERRIDES[_locale]["build_python_warning_body_frozen"] = _frozen

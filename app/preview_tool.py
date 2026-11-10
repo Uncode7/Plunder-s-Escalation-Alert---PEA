@@ -57,6 +57,8 @@ from PySide6.QtWidgets import (
 
 from .translations import translate
 from .preview_policy import foreground_context_allowed, hotkey_foreground_context_allowed, inactive_eve_windows, previous_managed_window
+from .preview_switch_runtime import PreviewSwitchResult, PreviewSwitchRuntime
+from .preview_client_watcher import PreviewClientWatcher
 from .preview_sharing import (
     build_crop_favorite,
     build_layout_template,
@@ -79,7 +81,7 @@ DEFAULT_PREVIEW_SETTINGS: dict[str, object] = {
     "hide_active_preview": False,
     "minimize_inactive_clients": False,
     "restore_on_activate": True,
-    "hotkeys_only_when_eve_active": True,
+    "hotkeys_only_when_eve_active": False,
     "cycle_next_hotkey": "Tab",
     "cycle_previous_hotkey": "Shift+Tab",
     "cycle_last_hotkey": "",
@@ -94,9 +96,13 @@ DEFAULT_PREVIEW_SETTINGS: dict[str, object] = {
     "active_border_width": 3,
     "cycle_include_custom_windows": False,
     "watchdog_enabled": False,
+    "preview_refresh_fps": 24,
     "snap_distance": 14,
     "show_offline_profiles": False,
 }
+
+
+PREVIEW_REFRESH_FPS_OPTIONS = (0, 5, 12, 24, 30, 60)
 
 
 DEFAULT_PROFILE: dict[str, object] = {
@@ -148,7 +154,6 @@ class EveClient:
     executable: str = ""
     is_eve: bool = True
     profile_key: str = ""
-
 
 
 _KEY_ALIASES = {
@@ -546,14 +551,10 @@ if IS_WINDOWS:
     user32.ShowWindowAsync.restype = wintypes.BOOL
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     user32.SetForegroundWindow.restype = wintypes.BOOL
-    user32.SetFocus.argtypes = [wintypes.HWND]
-    user32.SetFocus.restype = wintypes.HWND
     user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
     user32.RegisterHotKey.restype = wintypes.BOOL
     user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.UnregisterHotKey.restype = wintypes.BOOL
-    user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
-    user32.AttachThreadInput.restype = wintypes.BOOL
     user32.SetWindowPos.argtypes = [
         wintypes.HWND,
         wintypes.HWND,
@@ -840,104 +841,57 @@ class WindowsApi:
         return bool(user32.IsIconic(hwnd)) if IS_WINDOWS and hwnd else False
 
     @staticmethod
+    def active_input_vks() -> tuple[int, ...]:
+        """Return keyboard/mouse virtual keys that are physically down now.
+
+        Only the high-order GetAsyncKeyState bit is inspected, so toggle state
+        (Caps/Num/Scroll Lock) cannot block an activation.  PEARL never injects
+        key-up events to clear this state; it waits for real user release.
+        """
+        if not IS_WINDOWS:
+            return ()
+        active: list[int] = []
+        for vk in range(0x01, 0xFF):
+            try:
+                if int(user32.GetAsyncKeyState(vk)) & 0x8000:
+                    active.append(vk)
+            except (OSError, TypeError, ValueError):
+                continue
+        return tuple(active)
+
+    @staticmethod
     def activate_window(
         hwnd: int,
         restore: bool = True,
         diagnostics: dict[str, object] | None = None,
     ) -> bool:
-        """Activate a managed client without the blocking z-order call.
+        """Use the conservative EVE-O-style foreground hand-off.
 
-        PEARL 1.0.6 follows the proven EVE-O Preview activation shape:
-        SetForegroundWindow + SetFocus, with ShowWindowAsync for minimized
-        clients. If Windows still denies foreground ownership, the fallback
-        temporarily joins both the current foreground and target input queues,
-        retries foreground/focus, and detaches immediately. BringWindowToTop is
-        intentionally absent because logs showed that single call blocking for
-        up to 15.26 seconds.
+        Input queues are never joined and PEARL never forces SetFocus or
+        SetActiveWindow.  Those techniques can alter/reset keyboard state at
+        exactly the moment a client is changing foreground.  The caller is
+        responsible for waiting for a neutral physical-input window first.
         """
         if not IS_WINDOWS or not hwnd:
             return False
-
         target = int(WindowsApi.root_window(hwnd) or hwnd)
         details = diagnostics if diagnostics is not None else {}
         details["target"] = target
-        foreground_before = int(user32.GetForegroundWindow() or 0)
-        details["foreground_before"] = foreground_before
-        if int(WindowsApi.root_window(foreground_before) or foreground_before) == target:
-            details["already_foreground"] = True
-            details["foreground_after"] = foreground_before
-            return True
-
-        def timed(name: str, callback):  # type: ignore[no-untyped-def]
-            started = time.perf_counter()
-            try:
-                return callback()
-            finally:
-                details[f"{name}_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
-
+        details["foreground_before"] = int(user32.GetForegroundWindow() or 0)
+        started = time.perf_counter()
         if restore and user32.IsIconic(target):
-            details["restored"] = True
-            timed("restore_async", lambda: user32.ShowWindowAsync(target, WindowsApi.SW_RESTORE))
-
-        accepted_fast = bool(timed("set_foreground_fast", lambda: user32.SetForegroundWindow(target)))
-        # EVE-O Preview has long used SetForegroundWindow + SetFocus. SetFocus
-        # itself was consistently sub-millisecond in the user's freeze logs; the
-        # pathological wait was BringWindowToTop, which remains forbidden.
-        timed("set_focus_fast", lambda: user32.SetFocus(target))
-        foreground_after_fast = int(user32.GetForegroundWindow() or 0)
-        details["foreground_after_fast"] = foreground_after_fast
-        details["fast_api_accepted"] = accepted_fast
-        if int(WindowsApi.root_window(foreground_after_fast) or foreground_after_fast) == target:
-            details["fast_path"] = True
-            details["foreground_after"] = foreground_after_fast
-            return True
-
-        details["fast_path"] = False
-        details["fallback_used"] = True
-        foreground = int(user32.GetForegroundWindow() or 0)
-        current_thread = int(kernel32.GetCurrentThreadId())
-        foreground_pid = wintypes.DWORD()
-        target_pid = wintypes.DWORD()
-        foreground_thread = (
-            int(user32.GetWindowThreadProcessId(foreground, ctypes.byref(foreground_pid)) or 0)
-            if foreground
-            else 0
-        )
-        target_thread = int(
-            user32.GetWindowThreadProcessId(target, ctypes.byref(target_pid)) or 0
-        )
-
-        attached_foreground = False
-        attached_target = False
-        try:
-            if foreground_thread and foreground_thread != current_thread:
-                attach_started = time.perf_counter()
-                attached_foreground = bool(user32.AttachThreadInput(current_thread, foreground_thread, True))
-                details["attach_foreground_ms"] = round((time.perf_counter() - attach_started) * 1000.0, 3)
-                details["attached_foreground"] = attached_foreground
-            if target_thread and target_thread not in {current_thread, foreground_thread}:
-                attach_started = time.perf_counter()
-                attached_target = bool(user32.AttachThreadInput(current_thread, target_thread, True))
-                details["attach_target_ms"] = round((time.perf_counter() - attach_started) * 1000.0, 3)
-                details["attached_target"] = attached_target
-
-            accepted_attached = bool(
-                timed("set_foreground_attached", lambda: user32.SetForegroundWindow(target))
-            )
-            timed("set_focus_attached", lambda: user32.SetFocus(target))
-            details["attached_api_accepted"] = accepted_attached
-        finally:
-            if attached_target:
-                detach_started = time.perf_counter()
-                user32.AttachThreadInput(current_thread, target_thread, False)
-                details["detach_target_ms"] = round((time.perf_counter() - detach_started) * 1000.0, 3)
-            if attached_foreground:
-                detach_started = time.perf_counter()
-                user32.AttachThreadInput(current_thread, foreground_thread, False)
-                details["detach_foreground_ms"] = round((time.perf_counter() - detach_started) * 1000.0, 3)
-
+            details["restored"] = bool(user32.ShowWindowAsync(target, WindowsApi.SW_RESTORE))
+        accepted = bool(user32.SetForegroundWindow(target))
+        details["set_foreground_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
         foreground_after = int(user32.GetForegroundWindow() or 0)
         details["foreground_after"] = foreground_after
+        details["foreground_api_accepted"] = accepted
+        # Windows may transiently report no foreground HWND during the hand-off.
+        # A successful SetForegroundWindow result is authoritative for that
+        # undefined instant; a later non-zero foreground event remains
+        # authoritative and can correct visual state without retrying focus.
+        if foreground_after == 0:
+            return accepted
         return int(WindowsApi.root_window(foreground_after) or foreground_after) == target
 
     @staticmethod
@@ -1017,6 +971,8 @@ class DwmThumbnail:
         self.source_hwnd = int(source_hwnd)
         self.handle = ctypes.c_void_p()
         self.registered = False
+        self.update_failures = 0
+        self.last_hresult = 0
         if IS_WINDOWS and self.destination_hwnd and self.source_hwnd:
             result = dwmapi.DwmRegisterThumbnail(
                 wintypes.HWND(self.destination_hwnd),
@@ -1049,10 +1005,18 @@ class DwmThumbnail:
         properties.opacity = max(0, min(255, round(float(opacity) * 255)))
         properties.fVisible = bool(visible)
         properties.fSourceClientAreaOnly = True
-        result = dwmapi.DwmUpdateThumbnailProperties(self.handle, ctypes.byref(properties))
+        result = int(dwmapi.DwmUpdateThumbnailProperties(self.handle, ctypes.byref(properties)))
+        self.last_hresult = result
         if result != 0:
-            self.registered = False
+            self.update_failures += 1
+            # A single DWM update can fail while Windows is handing foreground
+            # between clients.  Keep the registered handle alive so a transient
+            # frame does not become unregister/register flicker.  Only repeated
+            # failures declare the native thumbnail stale.
+            if self.update_failures >= 3:
+                self.registered = False
             return False
+        self.update_failures = 0
         return True
 
     def close(self) -> None:
@@ -1072,9 +1036,9 @@ class GlobalKeyboardHook(QWidget):
 
     RegisterHotKey/WM_HOTKEY is the primary path because Windows treats it as a
     genuine global hotkey message and EVE-O Preview has used this mechanism for
-    years. Registration is dynamically enabled only while the configured PEARL/
-    EVE context is active, so keys such as Tab/NumPad remain untouched in other
-    applications. A low-level hook is retained only for keys Windows refuses to
+    years. Hotkeys are global by default so direct/shared/cycle switching keeps working
+    from browsers and other desktop applications. An optional context-only mode
+    can still restrict registrations to PEARL/EVE foreground. A low-level hook is retained only for keys Windows refuses to
     register; it runs on the same dedicated message-loop thread and never calls
     Qt directly.
     """
@@ -1103,7 +1067,13 @@ class GlobalKeyboardHook(QWidget):
         self._hook = None
         self._callback = None
         self._pressed: set[int] = set()
+        # Low-level fallback keys consumed by Preview must remain consumed for
+        # their entire physical down/repeat/up lifecycle. Passing only the
+        # repeat or key-up through to EVE would create an unmatched gameplay
+        # key sequence.
+        self._suppressed_fallback_vks: set[int] = set()
         self._last_fire: dict[str, float] = {}
+        self._native_switch_handler = None
         self._thread: threading.Thread | None = None
         self._thread_id = 0
         self._ready = threading.Event()
@@ -1274,17 +1244,41 @@ class GlobalKeyboardHook(QWidget):
                 )
         self._fallback_hotkeys = frozenset(failed)
 
+    def set_native_switch_handler(self, handler) -> None:  # type: ignore[no-untyped-def]
+        """Install a thread-safe hotkey->switch dispatcher.
+
+        The handler runs on the dedicated native hotkey thread and must not
+        touch Qt widgets. Returning True means the hotkey was fully handled
+        without entering the Qt event loop.
+        """
+        self._native_switch_handler = handler
+
     def _fire(self, hotkey: str, source: str) -> None:
         if not hotkey or not self._snapshot_allows(hotkey):
             return
         now = time.monotonic()
-        if now - self._last_fire.get(hotkey, 0.0) <= 0.12:
+        if now - self._last_fire.get(hotkey, 0.0) <= 0.025:
             return
         self._last_fire[hotkey] = now
         import logging
         logging.getLogger("pearl.preview").info(
-            "Preview global hotkey received (hotkey=%s, delivery=%s)", hotkey, source
+            "Preview global hotkey received (hotkey=%s, delivery=%s); activation handed to native switch runtime",
+            hotkey, source,
         )
+        # Switching hotkeys are resolved natively and submitted straight to
+        # PreviewSwitchRuntime. This path never waits for the PEARL/Qt event
+        # loop. UI-only hotkeys (for example preview visibility) fall back to
+        # the queued Qt signal below.
+        handler = self._native_switch_handler
+        if handler is not None:
+            try:
+                if bool(handler(hotkey)):
+                    return
+            except Exception:
+                import logging
+                logging.getLogger("pearl.preview").exception(
+                    "Native Preview hotkey dispatch failed; falling back to Qt"
+                )
         self.hotkeyPressed.emit(hotkey)
 
     def install(self) -> None:
@@ -1309,11 +1303,19 @@ class GlobalKeyboardHook(QWidget):
                 vk = int(data.vkCode)
                 if wparam in {self.WM_KEYUP, self.WM_SYSKEYUP}:
                     self._pressed.discard(vk)
+                    if vk in self._suppressed_fallback_vks:
+                        self._suppressed_fallback_vks.discard(vk)
+                        return 1
                 elif wparam in {self.WM_KEYDOWN, self.WM_SYSKEYDOWN}:
+                    if vk in self._suppressed_fallback_vks:
+                        # Auto-repeat from a Preview-owned fallback hotkey must
+                        # never leak into the foreground EVE client.
+                        return 1
                     if vk not in {0x10, 0x11, 0x12, 0x5B, 0x5C} and vk not in self._pressed:
                         self._pressed.add(vk)
                         text = self._canonical_from_vk(vk)
                         if text in self._fallback_hotkeys and self._snapshot_allows(text):
+                            self._suppressed_fallback_vks.add(vk)
                             self._fire(text, "low-level-fallback")
                             return 1
             return user32.CallNextHookEx(self._hook or 0, code, wparam, lparam)
@@ -1343,6 +1345,7 @@ class GlobalKeyboardHook(QWidget):
             self._callback = None
             self._thread_id = 0
             self._pressed.clear()
+            self._suppressed_fallback_vks.clear()
             self._fallback_hotkeys = frozenset()
 
     def uninstall(self) -> None:
@@ -1356,6 +1359,7 @@ class GlobalKeyboardHook(QWidget):
         self._callback = None
         self._thread_id = 0
         self._pressed.clear()
+        self._suppressed_fallback_vks.clear()
         self._registered_ids.clear()
         self._fallback_hotkeys = frozenset()
 
@@ -1871,7 +1875,8 @@ class CropSelectionDialog(QDialog):
         self._tr = translator or (lambda key, **values: key.format(**values))
         self.setWindowTitle(self._tr("preview_crop_window_title", source=client.character or client.title))
         self.resize(1180, 700)
-        WindowsApi.activate_window(client.hwnd)
+        # Capture without changing foreground. Crop/configuration UI must never
+        # bypass PreviewManager's input-neutral activation barrier.
         QApplication.processEvents()
         pixmap = capture_client_pixmap(client.hwnd)
 
@@ -2030,6 +2035,7 @@ class PreviewDisplay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setMouseTracking(True)
         self.setMinimumSize(120, 80)
         self.setStyleSheet("background:#030504;")
@@ -2081,7 +2087,14 @@ class PreviewDisplay(QWidget):
                 )
             elif force_size or not bool(self.profile.get("lock_size", False)):
                 self.resize(width, height)
-            self.setWindowOpacity(self._effective_opacity())
+            # Keep the native DWM destination HWND fully opaque. Qt implements
+            # top-level window opacity with a layered window on Windows, and DWM
+            # thumbnails can disappear while that layered destination belongs to
+            # an inactive/minimized application. Thumbnail opacity is applied by
+            # DwmUpdateThumbnailProperties instead; the name overlay keeps its own
+            # independent opacity.
+            if abs(self.windowOpacity() - 1.0) > 0.001:
+                self.setWindowOpacity(1.0)
         finally:
             self._applying_profile = False
         self._update_name_overlay()
@@ -2090,7 +2103,9 @@ class PreviewDisplay(QWidget):
 
     def showEvent(self, event) -> None:  # type: ignore[no-untyped-def]
         super().showEvent(event)
-        self.ensure_thumbnail(force=True)
+        # Showing a tool window during an application activation/minimize cycle
+        # must not tear down an otherwise healthy native DWM registration.
+        self.ensure_thumbnail(force=False)
         self._update_name_overlay()
 
     def hideEvent(self, event) -> None:  # type: ignore[no-untyped-def]
@@ -2248,10 +2263,25 @@ class PreviewDisplay(QWidget):
             return
         source = self._source_rect()
         destination = self._destination_rect(source)
-        if not self.thumbnail.update(destination, source, 1.0, self.isVisible()):
-            self.ensure_thumbnail(force=True)
+        if not self.thumbnail.update(destination, source, self._effective_opacity(), self.isVisible()):
+            if self.thumbnail.registered:
+                QTimer.singleShot(24, self._retry_thumbnail_update)
+            else:
+                self.ensure_thumbnail(force=True)
         else:
             self._update_name_overlay()
+
+    def _retry_thumbnail_update(self) -> None:
+        if not self.isVisible() or self.thumbnail is None:
+            return
+        if self.thumbnail.registered:
+            source = self._source_rect()
+            destination = self._destination_rect(source)
+            if self.thumbnail.update(destination, source, self._effective_opacity(), True):
+                self._update_name_overlay()
+                return
+        if self.thumbnail is None or not self.thumbnail.registered:
+            self.ensure_thumbnail(force=True)
 
     def ensure_thumbnail(self, force: bool = False) -> bool:
         if not IS_WINDOWS or not WindowsApi.is_window(self.client.hwnd):
@@ -2272,7 +2302,9 @@ class PreviewDisplay(QWidget):
             return False
         source = self._source_rect()
         destination = self._destination_rect(source)
-        updated = self.thumbnail.update(destination, source, 1.0, self.isVisible())
+        updated = self.thumbnail.update(
+            destination, source, self._effective_opacity(), self.isVisible()
+        )
         if updated:
             self._update_name_overlay()
         return updated
@@ -2385,20 +2417,22 @@ class PreviewDisplay(QWidget):
         return super().nativeEvent(event_type, message)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        # Preview windows are deliberately mouse-only. Keyboard modifiers are
+        # gameplay state and never change what a thumbnail does.
         if event.button() == Qt.MouseButton.LeftButton:
-            # Modifiers belong to EVE/gameplay, not to Preview window management.
-            # Ctrl/Alt/Shift + click must therefore activate exactly like a plain
-            # click; the old Ctrl-click minimize behavior could make a client look
-            # as if it were reopening from the Windows taskbar.
-            self.activated.emit(int(self.client.hwnd))
+            self._left_activation_pending = True
             event.accept()
             return
         if event.button() == Qt.MouseButton.RightButton and not bool(self.profile.get("lock_position", False)):
             self._right_drag_origin = event.globalPosition().toPoint()
             self._right_drag_geometry = self.geometry()
-            self._resize_drag = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier) and not bool(
-                self.profile.get("lock_size", False)
-            )
+            self._resize_drag = False
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.MiddleButton and not bool(self.profile.get("lock_size", False)):
+            self._right_drag_origin = event.globalPosition().toPoint()
+            self._right_drag_geometry = self.geometry()
+            self._resize_drag = True
             event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -2421,7 +2455,12 @@ class PreviewDisplay(QWidget):
         event.accept()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.RightButton:
+        if event.button() == Qt.MouseButton.LeftButton and bool(getattr(self, "_left_activation_pending", False)):
+            self._left_activation_pending = False
+            self.activated.emit(int(self.client.hwnd))
+            event.accept()
+            return
+        if event.button() in {Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton}:
             if self._resize_drag:
                 self.profile["custom_size"] = True
             self._right_drag_origin = None
@@ -2543,6 +2582,9 @@ class WindowsEventBridge(QObject):
 class PreviewManager(QWidget):
     clientsChanged = Signal()
     profilesChanged = Signal()
+    activeClientChanged = Signal()
+    switchRuntimeCompleted = Signal(object)
+    clientScanRequested = Signal()
 
     PROFILE_SCHEMA_VERSION = 3
 
@@ -2561,8 +2603,29 @@ class PreviewManager(QWidget):
         self.last_activated_hwnd = 0
         self._last_client_signature: tuple[tuple[str, int, str], ...] = ()
         self._last_foreground = 0
+        self._last_stable_foreground = 0
         self._last_active_eve_key = ""
+        self._last_hotkey_context_active: bool | None = None
         self._watchdog_cursor = 0
+        self.switchRuntimeCompleted.connect(
+            self._on_switch_runtime_completed, Qt.ConnectionType.QueuedConnection
+        )
+        self.switch_runtime = PreviewSwitchRuntime(
+            active_inputs=WindowsApi.active_input_vks,
+            is_window=WindowsApi.is_window,
+            foreground_window=WindowsApi.foreground_window,
+            activate_window=WindowsApi.activate_window,
+            on_result=self.switchRuntimeCompleted.emit,
+            restore_on_activate=lambda: bool(self.settings.get("restore_on_activate", True)),
+        )
+        self.clientScanRequested.connect(
+            self.schedule_client_refresh, Qt.ConnectionType.QueuedConnection
+        )
+        self.client_watcher = PreviewClientWatcher(
+            enumerate_clients=WindowsApi.enumerate_eve_clients,
+            on_change=self.clientScanRequested.emit,
+            interval_seconds=1.0 if not self._lite_mode else 2.0,
+        )
         self.client_refresh_debounce = QTimer(self)
         self.client_refresh_debounce.setSingleShot(True)
         self.client_refresh_debounce.setInterval(750 if self._lite_mode else 250)
@@ -2587,26 +2650,38 @@ class PreviewManager(QWidget):
         self.window_events.foregroundChanged.connect(
             self._confirm_foreground_change, Qt.ConnectionType.QueuedConnection
         )
-        # Slow safety fallback only. DWM preview frames themselves remain live.
+        # Periodic polling/recovery is intentionally optional.  Normal Preview
+        # switching is event-driven; enabling DWM recovery turns these safety
+        # loops back on for machines where native thumbnails occasionally vanish.
         self.scan_timer = QTimer(self)
         self.scan_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.scan_timer.timeout.connect(self.refresh_clients)
-        self.scan_timer.start()
         self.focus_timer = QTimer(self)
         self.focus_timer.setInterval(1_000 if self._lite_mode else 500)
         self.focus_timer.timeout.connect(self.update_active_states)
-        self.focus_timer.start()
         self.watchdog_timer = QTimer(self)
         self.watchdog_timer.setTimerType(Qt.TimerType.VeryCoarseTimer)
         self.watchdog_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.watchdog_timer.timeout.connect(self.watchdog)
-        self.watchdog_timer.start()
+
+        # A lightweight DWM property-refresh pulse is user-selectable.  DWM
+        # renders the source itself; this timer never captures pixels and never
+        # rebuilds thumbnails.  It only asks visible thumbnail relationships to
+        # refresh their current geometry/properties at the chosen cadence.
+        self.frame_refresh_timer = QTimer(self)
+        self.frame_refresh_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.frame_refresh_timer.timeout.connect(self.refresh_preview_frames)
         self.location_timer = QTimer(self)
         self.location_timer.setTimerType(Qt.TimerType.CoarseTimer)
         self.location_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.location_timer.timeout.connect(self.refresh_locations)
         self.location_timer.start()
+        self._configure_recovery_timers()
+        self._configure_frame_refresh_timer()
+        self._native_hotkey_routes_lock = threading.Lock()
+        self._native_hotkey_routes: dict[str, object] = {}
         self.keyboard_hook = GlobalKeyboardHook(self)
+        self.keyboard_hook.set_native_switch_handler(self._dispatch_hotkey_native)
         self.keyboard_hook.hotkeyPressed.connect(
             self.handle_hotkey, Qt.ConnectionType.QueuedConnection
         )
@@ -2620,6 +2695,10 @@ class PreviewManager(QWidget):
         self.focus_timer.setInterval(1_000 if self._lite_mode else 500)
         self.watchdog_timer.setInterval(90_000 if self._lite_mode else 30_000)
         self.location_timer.setInterval(90_000 if self._lite_mode else 30_000)
+        self._configure_recovery_timers()
+        # User-selected thumbnail refresh is deliberately independent from Lite
+        # Mode so inactive previews do not silently become a slideshow.
+        self._configure_frame_refresh_timer()
 
     def tr(self, key: str, **values: object) -> str:
         return translate(str(self.config.get("language", "en") or "en"), key, **values)
@@ -2629,11 +2708,18 @@ class PreviewManager(QWidget):
         values = dict(DEFAULT_PREVIEW_SETTINGS)
         if isinstance(loaded, dict):
             values.update(loaded)
+        changed = False
         if not bool(self.config.get("preview_watchdog_default_v049_applied", False)):
             values["watchdog_enabled"] = False
             self.config.data["preview_watchdog_default_v049_applied"] = True
-            self.config.data["preview_settings"] = dict(values)
-            self.config.save()
+            changed = True
+        # 1.1.9: switching hotkeys are global by default.  The old default was
+        # context-only, which silently unregistered NumPad/direct hotkeys while
+        # a browser or other desktop application had foreground.
+        if not bool(self.config.get("preview_global_hotkeys_v119_applied", False)):
+            values["hotkeys_only_when_eve_active"] = False
+            self.config.data["preview_global_hotkeys_v119_applied"] = True
+            changed = True
         for key in (
             "cycle_next_hotkey",
             "cycle_previous_hotkey",
@@ -2648,6 +2734,13 @@ class PreviewManager(QWidget):
         values["global_height"] = max(80, int(values.get("global_height", 190) or 190))
         values["global_opacity"] = max(0.25, min(1.0, float(values.get("global_opacity", 1.0) or 1.0)))
         values["snap_distance"] = max(3, min(60, int(values.get("snap_distance", 14) or 14)))
+        refresh_fps = int(values.get("preview_refresh_fps", 24) or 0)
+        values["preview_refresh_fps"] = (
+            refresh_fps if refresh_fps in PREVIEW_REFRESH_FPS_OPTIONS else 24
+        )
+        if changed:
+            self.config.data["preview_settings"] = dict(values)
+            self.config.save()
         return values
 
     def _load_profiles(self) -> dict[str, dict[str, object]]:
@@ -2972,7 +3065,7 @@ class PreviewManager(QWidget):
 
     def sync_display_visibility(self) -> None:
         global_visible = bool(self.settings.get("previews_visible", True))
-        foreground = WindowsApi.foreground_window()
+        foreground = self._effective_foreground(WindowsApi.foreground_window())
         context_visible = (
             str(self.settings.get("top_mode", "always") or "always") != "eve_active"
             or self._top_context_active(foreground)
@@ -2999,89 +3092,179 @@ class PreviewManager(QWidget):
                 display.set_topmost_state(self._display_topmost(display, foreground), force=True)
                 display._update_name_overlay()
 
-    def _confirm_foreground_change(self) -> None:
-        """Refresh hotkey registration immediately, coalesce visual work."""
-        hook = getattr(self, "keyboard_hook", None)
-        if hook is not None:
-            hook.refresh_context(WindowsApi.foreground_window())
-        self.foreground_refresh_timer.start()
+    def _hotkey_context_active_for_foreground(self, foreground: int) -> bool:
+        if not self.clients:
+            return False
+        if not bool(self.settings.get("hotkeys_only_when_eve_active", True)):
+            return True
+        root = WindowsApi.root_window(foreground) or foreground
+        if not root or WindowsApi.is_iconic(root):
+            return False
+        eve_pids = {int(client.pid) for client in self.clients.values() if client.is_eve}
+        eve_roots = {
+            WindowsApi.root_window(client.hwnd) or int(client.hwnd)
+            for client in self.clients.values() if client.is_eve
+        }
+        custom_roots = {
+            WindowsApi.root_window(client.hwnd) or int(client.hwnd)
+            for client in self.clients.values() if not client.is_eve
+        }
+        return hotkey_foreground_context_allowed(
+            int(root), WindowsApi.process_id(root), WindowsApi.current_process_id(),
+            eve_roots, eve_pids, custom_roots, foreground_minimized=False,
+        )
 
-    @staticmethod
-    def _modifier_text(modifiers: Qt.KeyboardModifier) -> str:
-        names: list[str] = []
-        if modifiers & Qt.KeyboardModifier.ControlModifier:
-            names.append("Ctrl")
-        if modifiers & Qt.KeyboardModifier.AltModifier:
-            names.append("Alt")
-        if modifiers & Qt.KeyboardModifier.ShiftModifier:
-            names.append("Shift")
-        if modifiers & Qt.KeyboardModifier.MetaModifier:
-            names.append("Meta")
-        return "+".join(names) or "None"
+    def _refresh_hotkey_registration_context(self, foreground: int, *, force: bool = False) -> None:
+        """Refresh context-gated hotkeys only when that optional restriction is used.
+
+        1.1.9 defaults switching hotkeys to global operation, including browser
+        foreground and minimized EVE clients.  In that mode this method leaves
+        RegisterHotKey registrations continuously active.
+        """
+        hook = getattr(self, "keyboard_hook", None)
+        if hook is None:
+            return
+        active = self._hotkey_context_active_for_foreground(foreground)
+        if force or self._last_hotkey_context_active is None or active != self._last_hotkey_context_active:
+            self._last_hotkey_context_active = active
+            hook.refresh_context(foreground)
+
+    def _apply_immediate_active_state(self, foreground: int) -> None:
+        """Update the active border/state in the same turn as native activation."""
+        previous_key = self._last_active_eve_key
+        foreground = int(foreground or 0)
+        active_key = ""
+        for name, display in self.displays.items():
+            client = self.clients.get(name)
+            if client is None:
+                continue
+            client_active = self._client_is_foreground(client, foreground)
+            display.set_active(client_active)
+            if client_active and client.is_eve:
+                active_key = name
+        if active_key:
+            self._last_active_eve_key = active_key
+        if active_key and active_key != previous_key:
+            self.activeClientChanged.emit()
+
+    def _effective_foreground(self, foreground: int) -> int:
+        """Ignore transient Win32 foreground=0 samples during client hand-off.
+
+        GetForegroundWindow can briefly return 0 while Windows changes the
+        foreground queue.  Treating that sample as a real state made
+        ``top_mode=eve_active`` hide every preview for one frame and could also
+        trigger unnecessary DWM recovery.  Non-zero samples remain authoritative.
+        """
+        value = int(foreground or 0)
+        if value:
+            self._last_stable_foreground = value
+            return value
+        stable = int(self._last_stable_foreground or self._last_foreground or 0)
+        return stable if stable and WindowsApi.is_window(stable) else 0
+
+    def _confirm_foreground_change(self) -> None:
+        """Reflect foreground without turning a transient Win32 zero into UI state."""
+        raw_foreground = int(WindowsApi.foreground_window() or 0)
+        if not raw_foreground:
+            # A zero sample is transient during many real Windows hand-offs.
+            # keep current previews and the last stable visual state. Periodic re-checks belong to
+            # optional DWM recovery, not the normal switch transaction.
+            if bool(self.settings.get("watchdog_enabled", False)):
+                self.foreground_refresh_timer.start()
+            return
+        foreground = self._effective_foreground(raw_foreground)
+        self._apply_immediate_active_state(foreground)
+        self._refresh_hotkey_registration_context(foreground)
+        if bool(self.settings.get("watchdog_enabled", False)):
+            self.foreground_refresh_timer.start()
 
     def activate_client(self, hwnd: int, source: str = "thumbnail") -> None:
-        current = WindowsApi.foreground_window()
-        managed_hwnds = {client.hwnd for client in self.clients.values()}
-        target = next((client for client in self.clients.values() if client.hwnd == hwnd), None)
-        previous = previous_managed_window(current, hwnd, managed_hwnds)
-        if previous:
-            self.last_activated_hwnd = previous
-        modifiers = QApplication.keyboardModifiers()
-        modifier_text = self._modifier_text(modifiers)
-        diagnostics: dict[str, object] = {
-            "source": str(source or "unknown"),
-            "modifiers": modifier_text,
-        }
+        """Submit foreground switching to the independent native switch runtime.
+
+        There is no artificial cooldown.  If physical input is already neutral,
+        the worker attempts the switch immediately.  If a key/button is down it
+        waits only for the real release; newer requests supersede stale pending
+        targets so rapid multibox switching never builds a delayed queue.
+        """
+        target_hwnd = int(hwnd or 0)
+        if not target_hwnd:
+            return
+        if not IS_WINDOWS:
+            self._activate_client_now(target_hwnd, source)
+            return
+        self.switch_runtime.request(target_hwnd, str(source or "unknown"))
+
+    def _activate_client_now(self, hwnd: int, source: str) -> None:
+        """Non-Windows/testing activation path; Windows uses PreviewSwitchRuntime."""
+        diagnostics: dict[str, object] = {"source": str(source or "unknown")}
+        before = WindowsApi.foreground_window()
         started = time.perf_counter()
         activated = WindowsApi.activate_window(
-            hwnd,
-            bool(self.settings.get("restore_on_activate", True)),
-            diagnostics=diagnostics,
+            hwnd, bool(self.settings.get("restore_on_activate", True)), diagnostics=diagnostics
         )
-        elapsed_ms = (time.perf_counter() - started) * 1000.0
-        foreground_after = WindowsApi.foreground_window()
-        if elapsed_ms >= 100.0 or not activated or bool(diagnostics.get("fallback_used")):
-            import logging
-            logger = logging.getLogger("pearl.preview")
-            native_steps = ",".join(
-                f"{key}={value}"
-                for key, value in diagnostics.items()
-                if key.endswith("_ms")
-            ) or "none"
-            if elapsed_ms >= 100.0:
-                logger.warning(
-                    "Preview foreground activation took %.1f ms (target=%s, previous=%s, source=%s, modifiers=%s, fast=%s, fallback=%s, steps=%s, after=%s)",
-                    elapsed_ms, hwnd, current, source, modifier_text,
-                    diagnostics.get("fast_path"), diagnostics.get("fallback_used", False),
-                    native_steps, foreground_after,
-                )
-            elif bool(diagnostics.get("fallback_used")):
-                logger.info(
-                    "Preview foreground activation used fallback (target=%s, previous=%s, source=%s, modifiers=%s, steps=%s, after=%s)",
-                    hwnd, current, source, modifier_text, native_steps, foreground_after,
-                )
-            if not activated:
-                logger.warning(
-                    "Preview foreground activation was not confirmed (target=%s, foreground=%s, source=%s, modifiers=%s)",
-                    hwnd, foreground_after, source, modifier_text,
-                )
-        if target is not None and target.is_eve:
-            self._last_active_eve_key = next(
-                (key for key, value in self.clients.items() if value.hwnd == target.hwnd),
-                self._last_active_eve_key,
+        result = PreviewSwitchResult(
+            hwnd=int(hwnd),
+            source=str(source or "unknown"),
+            sequence=0,
+            activated=bool(activated),
+            foreground_before=int(before or 0),
+            foreground_after=int(WindowsApi.foreground_window() or 0),
+            wait_ms=0.0,
+            activation_ms=(time.perf_counter() - started) * 1000.0,
+        )
+        self._on_switch_runtime_completed(result)
+
+    def _on_switch_runtime_completed(self, result: object) -> None:
+        if not isinstance(result, PreviewSwitchResult):
+            return
+        import logging
+        logger = logging.getLogger("pearl.preview")
+        managed_hwnds = {client.hwnd for client in self.clients.values()}
+        previous = previous_managed_window(
+            int(result.foreground_before), int(result.hwnd), managed_hwnds
+        )
+        if previous and result.activated:
+            self.last_activated_hwnd = previous
+            with self._native_hotkey_routes_lock:
+                if self._native_hotkey_routes:
+                    self._native_hotkey_routes["last_hwnd"] = int(previous)
+        if result.cancelled:
+            logger.warning(
+                "Preview switch cancelled after physical input remained active "
+                "(target=%s, source=%s, wait_ms=%.1f, active_vks=%s)",
+                result.hwnd, result.source, result.wait_ms,
+                ",".join(f"0x{vk:02X}" for vk in result.active_inputs_at_timeout) or "none",
             )
+            return
+        if not result.activated:
+            logger.warning(
+                "Preview foreground activation was not confirmed; no unsafe fallback attempted "
+                "(target=%s, foreground=%s, source=%s)",
+                result.hwnd, result.foreground_after, result.source,
+            )
+            if bool(self.settings.get("watchdog_enabled", False)):
+                self.foreground_refresh_timer.start()
+            return
+        applied_foreground = self._effective_foreground(int(result.foreground_after) or int(result.hwnd))
+        self._apply_immediate_active_state(applied_foreground)
+        self._refresh_hotkey_registration_context(applied_foreground)
+        target = next((client for client in self.clients.values() if int(client.hwnd) == int(result.hwnd)), None)
         if target is not None and target.is_eve:
             eve_hwnds = (client.hwnd for client in self.clients.values() if client.is_eve)
             for inactive_hwnd in inactive_eve_windows(
-                hwnd,
+                int(result.hwnd),
                 eve_hwnds,
                 enabled=bool(self.settings.get("minimize_inactive_clients", False)),
             ):
                 WindowsApi.minimize_window(inactive_hwnd)
-        # Native foreground hooks and this explicit request share the same
-        # coalesced timer, so one switch never fans out into several forced
-        # topmost/overlay updates.
-        self._confirm_foreground_change()
+        logger.info(
+            "Preview native switch confirmed (target=%s, source=%s, wait_ms=%.3f, "
+            "activation_ms=%.3f, foreground=%s)",
+            result.hwnd, result.source, result.wait_ms, result.activation_ms,
+            result.foreground_after,
+        )
+        if bool(self.settings.get("watchdog_enabled", False)):
+            self.foreground_refresh_timer.start()
 
     def _top_context_active(self, foreground: int) -> bool:
         """Return true only when the *current* foreground window is EVE or PEARL."""
@@ -3116,7 +3299,11 @@ class PreviewManager(QWidget):
 
     def update_active_states(self, force: bool = False) -> None:
         started = time.perf_counter()
-        foreground = WindowsApi.foreground_window()
+        previous_active_key = self._last_active_eve_key
+        raw_foreground = int(WindowsApi.foreground_window() or 0)
+        if not raw_foreground:
+            return
+        foreground = self._effective_foreground(raw_foreground)
         if not force and foreground == self._last_foreground:
             return
         if foreground != self._last_foreground:
@@ -3152,10 +3339,12 @@ class PreviewManager(QWidget):
             )
             if desired and not display.isVisible():
                 display.show()
-                display.ensure_thumbnail(force=True)
+                display.ensure_thumbnail(force=False)
             elif not desired and display.isVisible():
                 display.hide()
 
+        if self._last_active_eve_key and self._last_active_eve_key != previous_active_key:
+            self.activeClientChanged.emit()
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         if elapsed_ms >= 150.0:
             import logging
@@ -3163,6 +3352,42 @@ class PreviewManager(QWidget):
                 "Preview foreground-state refresh took %.1f ms (%d displays)",
                 elapsed_ms, len(self.displays),
             )
+
+    def _configure_recovery_timers(self) -> None:
+        enabled = bool(self.settings.get("watchdog_enabled", False))
+        for timer in (self.scan_timer, self.focus_timer, self.watchdog_timer):
+            if enabled:
+                if not timer.isActive():
+                    timer.start()
+            else:
+                timer.stop()
+        if not enabled:
+            self.foreground_refresh_timer.stop()
+
+    def _configure_frame_refresh_timer(self) -> None:
+        fps = int(self.settings.get("preview_refresh_fps", 24) or 0)
+        if fps not in PREVIEW_REFRESH_FPS_OPTIONS:
+            fps = 24
+            self.settings["preview_refresh_fps"] = fps
+        if fps <= 0:
+            self.frame_refresh_timer.stop()
+            return
+        interval_ms = max(1, round(1000 / fps))
+        self.frame_refresh_timer.setInterval(interval_ms)
+        if not self.frame_refresh_timer.isActive():
+            self.frame_refresh_timer.start()
+
+    def refresh_preview_frames(self) -> None:
+        """Refresh visible DWM relationships without rebuilding or polling focus.
+
+        DWM owns the actual source composition rate.  This pulse keeps PEARL's
+        visible thumbnail properties refreshed at the user-selected cadence but
+        deliberately does no window enumeration, foreground switching, show/hide
+        reconciliation or watchdog recovery.
+        """
+        for display in tuple(self.displays.values()):
+            if display.isVisible() and display.thumbnail is not None:
+                display.update_thumbnail()
 
     def watchdog(self) -> None:
         """Low-cost round-robin health check; never rebuild every preview in one tick."""
@@ -3181,7 +3406,7 @@ class PreviewManager(QWidget):
             self._last_client_signature = ()
             QTimer.singleShot(0, self.refresh_clients)
             return
-        foreground = WindowsApi.foreground_window()
+        foreground = self._effective_foreground(WindowsApi.foreground_window())
         hide_active = bool(self.settings.get("hide_active_preview", False)) and self._client_is_foreground(
             client, foreground
         )
@@ -3235,6 +3460,9 @@ class PreviewManager(QWidget):
         hook = getattr(self, "keyboard_hook", None)
         if hook is None:
             return
+        self._last_hotkey_context_active = self._hotkey_context_active_for_foreground(
+            WindowsApi.foreground_window()
+        )
         hook.update_snapshot(
             self._hotkeys(),
             only_when_context=bool(self.settings.get("hotkeys_only_when_eve_active", True)),
@@ -3251,6 +3479,84 @@ class PreviewManager(QWidget):
                 if not client.is_eve
             },
         )
+        direct: dict[str, tuple[int, ...]] = {}
+        for hotkey in self._hotkeys():
+            candidates = self._direct_hotkey_candidates(hotkey)
+            if candidates:
+                direct[normalize_hotkey(hotkey)] = tuple(int(client.hwnd) for _name, client in candidates)
+        ordered = tuple(int(client.hwnd) for _name, client in self._ordered_candidates())
+        routes: dict[str, object] = {
+            "direct": direct,
+            "ordered": ordered,
+            "cycle_next": normalize_hotkey(str(self.settings.get("cycle_next_hotkey", "") or "")),
+            "cycle_previous": normalize_hotkey(str(self.settings.get("cycle_previous_hotkey", "") or "")),
+            "cycle_last": normalize_hotkey(str(self.settings.get("cycle_last_hotkey", "") or "")),
+            "toggle": normalize_hotkey(str(self.settings.get("toggle_previews_hotkey", "") or "")),
+            "last_hwnd": int(self.last_activated_hwnd or 0),
+        }
+        with self._native_hotkey_routes_lock:
+            self._native_hotkey_routes = routes
+
+    def _dispatch_hotkey_native(self, hotkey: str) -> bool:
+        """Resolve switching hotkeys without entering the Qt/PEARL event loop."""
+        value = normalize_hotkey(hotkey)
+        with self._native_hotkey_routes_lock:
+            routes = dict(self._native_hotkey_routes)
+        if value and value == str(routes.get("toggle", "")):
+            return False  # UI-only action; deliver to Qt.
+
+        native_hotkey = GlobalKeyboardHook._native_hotkey(value)
+        owned_main_vks: tuple[int, ...] = ()
+        if native_hotkey is not None:
+            modifiers, main_vk = native_hotkey
+            # Fast path only for a plain Preview-owned key (NumPad1, F14, etc).
+            # Modified hotkeys still wait for the full Ctrl/Alt/Shift/Win chord
+            # to be physically released before any foreground hand-off.
+            if int(modifiers) == int(GlobalKeyboardHook.MOD_NOREPEAT):
+                owned_main_vks = (int(main_vk),)
+
+        direct = routes.get("direct", {})
+        candidates: tuple[int, ...] = ()
+        source = "hotkey:native"
+        direction = 1
+        if isinstance(direct, dict) and value in direct:
+            candidates = tuple(int(hwnd) for hwnd in direct.get(value, ()) if int(hwnd))
+            source = "hotkey:shared-native"
+        elif value and value == str(routes.get("cycle_next", "")):
+            candidates = tuple(int(hwnd) for hwnd in routes.get("ordered", ()) if int(hwnd))
+            direction = 1
+            source = "hotkey:cycle-next-native"
+        elif value and value == str(routes.get("cycle_previous", "")):
+            candidates = tuple(int(hwnd) for hwnd in routes.get("ordered", ()) if int(hwnd))
+            direction = -1
+            source = "hotkey:cycle-previous-native"
+        elif value and value == str(routes.get("cycle_last", "")):
+            last = int(routes.get("last_hwnd", 0) or 0)
+            if last:
+                self.switch_runtime.request(
+                    last,
+                    "hotkey:last-native",
+                    ignored_vks=owned_main_vks,
+                )
+                return True
+            return True
+        else:
+            return False
+
+        if not candidates:
+            return True
+        current = WindowsApi.root_window(WindowsApi.foreground_window()) or WindowsApi.foreground_window()
+        roots = tuple(WindowsApi.root_window(hwnd) or hwnd for hwnd in candidates)
+        if current in roots:
+            index = (roots.index(current) + direction) % len(candidates)
+        else:
+            index = 0 if direction > 0 else len(candidates) - 1
+        self.switch_runtime.request(
+            int(candidates[index]),
+            source,
+            ignored_vks=owned_main_vks,
+        )
+        return True
 
     def _direct_hotkey_candidates(self, value: str) -> list[tuple[str, EveClient]]:
         keys = shared_hotkey_targets(self.profiles, self.clients.keys(), value)
@@ -3575,9 +3881,13 @@ class PreviewManager(QWidget):
         self.save()
 
     def shutdown(self) -> None:
+        self._pending_activation = None
+        self.switch_runtime.stop()
+        self.client_watcher.stop()
         self.scan_timer.stop()
         self.focus_timer.stop()
         self.watchdog_timer.stop()
+        self.frame_refresh_timer.stop()
         self.location_timer.stop()
         self.client_refresh_debounce.stop()
         self.foreground_refresh_timer.stop()
@@ -3983,6 +4293,12 @@ class PreviewToolWidget(QWidget):
         self.hotkeys_context = self._t_checkbox("preview_hotkeys_context")
         self.cycle_include_custom = self._t_checkbox("preview_cycle_custom")
         self.preview_watchdog = self._t_checkbox("preview_watchdog")
+        self.preview_refresh_fps = WheelSafeComboBox()
+        self.preview_refresh_fps.addItem(self.tr("preview_fps_off"), 0)
+        for fps in PREVIEW_REFRESH_FPS_OPTIONS:
+            if fps > 0:
+                self.preview_refresh_fps.addItem(self.tr("preview_fps_value", fps=fps), fps)
+        self.preview_refresh_fps.setToolTip(self.tr("preview_refresh_fps_detail"))
         self.grid_size = WheelSafeSpinBox()
         self.grid_size.setRange(2, 200)
         self.grid_size.setSuffix(" px")
@@ -4002,12 +4318,14 @@ class PreviewToolWidget(QWidget):
         global_layout.addWidget(self.restore_on_activate, 6, 2, 1, 3)
         global_layout.addWidget(self.hotkeys_context, 7, 0, 1, 2)
         global_layout.addWidget(self.cycle_include_custom, 7, 2, 1, 3)
-        global_layout.addWidget(self.preview_watchdog, 8, 0, 1, 5)
+        global_layout.addWidget(self._t_label("preview_refresh_fps"), 8, 0)
+        global_layout.addWidget(self.preview_refresh_fps, 8, 1, 1, 2)
+        global_layout.addWidget(self.preview_watchdog, 9, 0, 1, 5)
         self.preview_watchdog.setToolTip(self.tr("preview_watchdog_detail"))
         self.preview_watchdog_help = self._t_label("preview_watchdog_detail")
         self.preview_watchdog_help.setWordWrap(True)
         self.preview_watchdog_help.setStyleSheet("color:#9aa9a0;font-size:9px;")
-        global_layout.addWidget(self.preview_watchdog_help, 9, 0, 1, 5)
+        global_layout.addWidget(self.preview_watchdog_help, 10, 0, 1, 5)
 
         self.active_border_enabled = self._t_checkbox("preview_active_border")
         self.active_border_button = self._t_button("preview_choose_active_border")
@@ -4015,9 +4333,9 @@ class PreviewToolWidget(QWidget):
         self.active_border_width = WheelSafeSpinBox()
         self.active_border_width.setRange(1, 12)
         self.active_border_width.setSuffix(" px")
-        global_layout.addWidget(self.active_border_enabled, 10, 0)
-        global_layout.addWidget(self.active_border_button, 10, 1, 1, 3)
-        global_layout.addWidget(self.active_border_width, 10, 4)
+        global_layout.addWidget(self.active_border_enabled, 11, 0)
+        global_layout.addWidget(self.active_border_button, 11, 1, 1, 3)
+        global_layout.addWidget(self.active_border_width, 11, 4)
         layout.addWidget(self.global_group)
 
         self.hotkey_group = self._t_group("preview_hotkey_group")
@@ -4129,6 +4447,7 @@ class PreviewToolWidget(QWidget):
         ):
             widget.toggled.connect(self._save_global_settings)
         self.global_top_mode.currentIndexChanged.connect(self._save_global_settings)
+        self.preview_refresh_fps.currentIndexChanged.connect(self._save_global_settings)
         self.global_width.valueChanged.connect(self._save_global_settings)
         self.global_height.valueChanged.connect(self._save_global_settings)
         self.global_opacity.valueChanged.connect(self._on_global_opacity_changed)
@@ -4701,6 +5020,10 @@ class PreviewToolWidget(QWidget):
         self.hotkeys_context.setChecked(bool(settings.get("hotkeys_only_when_eve_active", True)))
         self.cycle_include_custom.setChecked(bool(settings.get("cycle_include_custom_windows", False)))
         self.preview_watchdog.setChecked(bool(settings.get("watchdog_enabled", False)))
+        fps = int(settings.get("preview_refresh_fps", 24) or 0)
+        self.preview_refresh_fps.setCurrentIndex(
+            max(0, self.preview_refresh_fps.findData(fps))
+        )
         self.active_border_enabled.setChecked(bool(settings.get("active_border_enabled", True)))
         self._set_color_button(
             self.active_border_button,
@@ -4735,6 +5058,7 @@ class PreviewToolWidget(QWidget):
             "hotkeys_only_when_eve_active": self.hotkeys_context.isChecked(),
             "cycle_include_custom_windows": self.cycle_include_custom.isChecked(),
             "watchdog_enabled": self.preview_watchdog.isChecked(),
+            "preview_refresh_fps": int(self.preview_refresh_fps.currentData() or 0),
             "active_border_enabled": self.active_border_enabled.isChecked(),
             "active_border_color": str(self.active_border_button.property("color_value") or "#e8c24f"),
             "active_border_width": self.active_border_width.value(),
@@ -4745,6 +5069,8 @@ class PreviewToolWidget(QWidget):
         })
         for display in self.manager.displays.values():
             display.apply_profile()
+        self.manager._configure_recovery_timers()
+        self.manager._configure_frame_refresh_timer()
         self.manager.save()
         if previous_hide_login != self.hide_login_clients.isChecked():
             self.manager._last_client_signature = ()

@@ -68,8 +68,8 @@ def test_esi_asset_cache_limit_is_visible_in_industrial_ui() -> None:
 
 
 def test_103_version_and_esi_scope_contract() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
     scopes = source("PEARL-ESI-SCOPES.md")
-    assert "Base verificada:** PEARL 1.0.6" in scopes
+    assert "Base verificada:** PEARL 1.1.10" in scopes
     assert "Total de scopes autenticados atualmente:** 14" in scopes

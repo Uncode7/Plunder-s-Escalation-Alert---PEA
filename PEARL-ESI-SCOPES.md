@@ -2,8 +2,8 @@
 
 Arquivo informativo separado do aplicativo.
 
-**Base verificada:** PEARL 1.0.6  
-**Última revisão:** 2026-08-16  
+**Base verificada:** PEARL 1.1.10  
+**Última revisão:** 2026-08-26  
 **Total de scopes autenticados atualmente:** 14
 
 > Regra de manutenção: sempre que um scope ESI for adicionado, removido ou alterado no PEARL, este arquivo deve ser atualizado e a mudança deve ser informada explicitamente antes da release.
@@ -62,12 +62,71 @@ As funções abaixo usam endpoints públicos e não exigem adicionar permissões
 - resolução pública de nomes de alianças usada pela política de acesso dos Pharolux;
 - resolução pública de nomes de personagens, corporações e alianças usada para montar os destinatários dos recibos Teamwork;
 - conexões Thera e Turnur obtidas pela API pública do EVE-Scout.
+- Incursions ativas via endpoint público `/incursions/`;
+- centros de Metaliminal Storms via tracker público do EVE-Scout Rescue (não é ESI e não usa OAuth);
 - preços ajustados públicos usados no EIV industrial (`/markets/prices/`);
 - índices públicos de custo industrial por sistema usados na estimativa de job (`/industry/systems/`);
 
 Esses recursos podem fazer requisições HTTP, mas não adicionam permissões à conta do personagem.
 
 ## Histórico de scopes
+
+### PEARL 1.1.8
+
+Seleção de armazéns por categoria na aba Mineração e estabilização do Preview. **Nenhum scope foi adicionado, removido ou alterado.** A leitura de quantidades/localizações reutiliza `esi-assets.read_assets.v1`.
+Scopes autenticados nesta revisão: **14**.
+
+
+### PEARL 1.1.7
+
+Correção P0 de segurança de input no Preview/foreground do Windows. **Nenhum scope foi adicionado, removido ou alterado.**
+Scopes autenticados nesta revisão: **14**. `app/esi_settings.py` permanece byte a byte idêntico à PEARL 1.1.5 / PEARL-TESTE 1.1.4 / base estável 1.1.0.
+
+### PEARL 1.1.5
+
+Promoção da refatoração concluída para o runtime normal do PEARL. **Nenhum scope foi adicionado, removido ou alterado.**
+Scopes autenticados nesta revisão: **14**, com `app/esi_settings.py` byte a byte idêntico à PEARL-TESTE 1.1.4 e à base estável 1.1.0.
+
+### PEARL-TESTE 1.1.3
+
+Parser/clipboard de Locations e correções visuais locais. **Nenhum scope foi adicionado, removido ou alterado.**
+Scopes autenticados nesta revisão: **14**, byte a byte idênticos à PEARL 1.1.0.
+
+### PEARL 1.1.0
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. A correção desta release é local ao mapa/Preview: largura do seletor regional e troca imediata de foreground via WM_HOTKEY no Windows.
+
+Scopes autenticados nesta revisão: **14**, idênticos à PEARL 1.0.12.
+
+### PEARL 1.0.12
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. Os ajustes desta rodada afetam apenas mapa, renderização tática e troca/foco de janelas do Preview.
+
+Scopes autenticados nesta revisão: **14**, idênticos à PEARL 1.0.11.
+
+### PEARL 1.0.11
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. Os novos emblemas do mapa reutilizam os mesmos dados públicos de Incursions, Metaliminal Storms e wormholes de Thera/Turnur.
+
+Scopes autenticados nesta revisão: **14**, idênticos à PEARL 1.0.10.
+
+### PEARL 1.0.9
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. A ampliação do parser de Locations e a identidade de duplicatas são alterações locais de parsing/configuração.
+
+Scopes autenticados nesta revisão: **14**, idênticos à PEARL 1.0.8.
+
+### PEARL 1.0.8
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. O importador de Locations e os novos controles da Teamwork operam somente sobre dados locais já disponíveis no aplicativo.
+
+Scopes autenticados nesta revisão: **14**, idênticos à PEARL 1.0.7.
+
+### PEARL 1.0.7
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. A persistência de Intel/Danger e o layout inicial do mapa são alterações locais de configuração/UI e mantêm os mesmos 14 scopes da 1.0.6.
+
+Scopes autenticados nesta revisão: **14**.
 
 ### PEARL 1.0.6
 Nenhum scope autenticado foi adicionado, removido ou alterado. A correção de hotkeys/hotswap troca apenas o mecanismo local de teclado/foreground no Windows e reutiliza exatamente os mesmos endpoints ESI da 1.0.5.
@@ -224,3 +283,13 @@ Nenhum scope ESI autenticado foi adicionado, removido ou alterado. O Industrial 
 ## Alterações na 0.9.9
 
 Nenhum scope ESI autenticado foi adicionado, removido ou alterado. Os ajustes da Industrial Works são locais de interface/estado e continuam reutilizando os scopes de assets e skills já presentes.
+
+
+
+## Revisão PEARL 1.1.10
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. A correção visual do Preview usa apenas Win32/DWM local, e a refatoração de Intel/chatlog usa os mesmos arquivos de chat locais e integrações já existentes. O total permanece em **14 scopes autenticados**.
+
+## Revisão PEARL 1.1.9
+
+Nenhum scope autenticado foi adicionado, removido ou alterado. A atualização do Preview reutiliza apenas integração Win32/DWM local e mantém os mesmos 14 scopes.

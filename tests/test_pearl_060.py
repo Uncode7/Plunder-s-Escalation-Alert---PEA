@@ -17,9 +17,9 @@ def source(path: str) -> str:
 
 
 def test_version_and_network_identity_are_060():
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
 
 
 def test_stable_updater_only_accepts_exact_v_semver_tags():

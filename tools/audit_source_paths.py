@@ -20,14 +20,15 @@ APP = ROOT / "app"
 # Exact path/name pairs retained deliberately. Reasons are reported so a future
 # maintainer can decide whether the compatibility/API promise may be removed.
 RETAINED: dict[tuple[str, str], str] = {
-    ("app/main_window.py", "message_marks_offer_unavailable"): "tested history/business helper API",
-    ("app/main_window.py", "market_reply_action"): "tested history/business helper API",
-    ("app/main_window.py", "wheelEvent"): "Qt event override",
-    ("app/industry_widget.py", "wheelEvent"): "Qt event override",
-    ("app/main_window.py", "fullText"): "Qt completer override",
+    ("app/chatlogs.py", "discover_character_names"): "public/tested compatibility helper; combined discovery is preferred at runtime",
+    ("app/market_logic.py", "message_marks_offer_unavailable"): "public/tested market parsing helper re-exported by main_window",
+    ("app/market_logic.py", "market_reply_action"): "public/tested market parsing helper re-exported by main_window",
+    ("app/ui_widgets.py", "wheelEvent"): "shared Qt event override (multiple compact widgets)",
+    ("app/ui_widgets.py", "fullText"): "shared Qt completer override",
     ("app/main_window.py", "_route_cyno_waypoints"): "route compatibility helper retained for older integrations",
     ("app/main_window.py", "_escalation_send_character"): "primary-pilot compatibility alias",
     ("app/main_window.py", "map_calculate_temporary_route"): "older quick-route compatibility alias",
+    ("app/main_window.py", "process_monitored_message"): "compatibility wrapper; runtime routes Intel/market through dedicated worker signals",
     ("app/main_window.py", "send_recommended_waypoints"): "older route-send compatibility alias",
     ("app/main_window.py", "send_set_destination"): "older destination-send compatibility alias",
     ("app/navigation.py", "plan_multi_stop_route"): "public/tested navigation helper",
@@ -38,8 +39,6 @@ RETAINED: dict[tuple[str, str], str] = {
     ("app/chatlogs.py", "parse_chat_log"): "public/tested parser helper",
     ("app/pathfinder.py", "endpoint_rows_for_system"): "public/tested Pathfinder helper",
     ("app/fuel.py", "estimate_black_ops_fuel"): "public/tested fuel helper",
-    ("app/teamwork_widget.py", "wheelEvent"): "Qt event override",
-    ("app/timers.py", "wheelEvent"): "Qt event override",
     ("app/preview_tool.py", "wheelEvent"): "Qt event override (multiple subclasses)",
     ("app/preview_tool.py", "paintEvent"): "Qt paint override (multiple subclasses)",
     ("app/preview_tool.py", "_save_selected_profile"): "preview compatibility slot",
@@ -48,6 +47,9 @@ RETAINED: dict[tuple[str, str], str] = {
     ("app/esi.py", "log_message"): "BaseHTTPRequestHandler override",
     ("app/map_tool/widget.py", "wheelEvent"): "Qt event override (multiple subclasses)",
     ("app/map_tool/widget.py", "drawBackground"): "QGraphicsScene override",
+    ("app/map_live_data.py", "handle_starttag"): "HTMLParser callback override",
+    ("app/map_live_data.py", "handle_data"): "HTMLParser callback override",
+    ("app/map_live_data.py", "handle_endtag"): "HTMLParser callback override",
 }
 
 

@@ -54,6 +54,6 @@ def test_detached_timer_reuses_anchor_and_persists_display_options() -> None:
 
 
 def test_version_is_050() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")

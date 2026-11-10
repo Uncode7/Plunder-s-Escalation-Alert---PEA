@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 
+from .ui_widgets import NoWheelComboBox
 from .detached_timer import DetachedTimerWindow
 
 def format_duration(seconds: float) -> str:
@@ -40,11 +41,6 @@ def format_duration(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
 
 
-class NoWheelComboBox(QComboBox):
-    """Prevent accidental selection changes while the timer page scrolls."""
-
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
 
 
 class ActivityTimerWidget(QWidget):
@@ -98,7 +94,7 @@ class ActivityTimerWidget(QWidget):
         self.main_splitter = QSplitter(Qt.Orientation.Vertical)
         self.main_splitter.setObjectName("activityTimerVerticalSplitter")
         self.main_splitter.setChildrenCollapsible(False)
-        self.main_splitter.setHandleWidth(8)
+        self.main_splitter.setHandleWidth(5)
         self.main_splitter.splitterMoved.connect(self._save_splitter_sizes)
 
         current = QGroupBox()

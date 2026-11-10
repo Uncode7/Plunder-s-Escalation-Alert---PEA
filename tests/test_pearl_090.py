@@ -23,11 +23,11 @@ def system(system_id: int, x_ly: float, region: str) -> dict[str, object]:
 
 
 def test_090_version_identity() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
-    assert "PEARL/1.0.6" in source("app/map_live_data.py")
-    assert "PEARL 1.0.6" in source("build_exe.bat")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
+    assert "user_agent(" in source("app/map_live_data.py")
+    assert "PEARL 1.1.10" in source("build_exe.bat")
 
 
 def test_regional_gate_can_bridge_regions_without_spending_normal_gate_budget() -> None:
@@ -165,13 +165,16 @@ def test_090_translation_overlay_has_all_supported_languages_and_keys() -> None:
         assert set(OVERRIDES[language]) == expected
 
 
-def test_map_help_overlay_is_inside_the_viewport_and_survives_detach() -> None:
+def test_map_help_overlay_is_fixed_in_main_toolbar_and_not_detached() -> None:
     widget = source("app/map_tool/widget.py")
-    assert 'self._map_help_button = QToolButton(self.viewport())' in widget
-    assert 'self._map_help_button.setText("?")' in widget
-    assert 'self.view.set_help_tooltip(self.text("map_overlay_help_tooltip"))' in widget
-    assert 'self._position_map_help_button()' in widget
-    # Detached mode reparents the same live view, so a viewport child follows it.
+    assert 'self.map_help_button = QToolButton()' in widget
+    assert 'toolbar.addWidget(self.map_help_button)' in widget
+    assert 'self._map_help_button = QToolButton(self.viewport())' not in widget
+    assert 'self.map_help_button.setText("?")' in widget
+    assert 'self.text("map_overlay_help_tooltip")' in widget
+    assert 'self.text("map_tactical_adjustments_tip")' in widget
+    assert '_position_map_help_button' not in widget
+    # Detached mode reparents only the graphics view; toolbar help stays in PEARL.
     assert 'The live view is the only widget reparented into the detached host.' in widget
 
 

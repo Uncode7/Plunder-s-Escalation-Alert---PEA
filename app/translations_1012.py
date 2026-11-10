@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+# PEARL 1.0.12 test round: tactical-icon calibration, focused active-client map
+# navigation and strictly mouse-only Preview thumbnail interactions.
+OVERRIDES = {
+    "en": {
+        "map_cal_tactical_icon_scale": "Tactical icon size",
+        "map_cal_tactical_icon_offset_x": "Tactical icon offset X",
+        "map_cal_tactical_icon_offset_y": "Tactical icon offset Y",
+        "map_cal_tactical_icon_spacing": "Tactical icon spacing",
+        "map_tactical_adjustments_tip": 'Tactical skull, storm and Thera/Turnur icons share the Size, Offset X/Y and Spacing controls in Map adjustments.',
+        "map_follow_force_zoom": "Focus/zoom on the active client's system",
+        "preview_intro": "Live multibox previews powered by Windows DWM. Left-click switches to the client, right-drag moves the thumbnail, and middle-drag resizes it. Thumbnail behavior is mouse-only: Ctrl/Alt/Shift never change a thumbnail action.",
+    },
+    "pt-BR": {
+        "map_cal_tactical_icon_scale": "Tamanho dos ícones táticos",
+        "map_cal_tactical_icon_offset_x": "Offset X dos ícones táticos",
+        "map_cal_tactical_icon_offset_y": "Offset Y dos ícones táticos",
+        "map_cal_tactical_icon_spacing": "Espaçamento dos ícones táticos",
+        "map_tactical_adjustments_tip": 'Caveira, tempestades e alertas Thera/Turnur compartilham os controles Tamanho, Offset X/Y e Espaçamento nos Ajustes do mapa.',
+        "map_follow_force_zoom": "Focar/zoom no sistema do cliente ativo",
+        "preview_intro": "Previews multibox ao vivo pelo DWM do Windows. Clique esquerdo troca para o cliente, arraste com o botão direito para mover e com o botão do meio para redimensionar. As miniaturas são somente mouse: Ctrl/Alt/Shift nunca alteram uma ação da miniatura.",
+    },
+    "es": {
+        "map_cal_tactical_icon_scale": "Tamaño de iconos tácticos",
+        "map_cal_tactical_icon_offset_x": "Desplazamiento X de iconos tácticos",
+        "map_cal_tactical_icon_offset_y": "Desplazamiento Y de iconos tácticos",
+        "map_cal_tactical_icon_spacing": "Espaciado de iconos tácticos",
+        "map_tactical_adjustments_tip": 'Los iconos tácticos de incursión, tormenta y Thera/Turnur comparten Tamaño, Desplazamiento X/Y y Espaciado en los ajustes del mapa.',
+        "map_follow_force_zoom": "Enfocar/zoom en el sistema del cliente activo",
+        "preview_intro": "Previews multibox en vivo mediante Windows DWM. Clic izquierdo cambia al cliente, arrastrar con el botón derecho mueve la miniatura y con el botón central la redimensiona. Las miniaturas son solo para el ratón: Ctrl/Alt/Shift nunca cambian su acción.",
+    },
+    "fr": {
+        "map_cal_tactical_icon_scale": "Taille des icônes tactiques",
+        "map_cal_tactical_icon_offset_x": "Décalage X des icônes tactiques",
+        "map_cal_tactical_icon_offset_y": "Décalage Y des icônes tactiques",
+        "map_cal_tactical_icon_spacing": "Espacement des icônes tactiques",
+        "map_tactical_adjustments_tip": 'Les icônes tactiques Incursion, tempête et Thera/Turnur partagent les réglages Taille, Décalage X/Y et Espacement dans les ajustements de carte.',
+        "map_follow_force_zoom": "Centrer/zoomer sur le système du client actif",
+        "preview_intro": "Aperçus multibox en direct via Windows DWM. Un clic gauche active le client, un glisser droit déplace la miniature et un glisser avec le bouton central la redimensionne. Les miniatures utilisent uniquement la souris : Ctrl/Alt/Shift ne changent jamais leur action.",
+    },
+    "de": {
+        "map_cal_tactical_icon_scale": "Größe taktischer Symbole",
+        "map_cal_tactical_icon_offset_x": "X-Versatz taktischer Symbole",
+        "map_cal_tactical_icon_offset_y": "Y-Versatz taktischer Symbole",
+        "map_cal_tactical_icon_spacing": "Abstand taktischer Symbole",
+        "map_tactical_adjustments_tip": 'Taktische Incursion-, Sturm- und Thera/Turnur-Symbole teilen Größe, X/Y-Versatz und Abstand in den Kartenanpassungen.',
+        "map_follow_force_zoom": "Auf das System des aktiven Clients fokussieren/zoomen",
+        "preview_intro": "Live-Multibox-Vorschauen über Windows DWM. Linksklick wechselt zum Client, Rechtsziehen verschiebt die Vorschau und Ziehen mit der mittleren Taste ändert ihre Größe. Vorschauen reagieren nur auf die Maus: Ctrl/Alt/Shift ändern keine Vorschauaktion.",
+    },
+    "it": {
+        "map_cal_tactical_icon_scale": "Dimensione icone tattiche",
+        "map_cal_tactical_icon_offset_x": "Offset X icone tattiche",
+        "map_cal_tactical_icon_offset_y": "Offset Y icone tattiche",
+        "map_cal_tactical_icon_spacing": "Spaziatura icone tattiche",
+        "map_tactical_adjustments_tip": 'Le icone tattiche Incursion, tempesta e Thera/Turnur condividono Dimensione, Offset X/Y e Spaziatura nelle regolazioni della mappa.',
+        "map_follow_force_zoom": "Centra/zoom sul sistema del client attivo",
+        "preview_intro": "Anteprime multibox live tramite Windows DWM. Il clic sinistro passa al client, il trascinamento destro sposta la miniatura e quello col pulsante centrale la ridimensiona. Le miniature usano solo il mouse: Ctrl/Alt/Shift non ne cambiano mai l'azione.",
+    },
+    "ru": {
+        "map_cal_tactical_icon_scale": "Размер тактических значков",
+        "map_cal_tactical_icon_offset_x": "Смещение X тактических значков",
+        "map_cal_tactical_icon_offset_y": "Смещение Y тактических значков",
+        "map_cal_tactical_icon_spacing": "Интервал тактических значков",
+        "map_tactical_adjustments_tip": 'Тактические значки Incursion, шторма и Thera/Turnur используют общие настройки размера, смещения X/Y и интервала в настройках карты.',
+        "map_follow_force_zoom": "Фокус/масштаб на системе активного клиента",
+        "preview_intro": "Живые multibox-превью через Windows DWM. Левый клик переключает клиент, перетаскивание правой кнопкой двигает миниатюру, средней — изменяет размер. Миниатюры управляются только мышью: Ctrl/Alt/Shift не меняют их действия.",
+    },
+    "zh-CN": {
+        "map_cal_tactical_icon_scale": "战术图标大小",
+        "map_cal_tactical_icon_offset_x": "战术图标 X 偏移",
+        "map_cal_tactical_icon_offset_y": "战术图标 Y 偏移",
+        "map_cal_tactical_icon_spacing": "战术图标间距",
+        "map_tactical_adjustments_tip": 'Incursion、风暴与 Thera/Turnur 战术图标共用地图调整中的大小、X/Y 偏移和间距设置。',
+        "map_follow_force_zoom": "聚焦/缩放到当前客户端所在星系",
+        "preview_intro": "通过 Windows DWM 显示实时多开预览。左键点击切换客户端，右键拖动移动缩略图，中键拖动调整大小。缩略图只响应鼠标：Ctrl/Alt/Shift 不会改变缩略图操作。",
+    },
+}

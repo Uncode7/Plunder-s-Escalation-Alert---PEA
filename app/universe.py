@@ -15,7 +15,9 @@ from .translations import translate
 from .fuel import ISOTOPE_NAMES
 
 SDE_URL = "https://developers.eveonline.com/static-data/eve-online-static-data-latest-jsonl.zip"
-USER_AGENT = "PEARL/1.0.6 (EVE Online utility)"
+from .runtime_profile import user_agent
+
+USER_AGENT = user_agent("EVE Online utility")
 LOGGER = logging.getLogger(__name__)
 
 

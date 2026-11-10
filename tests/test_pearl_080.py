@@ -11,11 +11,11 @@ def source(relative: str) -> str:
 
 
 def test_version_is_080_everywhere_that_identifies_current_build() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
-    assert "PEARL/1.0.6" in source("app/map_live_data.py")
-    assert "PEARL 1.0.6" in source("build_exe.bat")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
+    assert "user_agent(" in source("app/map_live_data.py")
+    assert "PEARL 1.1.10" in source("build_exe.bat")
 
 
 def test_splash_is_translucent_but_content_is_full_opacity_for_three_seconds() -> None:
@@ -24,7 +24,7 @@ def test_splash_is_translucent_but_content_is_full_opacity_for_three_seconds() -
     assert "WA_TranslucentBackground" in splash
     assert "setWindowOpacity(1.0)" in splash
     assert "background:transparent" in splash
-    assert "remaining_ms = max(0, 3000 - elapsed_ms)" in main
+    assert "QTimer.singleShot(0, reveal_main_window)" in main
 
 
 def test_pathfinder_notice_is_compact_and_loading_copy_is_updated() -> None:

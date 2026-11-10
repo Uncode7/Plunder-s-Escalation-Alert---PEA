@@ -6,11 +6,11 @@ def source(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 def test_0810_version_identity() -> None:
-    assert '__version__ = "1.0.6"' in source("app/__init__.py")
-    assert "PEARL/1.0.6" in source("app/universe.py")
-    assert "PEARL/1.0.6" in source("app/killfeed.py")
-    assert "PEARL/1.0.6" in source("app/map_live_data.py")
-    assert "PEARL 1.0.6" in source("build_exe.bat")
+    assert '__version__ = "1.1.10"' in source("app/__init__.py")
+    assert "user_agent(" in source("app/universe.py")
+    assert "user_agent(" in source("app/killfeed.py")
+    assert "user_agent(" in source("app/map_live_data.py")
+    assert "PEARL 1.1.10" in source("build_exe.bat")
 
 
 
@@ -50,18 +50,20 @@ def test_manual_ab_origin_can_send_only_the_registered_cyno_route() -> None:
     assert "if primary_character is not None:" in sender
     assert "self._route_cyno_character()" in sender
 
-def test_preview_foreground_refresh_is_coalesced_without_changing_legacy_activation() -> None:
+def test_preview_foreground_refresh_is_coalesced_with_input_safe_activation() -> None:
     preview = source("app/preview_tool.py")
     assert "self.foreground_refresh_timer.setInterval(30)" in preview
     confirm = preview.split("def _confirm_foreground_change", 1)[1].split("def activate_client", 1)[0]
+    assert "watchdog_enabled" in confirm
     assert "self.foreground_refresh_timer.start()" in confirm
-    assert "update_active_states(force=True)" not in confirm
     activation = preview.split("def activate_client", 1)[1].split("def _top_context_active", 1)[0]
-    assert "Preview foreground activation took" in activation
-    assert "QTimer.singleShot(16" not in activation
+    assert "self.switch_runtime.request" in activation
+    assert "active_inputs=WindowsApi.active_input_vks" in preview
     native = preview.split("def activate_window", 1)[1].split("def minimize_window", 1)[0]
-    assert "AttachThreadInput(current_thread, foreground_thread, True)" in native
     assert "user32.SetForegroundWindow(target)" in native
+    assert "AttachThreadInput" not in native
+    assert "SetFocus(" not in native
+    assert "SetActiveWindow(" not in native
 
 def test_preview_skips_redundant_topmost_overlay_work_on_foreground_switches() -> None:
     preview = source("app/preview_tool.py")

@@ -35,11 +35,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .ui_widgets import ClickOnlyComboBox
 from .background_tasks import BackgroundTaskHub
 from .config import ConfigStore
 from .esi import DEFAULT_ESI_CLIENT_ID, EsiClient
 from .esi_settings import FLEET_ESI_SCOPES
 from .teamwork import (
+    apply_participant_standard,
     calculate_teamwork,
     complete_run_escalations,
     member_for_character,
@@ -54,11 +56,6 @@ from .teamwork_receipts import EVE_MAIL_COLORS, build_teamwork_receipt_html, bui
 
 
 
-class ClickOnlyComboBox(QComboBox):
-    """Do not change a selection when the user scrolls a surrounding list."""
-
-    def wheelEvent(self, event) -> None:  # type: ignore[no-untyped-def]
-        event.ignore()
 
 
 class TeamworkFCWidget(QWidget):
@@ -69,6 +66,7 @@ class TeamworkFCWidget(QWidget):
     createEscalationRequested = Signal(str)
     destinationRequested = Signal(str, object)
     quickRouteRequested = Signal(str)
+    archivedEscalations = Signal(object)
 
     def __init__(
         self,
@@ -286,6 +284,7 @@ class TeamworkFCWidget(QWidget):
         self.escalations_table = QTableWidget(0, 8)
         self.escalations_table.verticalHeader().setVisible(False)
         self.escalations_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.escalations_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.escalations_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.escalations_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.escalations_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -297,6 +296,21 @@ class TeamworkFCWidget(QWidget):
         for column, width in enumerate((105, 135, 150, 105, 105, 105, 130, 90)):
             self.escalations_table.setColumnWidth(column, width)
         escalation_layout.addWidget(self.escalations_table)
+        escalation_actions = QHBoxLayout()
+        self.bulk_participants_button = QPushButton()
+        self.bulk_participants_button.setObjectName("secondaryButton")
+        self.bulk_participants_button.clicked.connect(self.edit_all_participants)
+        escalation_actions.addWidget(self.bulk_participants_button)
+        escalation_actions.addStretch()
+        self.remove_selected_escalations_button = QPushButton()
+        self.remove_selected_escalations_button.setObjectName("dangerButton")
+        self.remove_selected_escalations_button.clicked.connect(self.remove_selected_escalations)
+        self.remove_all_escalations_button = QPushButton()
+        self.remove_all_escalations_button.setObjectName("dangerButton")
+        self.remove_all_escalations_button.clicked.connect(self.remove_all_escalations)
+        escalation_actions.addWidget(self.remove_selected_escalations_button)
+        escalation_actions.addWidget(self.remove_all_escalations_button)
+        escalation_layout.addLayout(escalation_actions)
         self.escalations_group.setMinimumHeight(240)
 
         self.member_summary_group = QGroupBox()
@@ -573,6 +587,13 @@ class TeamworkFCWidget(QWidget):
         except OSError as exc:
             QMessageBox.critical(self, self.tr("teamwork_finish_run"), self.tr("teamwork_ledger_error", error=str(exc)))
             return
+        archived_source_ids = [
+            str(entry.get("source_escalation_id", "") or "")
+            for entry in completed_escalations
+            if str(entry.get("source_escalation_id", "") or "")
+        ]
+        if archived_source_ids:
+            self.archivedEscalations.emit(archived_source_ids)
         # Closing a run resets only the live run. Members/aliases stay ready for
         # the next fleet, while the immutable accounting snapshot lives in the
         # dedicated ledger and its automatic backups.
@@ -1274,6 +1295,111 @@ class TeamworkFCWidget(QWidget):
         self.refresh_all()
         self.runChanged.emit()
 
+    def edit_all_participants(self) -> None:
+        escalations = self._escalations()
+        members = self._members()
+        if not escalations or not members:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr("teamwork_bulk_participants_title"))
+        dialog.resize(520, 520)
+        layout = QVBoxLayout(dialog)
+        hint = QLabel(self.tr("teamwork_bulk_participants_hint"))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        member_list = QListWidget()
+        for member in members:
+            member_id = str(member.get("id", "") or "")
+            item = QListWidgetItem(str(member.get("name", "") or member_id))
+            item.setData(Qt.ItemDataRole.UserRole, member_id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Checked if bool(member.get("active", True)) else Qt.CheckState.Unchecked
+            )
+            member_list.addItem(item)
+        layout.addWidget(member_list, 1)
+        only_unfinished = QCheckBox(self.tr("teamwork_bulk_only_unfinished"))
+        only_unfinished.setChecked(True)
+        layout.addWidget(only_unfinished)
+        buttons = QHBoxLayout()
+        select_all = QPushButton(self.tr("select_all"))
+        select_all.clicked.connect(
+            lambda: [member_list.item(i).setCheckState(Qt.CheckState.Checked) for i in range(member_list.count())]
+        )
+        clear_all = QPushButton(self.tr("clear_visible"))
+        clear_all.clicked.connect(
+            lambda: [member_list.item(i).setCheckState(Qt.CheckState.Unchecked) for i in range(member_list.count())]
+        )
+        buttons.addWidget(select_all)
+        buttons.addWidget(clear_all)
+        buttons.addStretch()
+        cancel = QPushButton(self.tr("cancel"))
+        ok = QPushButton(self.tr("ok"))
+        cancel.clicked.connect(dialog.reject)
+        ok.clicked.connect(dialog.accept)
+        buttons.addWidget(cancel)
+        buttons.addWidget(ok)
+        layout.addLayout(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        participant_ids = [
+            str(member_list.item(i).data(Qt.ItemDataRole.UserRole) or "")
+            for i in range(member_list.count())
+            if member_list.item(i).checkState() == Qt.CheckState.Checked
+        ]
+        escalations, changed = apply_participant_standard(
+            escalations, participant_ids, only_unfinished=only_unfinished.isChecked()
+        )
+        if changed:
+            self.config.set("teamwork_escalations", escalations)
+            self.refresh_all()
+            self.runChanged.emit()
+        self.fleet_status_label.setText(
+            self.tr("teamwork_bulk_participants_applied", count=changed)
+        )
+
+    def _selected_escalation_ids(self) -> list[str]:
+        rows = sorted({index.row() for index in self.escalations_table.selectedIndexes()})
+        result: list[str] = []
+        for row in rows:
+            item = self.escalations_table.item(row, 1)
+            entry_id = str(item.data(Qt.ItemDataRole.UserRole) or "") if item is not None else ""
+            if entry_id:
+                result.append(entry_id)
+        return result
+
+    def remove_selected_escalations(self) -> None:
+        selected_ids = set(self._selected_escalation_ids())
+        if not selected_ids:
+            return
+        answer = QMessageBox.question(
+            self,
+            self.tr("teamwork_escalations_group"),
+            self.tr("teamwork_remove_selected_escalations_confirm", count=len(selected_ids)),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._save_escalations([
+            entry for entry in self._escalations()
+            if str(entry.get("id", "") or "") not in selected_ids
+        ])
+
+    def remove_all_escalations(self) -> None:
+        escalations = self._escalations()
+        if not escalations:
+            return
+        answer = QMessageBox.question(
+            self,
+            self.tr("teamwork_escalations_group"),
+            self.tr("teamwork_remove_all_escalations_confirm", count=len(escalations)),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._save_escalations([])
+
     def show_escalation_context_menu(self, position) -> None:  # type: ignore[no-untyped-def]
         row = self.escalations_table.rowAt(position.y())
         if row < 0:
@@ -1586,7 +1712,9 @@ class TeamworkFCWidget(QWidget):
                 lambda _index, combo=status, item_id=entry_id: self._update_escalation(item_id, "status", str(combo.currentData()))
             )
             self.escalations_table.setCellWidget(row, 0, status)
-            self.escalations_table.setItem(row, 1, QTableWidgetItem(str(entry.get("system", ""))))
+            system_item = QTableWidgetItem(str(entry.get("system", "")))
+            system_item.setData(Qt.ItemDataRole.UserRole, entry_id)
+            self.escalations_table.setItem(row, 1, system_item)
             payer = ClickOnlyComboBox()
             payer.addItem("—", "")
             for member in members:
@@ -1721,6 +1849,7 @@ class TeamworkFCWidget(QWidget):
         self.configure_members_button.setText(self.tr("teamwork_configure_members"))
         self.add_escalation_button.setText(self.tr("teamwork_add_escalation"))
         self.add_active_escalation_button.setText(self.tr("teamwork_add_active_escalations"))
+        self.bulk_participants_button.setText(self.tr("teamwork_bulk_participants"))
         self.finish_run_button.setText(self.tr("teamwork_finish_run"))
         self.history_button.setText(self.tr("teamwork_history"))
         self.history_refresh_button.setText(self.tr("teamwork_history_refresh"))
@@ -1789,6 +1918,8 @@ class TeamworkFCWidget(QWidget):
         self.receipt_footer_edit.setPlaceholderText(self.tr("teamwork_receipt_default_footer"))
         self.receipt_colors_label.setText(self.tr("teamwork_receipt_colors"))
         self.escalations_group.setTitle(self.tr("teamwork_escalations_group"))
+        self.remove_selected_escalations_button.setText(self.tr("teamwork_remove_selected_escalations"))
+        self.remove_all_escalations_button.setText(self.tr("teamwork_remove_all_escalations"))
         self.escalations_table.setHorizontalHeaderLabels([
             self.tr("my_status"),
             self.tr("history_system"),

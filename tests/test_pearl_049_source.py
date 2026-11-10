@@ -75,8 +75,10 @@ def test_hybrid_warning_is_emitted_after_a_route_uses_gates_or_ansiblex() -> Non
     assert "show_toast" not in sync
 
 
-def test_chatlog_discovery_does_not_rescan_for_every_append() -> None:
+def test_chatlog_discovery_uses_fast_filename_watch_without_full_rescan_per_append() -> None:
     workers = source("app/workers.py")
-    assert "DIRECTORY_CHECK_SECONDS = 60.0" in workers
-    assert "monitored_file_changed" in workers
-    assert "self._directory_signature = signature" in workers
+    assert "DIRECTORY_CHECK_SECONDS = 0.5" in workers
+    assert "self._chatlog_file_names()" in workers
+    assert "new_names = names - self._known_log_files" in workers
+    assert "self._pending_log_files" in workers
+    assert "discover_channels(self.chatlogs_dir, max_files=120)" in workers
